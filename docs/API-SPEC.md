@@ -1,0 +1,393 @@
+# Ona API spec (v1 draft)
+
+Derived from DESIGN.md (v1.8.1), STACK.md and the backlog as of 6 Nov 2026. Items marked **(proposed)** are new decisions made for the backend; confirm or change them before building that part.
+
+---
+
+## 1. Domain model
+
+```
+User ──< AuthIdentity            (apple | google | phone)
+User ──< Session                 (one per device, rotating refresh token)
+User ──< WeddingMember >── Wedding
+Wedding ──< SlugAlias            (old link names keep working)
+Wedding ──< Invitation           (one event each)
+Invitation ──< InvitationVersion (each publish = a snapshot)
+Invitation ──< OpenLink
+Wedding ──< Party ──< Member
+Party ──< PartyInvitation >── Invitation   (the per-invitation RSVP record)
+PartyInvitation ──< Attendee >── Member    (who's coming to this event)
+Party ──< Activity
+MusicTrack (library, global)
+```
+
+### User and auth
+| Model | Fields |
+|---|---|
+| **User** | id, name?, email? (unique, only from a verified Apple or Google sign-in), phone? (E.164, unique), role `USER\|ADMIN` (platform role, not a wedding role), appearance? (client only, not stored), createdAt, updatedAt, deletedAt? (sign-in restores within 30 days), purgedAt? (details wiped, row kept) |
+| **AuthIdentity** | id, userId, provider `apple\|google\|phone`, subject (provider sub or E.164), createdAt. Unique (provider, subject). A user can't remove their last identity. |
+| **Session** | id, userId, deviceId? (app-generated UUID; a new sign-in replaces that device's session), deviceName?, platform `ios\|android\|web`, refreshTokenHash, previousRefreshTokenHash?, rotatedAt?, lastSeenAt, expiresAt, revokedAt?, createdAt |
+| **OtpChallenge** | id, phone, purpose `signin\|contributor\|change-phone\|find-rsvp`, codeHash, channel `whatsapp\|sms`, attempts, expiresAt, consumedAt? |
+| **PushToken** | id, userId, sessionId (a signed-out or expired session gets no pushes), token (Expo, unique), createdAt, lastUsedAt. User also gains `timezone` (the device's; quiet hours and the digest follow it). |
+| **NotificationSettings** | memberId (one per member per wedding; missing means the defaults), frequency `every\|digest\|milestones` (default every), approvals, helpers, reminders (switches, default on), push (default on), email (default off), quietFrom?, quietTo? (HH:mm in the user's zone) |
+| **NoticeLog** | weddingId, key (unique together): once-only notices such as `milestone:{invitationId}:50`, `reply-by:{invitationId}:3d`, `retention:30d:{date}`, so a retried job sends nothing twice |
+
+### Wedding
+| Field | Notes |
+|---|---|
+| id, slug | `ona.app/{slug}`, unique. Changing it writes a **SlugAlias** so old links redirect. |
+| nameA, nameB | Display order as the couple set it ("Swap the order" just swaps them). Shared by every invitation. |
+| nameStyle | `great_vibes` (default) \| `pinyon` \| `fraunces` |
+| emblem | `monogram` (default) \| `rings` \| `chapel` \| `mosque` \| `chuppah` \| `mandap` \| `calabash` \| `knot` |
+| theme, palette | `woven\|indigo`, `clay\|forest`. Wedding-level for now; a per-invitation look is still open (DESIGN §18), so keep a nullable override on Invitation. |
+| musicTrackId? | Library only. |
+| currency | Default for gifts and aso-ebi. |
+| retention | `three_months\|six_months\|one_year\|keep` (default `six_months` after the last event date). Owner and co-host only. |
+| timezone | IANA. New invitations start with it; the wizard sends the device's. |
+| createdById, clientDraftId? | Who made it, and the on-device draft it came from: a retried `POST /weddings` with the same `draftId` returns the same wedding. |
+| createdAt, deletedAt? | `deletedAt` is set when the owner deletes their account (with no co-host to take over), and cleared if they restore it. |
+| guestSummary? | Left by the retention purge: counts per event (invited, attending, declined, adults, children) and the top songs. Nothing personal; hosts only. |
+
+### WeddingMember (hosts and helpers)
+| Field | Notes |
+|---|---|
+| id, weddingId, userId? | `userId` is null until an invited helper signs in. |
+| role | `owner\|cohost\|planner\|contributor` |
+| displayName, phone | What the couple entered when inviting. A contributor must join with that phone. |
+| inviteTokenHash, invitedById?, invitedAt, joinedAt?, removedAt? | Helper link `ona.app/api/h/{token}` (only the hash is stored; cleared on join). Removing a helper clears `userId` and keeps the row, so their guests still say who added them. |
+| **Contributor rules** | quota? (parties, not seats: decided), allowedInvitationIds[] (at least one), plusOneCap?, requiresApproval (bool). Set by whoever invites them; cleared if the role changes. |
+
+### Invitation (one event)
+| Field | Notes |
+|---|---|
+| id, weddingId, slug | `ona.app/i/{weddingSlug}/{slug}`, e.g. `/i/tolu-marco/trad`. From the kind (`trad`, `white`, `civil`, `nikah`, `reception`) or the name for `other`, with `-2` on a repeat. Fixed once created. |
+| kind | `traditional\|white\|civil\|nikah\|reception\|other` ; name (required for `other`) |
+| date?, noDateYet | Date only (`YYYY-MM-DD`). Ticking `noDateYet` clears the date; setting a date unticks it; sending both is a 422. |
+| position | The couple's order of events. |
+| timezone | IANA. Defaults to the wedding's. Deriving it from the Where address needs geocoding, which isn't built yet. |
+| state | `draft\|live` ; publishedAt? ; publishedVersionId? |
+| draft | JSONB, validated by `InvitationContentDto` (section 2) on every write. |
+| publishedHash | Hash of the guest snapshot at the last publish. "Live · unpublished changes" (`hasUnpublishedChanges`) = live and the current snapshot hashes differently. Computed on read rather than stored, because wedding-level edits change it too. |
+| access | `anyone\|code` ; accessCode? (generated like `ADIRE-GOLD-27` the first time it's switched to `code`, and kept). Personal links always bypass the code. Applies straight away, without publishing. |
+| capacity? | Venue capacity, for the seats meter (PATCH). Hosts only. |
+| themeOverride?, paletteOverride? | See Wedding. |
+| deletedAt? | Soft delete: a live invitation goes offline. A wedding keeps at least one (`409 LAST_INVITATION`). |
+
+**InvitationVersion:** id, invitationId, content (JSONB snapshot), hash, publishedBy, publishedAt. The snapshot is everything a guest sees: the couple's names and name style, emblem, theme and palette (with the invitation's overrides), currency, music, the event (kind, name, date, noDateYet, timezone) and the content. So a change to the shared names or look also waits for "Publish changes". Access and link names aren't in it; they apply at once. Publishing with nothing changed keeps the current version. Guests are always served the latest version; this also gives version history later for free.
+
+### Guest book
+| Model | Fields |
+|---|---|
+| **Party** | id, weddingId, name (the greeting: "Mr & Mrs Adeyemi"), phone? (E.164), email? (lowercased), side `bride\|groom\|both` (default `both`), allowance (plus-ones, 0–20, ≥ members − 1; defaults to the first event's `defaultPlusOnes`), source `host\|contributor\|open_link\|import`, addedByMemberId?, approval `none\|pending\|approved\|declined` (contributor or open-link approval), possibleDuplicateOfId? (same phone or email as an earlier party), searchText (internal: names, phone digits and email, lowercase without accents), importId? + importRow? (a retried import adds nothing twice), createdAt, deletedAt? |
+| **Member** | id, partyId, position (0 = main guest), name, type `adult\|child`, diet[] (enum below), dietNote?, note? |
+| **PartyInvitation** | id, partyId, invitationId (unique together), token (personal link: 144-bit, 24 base64url characters, unique, stored so hosts can copy it), response `none\|attending\|declined`, sentAt?, firstOpenedAt?, lastOpenedAt?, repliedAt?, song? (JSON, section 7), message?, pendingApproval (bool), sourceOpenLinkId? (the open link a reply came through), editTokenHash? (sha256 of the open-link guest's edit link; the link itself is only ever sent to them). answers? (custom questions) comes later. |
+| **Attendee** | partyInvitationId, memberId. Who's coming to *this* event. `attendingCount` = count. |
+| **Activity** | id, partyId, invitationId?, kind, meta JSON, actorMemberId? (null = guest/system), at. Kinds: `added, edited (meta.fields), invited, uninvited (meta.hadReplied), marked_sent, unmarked_sent, removed, restored, opened, last_opened, replied (meta.response, attending, changed), merged (meta.fromPartyId, fromName), duplicate_kept (meta.otherPartyId), approved, approval_declined`. **Unique (partyId, invitationId) where kind = `last_opened`** (a raw-SQL partial index in its own migration), so later opens update one row. |
+
+Diet enum: `vegetarian, vegan, halal, kosher, gluten_free, dairy_free, nut_allergy, shellfish_allergy, other`.
+
+**OpenLink:** id, invitationId, defaultFor? (set on the invitation's main link: the bare invitation URL, made the first time it's needed, can be paused but not deleted), label ("Church WhatsApp group"), code (`?l=`, 144-bit like every guest token), plusOnes? (null follows the invitation's `defaultPlusOnes`), partyLimit? (most parties that can say they're coming through it; declines don't count), requiresApproval, closeOnReplyBy, accepting (bool), viewCount (once per device per day), createdAt, deletedAt?.
+
+**DuplicateDismissal:** id, weddingId, partyAId, partyBId (the pair once, lower id first), byMemberId?, createdAt. "Keep both": the two are never flagged against each other again.
+
+**AuditLog:** id, weddingId, actorUserId? (an id, not a relation, so it outlives the account), action `export|parties_merged`, meta, at. Exports log the preset, row type, which filters (never their values: a search can hold a name), the count and whether contacts were included.
+
+**MusicTrack:** id, title, version ("Solo piano"), durationSec, sampleUrl, opusUrl, aacUrl, license, active, position. Dev tracks come from `prisma/seed.sql` (`npm run prisma:seed-dev`); production tracks still need a way in (admin or a migration).
+
+---
+
+## 2. Invitation content (draft and published JSON)
+
+One class-validator DTO, `InvitationContentDto`, implementing the types in `src/ona-domain/invitation-content.ts` (shared later via `@ona/domain`, with the curated lists, defaults and checklist). Every section is `{ shown: boolean, ...fields }`. Turning a section off keeps its data.
+
+```ts
+{
+  where:  { shown, venue?, address?, startTime? /*HH:mm*/, notes?, showMaps },
+  day:    { shown, items: [{ time? /*HH:mm*/, title, note? }] },        // order as set by the couple; never re-sort on save
+  dress:  { shown, code?, guidance?, palette?: PaletteId, custom: [{ hex, name }] },  // ≤8; the server sets name from the curated list of 34
+  asoebi: { shown, fabric?, price?: Money, priceUnit? /*"per set"*/, orderBy?: date, howToOrder? },
+  stay:   { shown, places: [{ name, description? /*distance, address or directions*/, bookingCode?, mapsUrl? }] },
+  gifts:  { shown, ideas: [{ name, icon: GiftIcon, note?, url? /*https only*/ }],
+                accounts: [{ label?, currency, bank, accountNumber, sortCode?, routing?, iban?, accountName, reference? }] },
+  faq:    { shown, items: [{ question, answer }] },
+  rsvp:   { replyBy?: date, defaultPlusOnes, askDietary, askSong, askNote },   // always on, always last
+  thanks: { message? },
+}
+```
+- **"Needs info":** a section that's `on` but missing its required fields stays hidden from guests (`sectionReady(section)` in domain).
+- **Publish checklist** (`GET /invitations/:id/checklist`, enforced again on publish):
+  - Blockers: no date and not `noDateYet`; `where.shown` with no venue.
+  - Warnings: no `replyBy`, or a `replyBy` after the event; sections that are on but not ready.
+  - Each item is `{ section, message }`, where `section` is a section key or `date`. The checklist returns `{ canPublish, blockers, warnings }`.
+  - Publish returns `422 { code: 'PUBLISH_BLOCKED', message, blockers: [{ section, message }] }`.
+- **Paywall slot:** publish has a hook point (`EntitlementsService.canPublish`) that returns true in v1.
+
+---
+
+## 3. RSVP status (derived, in `src/ona-domain/status.ts`)
+
+```ts
+type Status = 'not-invited' | 'not-sent' | 'awaiting' | 'opened' | 'attending' | 'declined' | 'needs-approval';
+statusOf(rec?: PartyInvitation, party?: Party):
+  !rec                                       → 'not-invited'
+  rec.pendingApproval || party.approval === 'pending' → 'needs-approval'
+  rec.response === 'attending'               → 'attending'   (count = attendees)
+  rec.response === 'declined'                → 'declined'
+  !rec.sentAt && party.source !== 'open_link' → 'not-sent'
+  rec.firstOpenedAt                          → 'opened'      (sub-state of awaiting; label uses lastOpenedAt)
+  else                                       → 'awaiting'
+```
+
+- The list filter `status=awaiting` includes `opened`, as the Home tiles count it. Without `invitation`, a status matches a party with that status on any event, and `not-invited` means invited to nothing.
+- **Seats** = named members / (1 + allowance).
+- **Headcount** counts attendees per event. A guest at two events counts once per event.
+- **Partial attendance** is `attending` with a count.
+
+---
+
+## 4. Roles and permissions
+| Action | Owner | Co-host | Planner | Contributor |
+|---|---|---|---|---|
+| Billing, delete wedding | ✓ | – | – | – |
+| Edit wedding, invitations, publish | ✓ | ✓ | ✓ | – |
+| Manage hosts and helpers | ✓ | ✓ | – | – |
+| See all parties, Lists, export | ✓ | ✓ | ✓ | – |
+| Add and edit parties | ✓ | ✓ | ✓ | own only, within quota and allowed invitations, plus-ones ≤ cap |
+| Delete parties | ✓ | ✓ | – | own only |
+| Merge duplicates | ✓ | ✓ | ✓ | – |
+| Approve contributor and open-link guests | ✓ | ✓ | ✓ | – |
+| Activity log | ✓ | ✓ | ✓ | – |
+
+**Platform admin (planned):** a separate, platform-wide role in `domains/admin`, not a wedding role. Its model and permissions, including what guest data it can see, still need defining.
+
+Implement as a `WeddingPolicy` that resolves the caller's membership once per request, plus a `scopedParties(member)` query helper. Contributor scoping lives in the query, so it can't be forgotten in a controller.
+
+---
+
+## 5. Endpoints (`/api/v1`)
+
+Successful responses are wrapped: `{ success, statusCode, message, path, timestamp, data, pagination? }`. Errors are `{ success: false, statusCode, code, message, field? }`. Shapes below describe `data`. HTML, SSE and CSV responses aren't wrapped.
+
+### Auth and account
+```
+POST   /auth/apple                 { identityToken, name?, platform, deviceName?, deviceId? } → { access, refresh, user, restored }
+POST   /auth/google                { idToken, platform, deviceName?, deviceId? }
+POST   /auth/phone/start           { phone, channel?: 'whatsapp'|'sms', purpose }   → 204 (rate-limited)
+POST   /auth/phone/verify          { phone, code, purpose, platform, deviceName?, deviceId? } → tokens
+POST   /auth/refresh  · POST /auth/logout
+GET    /me · PATCH /me             (changing phone requires a verified OTP)
+GET    /me/identities · POST /me/identities/:provider · DELETE /me/identities/:id   (409 if last one)
+GET    /me/sessions · DELETE /me/sessions/:id
+DELETE /me                         { confirm: 'DELETE' }   (signs out everywhere; details kept 30 days, then purged)
+GET    /me/export                  download everything as JSON, straight away (logged); revisit with file storage at scale
+POST   /me/push-tokens { token } · DELETE /me/push-tokens { token }   this session's device
+GET/PUT /weddings/:id/notifications  (per member: frequency, approvals, helpers, reminders, push, email, quietFrom/quietTo; PUT is partial; `timezone` applies to the account)
+```
+
+Every route needs sign-in unless marked `@Public()`. Access JWT 15 min, carrying only `sub`, `sid` and `role`. Ending a session puts it on a Redis denylist the guard checks, so sign-out is immediate without a database lookup per request; if Redis can't answer, requests get 503, never let through. A role change applies from the next refresh. Refresh tokens rotate per session and last 60 days from last use. The previous token still works for 30 seconds, for a client that lost the response; after that, replaying it revokes the session. Clients should send one refresh at a time. Emails and phone numbers are unique per account. A first sign-in with a new method whose verified email or number already has an account gets `409 ACCOUNT_EXISTS`, naming the methods to sign in with; the user then connects the new one through `POST /me/identities/:provider`. Accounts are never linked automatically. `PATCH /me` doesn't take an email, since an unverified one could claim someone else's address; connecting Apple or Google fills an empty email if no other account has it. Deleting an account hands each wedding with a co-host to the co-host who joined first (the old owner becomes a co-host, so a restore brings their access back); weddings without one go offline. It revokes every session and keeps the details and sign-in methods for 30 days: signing in within that time restores it and returns `restored: true`. After that a daily purge (milestone 7) wipes name, email, phone and sign-in methods, keeping the row for audit. `purpose` on `/auth/phone/start` accepts `signin` and `change-phone` (which needs sign-in, and also connects a phone) until the contributor flow adds its own. **Sign-in is deferred:** the wizard is completed on the device, then `POST /weddings` with the full payload right after sign-in. No anonymous accounts.
+
+### Weddings and invitations
+```
+POST   /weddings                   wizard payload: nameA, nameB, nameStyle?, emblem?, theme?, palette?, musicTrackId?, currency?, timezone,
+                                   events[{kind,name?,date?,noDateYet?}], sections? (first event only), draftId?
+GET    /weddings · GET/PATCH /weddings/:id
+GET    /slugs/:slug/available      → { slug, available, message? }
+GET    /weddings/:id/invitations · POST /weddings/:id/invitations
+GET/PATCH/DELETE /invitations/:id                      (meta: kind, name, date, noDateYet, access…)
+GET    /invitations/:id/draft · PUT /invitations/:id/draft · PATCH /invitations/:id/draft/sections/:key
+GET    /invitations/:id/checklist · POST /invitations/:id/publish
+POST   /invitations/:id/preview-token                    → { token, expiresAt }: 30 minutes, for the WebView or iframe
+GET    /invitations/:id/versions                         (later)
+GET    /music                                            public (the wizard comes before sign-in); samples only
+```
+
+Changing an invitation's date (or `noDateYet`) returns `affectedReplies`, the number of parties who had replied (attending or declined), so the client can ask "Tell guests who replied?" (the announcement itself is backlog).
+
+- `PUT /invitations/:id/draft` takes every section. `PATCH …/sections/:key` replaces one whole section, atomically, so two hosts saving different sections don't overwrite each other.
+- Drafts may be incomplete: section fields are optional and the checklist says what's missing. List items need their main field (a moment's title, a place's name, a question and answer, a bank, account number and name). Lists hold up to 30 items.
+- Wedding-level reads are open to every member; a contributor sees only the events they're helping with, without access codes. Invitations, drafts, checklist and preview are for owner, co-host and planner. Non-members get 404.
+
+### Guest book
+```
+GET    /weddings/:id/parties?invitation=&status=&side=&addedBy=&diet=&search=&sort=name|added&cursor=&limit=
+POST   /weddings/:id/parties                     single guest { name, phone?, email?, side?, allowance?, members[]?, invitationIds[]? }
+POST   /weddings/:id/parties/import              { importId, rows[{name, phone?, email?, plusOnes?, side?, allowDuplicate?}],
+                                                    defaults{side, plusOnes, invitationIds, assumeCountry:'NG'} }
+                                                  → { added, results[{ row, outcome: added|needs-fix|duplicate, partyId?, field?, message? }] }
+POST   /weddings/:id/parties/bulk                { action: mark-sent|unmark-sent|invite|remove|restore, partyIds[≤500], invitationId? } → { count }
+GET/PATCH/DELETE /parties/:id                    PATCH covers name, contact, side, allowance, members[], invitationIds[], removeReplies?
+POST   /parties/:id/restore                      Undo a removal
+POST   /parties/:id/invitations/:invId/sent      mark sent (the client opens wa.me); DELETE undoes it
+GET    /parties/:id/activity                     newest first, cursor-paginated
+POST   /parties/:id/approve · POST /parties/:id/decline-approval          the queue is `status=needs-approval`; declining removes the party
+GET    /weddings/:id/duplicates                  flagged pairs { party, duplicateOf }
+POST   /parties/:id/keep-both                    not a duplicate; never flagged against that party again
+POST   /parties/:id/merge { intoId }             always an explicit action (owner, co-host, planner)
+```
+
+- Lists are cursor-paginated, default 50 (max 100), sorted by name or newest; `pagination.total` is the filtered count. Search (`search`) covers every name in the party, the phone number however it's typed ("0803 123" finds +234803123…) and the email, ignoring accents ("ola" finds "Ọlá"). `search` is masked in telemetry.
+- **PATCH:** fields left out stay as they are; null clears phone or email. `members` replaces the list: members with an `id` are kept and updated (positions follow the array), new ones added, missing ones removed (and taken off any event they were coming to). `invitationIds` replaces the events: a new event gets a new link, a kept one keeps its link.
+- Taking a party off an event they've replied to needs `removeReplies: true`; without it the request gets `409 REMOVES_REPLIES` with `removedReplies: [{ invitationId, response }]`, so a client can't drop replies by mistake.
+- **Duplicates:** a guest whose phone or email matches an earlier party is still added, with `possibleDuplicateOfId` set. In an import, a matching row comes back as `duplicate` (with the party it matches) unless it's sent with `allowDuplicate: true`. Never merged automatically.
+- **Import:** up to 2,000 rows (the route accepts 2 MB) and 20 imports an hour. Rows are checked one by one, so one bad row doesn't fail the batch. Numbers starting with 0 get `+234` when `assumeCountry` is `NG`. Sending the same `importId` again returns the same results and adds nothing.
+- Removing is soft (`deletedAt`) for Undo, one at a time or in bulk; a removed party's links stop working. Purged later (milestone 7).
+- Roles: owner, co-host and planner add, edit and mark sent; owner and co-host remove and restore. Contributors add, edit, import, mark sent, remove and restore **their own** parties only (`partyScope`), on their allowed events (records on other events are hidden from them and kept when they edit), within their quota and plus-one cap; a match with someone else's guest is flagged for the couple and never shown to them. Everything wedding-wide (Home, Lists, export, activity log, bulk actions, duplicates, approvals, live) is for owner, co-host and planner; merging duplicates also for the planner (they often run the guest list); bulk remove for owner and co-host.
+- **Approval:** a contributor with `requiresApproval` adds parties as `approval: pending`; their personal links don't work and can't be marked sent until approved. Declining removes the party; if a contributor restores it, it waits again; if the couple restores it, that's their OK.
+
+### Open links, members, dashboard
+```
+GET/POST /invitations/:id/open-links · PATCH/DELETE /open-links/:id   (built in M4: owner, co-host, planner; the main link comes first, with url, replies, pendingApprovals)
+GET    /weddings/:id/members · POST /weddings/:id/members (invite → { member, inviteUrl, message, whatsappUrl })
+PATCH/DELETE /members/:id · POST /members/:id/resend     (owner and co-host; the owner can't be changed or removed)
+POST   /members/join { token }                           signed in; a contributor's account phone must match the invite
+GET    /v1/public/helpers/:token                         the invite's landing data (before sign-in)
+GET    /h/{token}                                        preview card for WhatsApp, then on to the web app (APP_BASE_URL/h/{token})
+GET    /weddings/:id/summary?invitation=        Home: tiles, meter, needs-attention groups, latest replies
+GET    /weddings/:id/lists/{dietary|songs|messages|headcount}?invitation=
+GET    /weddings/:id/export?preset=&rows=party|person&…filters   → text/csv (streamed, audit-logged)
+POST   /weddings/:id/live-ticket                 → { ticket, expiresAt }: single use, 60 seconds
+GET    /weddings/:id/live?ticket=                SSE: rsvp.updated, party.opened, party.added, approval.pending, ping (25 s)
+```
+Export presets: `selected, view, full, caterer, dj, door, headcount`. Columns are defined in `src/ona-domain/export-presets.ts`.
+- **Summary:** one card per event (people coming, parties invited and replied, seats invited, capacity, days to reply-by, a status meter where `awaiting` excludes `opened`); a single event's "awaiting" tile is `awaiting + opened`. Needs attention counts parties (approvals, possible duplicates, opened not replied, not sent); contributor quotas join in M6. Latest replies: the 10 newest. The counts are raw SQL with the same precedence as `statusOf`, checked against the list filters in e2e.
+- **Lists** count only replies that said yes and aren't waiting for approval. Dietary counts each person once across events; songs group by catalogue id (typed songs by their text); messages include declines; headcount is per event, by adults, children and side.
+- **Export** streams in batches of 500, with a UTF-8 BOM so Excel reads accented names. `view` applies the list filters, `selected` takes `partyIds` (up to 500), `full` is everything; `invitation` scopes any preset. Only the guest-list presets include phone and email. Cells a spreadsheet would run as a formula get a leading apostrophe (phone numbers excepted). 30 exports an hour.
+- **Merge:** members with the same name become one person; the rest join. For an event both were invited to, the record that replied survives (the most recent reply if both did); the other's link stops working. Contact fields fill gaps, history moves across, the merged party is soft-deleted and can't be restored, and the merge is audit-logged.
+- **Live:** `EventSource` can't send headers, so the app trades its access token for a one-minute single-use ticket; a guard spends it before the stream starts. Events carry ids and counts only. Delivered across instances through Redis pub/sub; a session signed out mid-stream is cut off at the next heartbeat. `?ticket=` is masked in telemetry.
+
+### Public (guest-facing, no account)
+```
+GET    /i/{weddingSlug}/{invSlug}                open link (default) — HTML
+GET    /i/{weddingSlug}/{invSlug}?l={code}       a specific open link
+GET    /i/{weddingSlug}/p/{token}                personal link — HTML
+GET    /r/{editToken}                            open-link guest editing their reply
+GET    /h/{token}                                helper (contributor) landing
+GET    /preview/{invitationId}?t={previewToken}  draft render, noindex, never cached
+GET    /assets/invite/{file}                     the hashed bundle, cached a year
+```
+All under `/api` for now. Every dead link (unknown, removed, unpublished, another wedding's link name) answers the same 404 page.
+
+- **Personal links:** the token alone finds the guest and the event; the wedding slug is there so the link reads as theirs. Under the wedding's current slug the page renders; under one of its old slugs it redirects (301) to the current one; under any other slug it's a 404. Open links follow the same rule for an old wedding slug.
+- Open links (`/i/{weddingSlug}/{invSlug}`) hold no credential and stay traced; personal links (`/i/*/p/*`), edit, helper and preview paths are in `UNTRACED_PATHS`.
+
+```
+POST   /v1/public/opened        { token | openLinkCode, deviceId }   beacon, always 204
+POST   /v1/public/rsvp          { token | openLinkCode | editToken, response, members[{name,type?,diet[]?,dietNote?}], song?, message?, contact? }
+GET    /v1/public/rsvp/:editToken
+POST   /v1/public/unlock        { invitationId, code }              sets the unlock cookie, 204
+GET    /v1/public/pages/personal/:weddingSlug/:token    the page as JSON (for a front end hosted elsewhere)
+GET    /v1/public/pages/open/:weddingSlug/:invSlug?l=   · /pages/edit/:editToken · /pages/preview/:invitationId?t=
+GET    /v1/songs/search?search= rate-limited, cached
+GET    /v1/songs/artwork/:provider/:providerId          artwork through our cache, so the guest page calls no third party
+```
+- **Pages as JSON:** the server-rendered page and `/v1/public/pages` come from one model (`GuestPagesService`), so the invite can move to a separately hosted front end (a Next.js app, say) without changing the API. A moved wedding link name answers `{ movedTo }`. Caveat: the unlock cookie needs the page and API on one origin; a front end on another domain would need `unlock` to return a token instead.
+- RSVP: exactly one of the three link fields. Members past the plus-ones are a 422 on `members`. A decline keeps only the guest replying. `type`, `diet` and `dietNote` left out keep what the host entered.
+
+---
+
+## 6. Guest flows (server behaviour)
+
+**Personal link RSVP**
+- Upsert members by position, then set the Attendees for that invitation.
+- Set `response` and `repliedAt`; clear the opened sub-state.
+- Write an activity row, then emit SSE `rsvp.updated` and notifications per member preferences.
+- Re-submitting from the same link updates the reply ("Change my response").
+
+**Open link RSVP**
+1. Reject if the link isn't accepting, is past `replyBy` with `closeOnReplyBy` set, or is at its party limit.
+2. Require contact (phone or email) when attending; optional when declining.
+3. If the same contact already replied on this invitation via an open link, **don't** touch that reply: answer `409 ALREADY_REPLIED` and send the original guest a fresh edit link (at most 3 an hour). Updating it would let anyone who knows a guest's number change their reply.
+4. Otherwise create a Party (`source=open_link`, allowance = the link's plus-ones) and a PartyInvitation with `sourceOpenLinkId` and `pendingApproval = link.requiresApproval`. One reply at a time per invitation (an advisory lock), so a double tap can't make two parties or overshoot a party limit.
+5. If the contact matches a host-added party, set `possibleDuplicateOfId` and surface it under Needs attention. **Never merge automatically.**
+6. Send a personal edit link (`/r/{editToken}`) to every contact they gave: `MessagingProvider.sendEditLink` for a phone, email for an email. A failed send never loses the reply; the response says where it went (`editLinkSentTo`).
+7. "Code to open" applies: an open-link reply needs the unlock cookie (`403 LOCKED`). Personal and edit links never do.
+
+**Opened beacon**
+- Sent by the invite bundle after render (or on the opening tap). The server ignores it when:
+  - the request has an `Authorization` header (a signed-in host's app)
+  - the user agent is a known link-preview crawler or bot
+  - Previews and edit links never send it. There are no host session cookies, so a host opening a guest's link in a plain browser does count.
+- Personal link:
+  - first time: set `firstOpenedAt` and log "Opened the {event} invitation" once
+  - every time: set `lastOpenedAt` and **upsert** the single `last_opened` activity row
+- Open link: increment `viewCount`, deduped per `deviceId` per day.
+- Hosts see relative times only (a client concern, but don't expose more precision than needed).
+
+**Contributors**
+- An owner or co-host invites a helper (name, phone, role, and for a contributor the rules), which creates a WeddingMember with an invite token, then shares the `wa.me` message from their own WhatsApp.
+- The link shows a preview card, then the web app's landing (rules from `/v1/public/helpers/:token`) → sign in (phone OTP for contributors) → `POST /members/join` links the account and sets `joinedAt`. A contributor must sign in with the invited number, so a forwarded link is no use to anyone else.
+- Adding a party checks quota, allowed invitations and the plus-one cap, under a lock on the member so two adds can't take the last place. If `requiresApproval`, the party is `pending`. Home's Needs attention lists each joined contributor's quota, parties added and pending guests.
+
+---
+
+## 7. Songs, music, media
+
+- **`GET /songs/search`:**
+  - Provider interface: iTunes Search first, Deezer as fallback. **Not Spotify.**
+  - Strip accents when matching.
+  - Cache popular queries (TTL ~24h) and rate-limit per IP.
+  - Returns ≤5 results: `{ title, artist, artworkUrl, isrc, provider, providerId }`, the same song on several albums once. `artworkUrl` is our own `/v1/songs/artwork/…`, fetched once from the provider's image host only and cached a week. iTunes returns no ISRC (`isrc: null`).
+  - Provider calls are budgeted to 18 a minute across instances (iTunes allows about 20 per address). Over budget, or the provider down, the answer is no matches: the guest sends the song as typed.
+  - Stored song: `{ title?, artist?, artworkUrl?, isrc?, provider?, providerId?, rawText }`. A free-text request stores `rawText` only.
+- **Music:** library only in v1 (no uploads). Tracks are pre-transcoded to Opus and AAC at ~96kbps and served from a CDN. The invite fetches audio only on the opening tap.
+- **Images:** no photos in v1 sections. When covers arrive, process them on upload with sharp (WebP/AVIF, sizes per DESIGN §15).
+
+---
+
+## 8. Invite page rendering (`invite-render` module)
+
+- Look up the invitation (published version) and the party, if it's a personal link.
+- Render the template: plain template literals with an escaping `html` tag (no new dependency).
+- Add per-guest Open Graph tags, so the WhatsApp preview reads "Tolu & Marco · You're invited" with "For Mr & Mrs Adeyemi · Friday, 11 June 2027 · venue". No image until covers exist. A locked invitation's card says only "Enter the code…".
+- Inline the CSS (6.7 KB gzipped), link the hashed Vite bundle (8.5 KB gzipped), and put the page JSON in a `<script type="application/json">` tag.
+- Headers: a strict CSP (scripts from self only, fonts from Google Fonts, media from the track's origin, framing only for previews by the web app), `Referrer-Policy: no-referrer` (personal links carry a credential), `X-Robots-Tag: noindex`.
+- Budget: ≤60KB core HTML + CSS + JS gzipped, zero third-party scripts, and fonts subset with `text=` for the names script (DESIGN §15).
+- **Caching:** open-link pages `public, max-age=60` (edge purge on publish when a CDN is in front). Personal and edit pages `private, no-store`: they hold the guest's name and reply. Previews are never cached.
+- **Locked invitations** (`access=code`) render only the names and a code box until `/public/unlock` succeeds: a signed, HttpOnly cookie for that invitation, tied to the current code. Codes match ignoring case, spaces and dashes. Wrong codes are limited to 10 per address per invitation every 15 minutes and 300 per invitation an hour (the code space is ~92,000).
+- Port from `docs/reference/ona-guest-invite.html`; don't redesign it.
+
+---
+
+## 9. Background jobs
+| Job | Trigger |
+|---|---|
+| Notification fan-out (`notify:*`): replies to hosts and to a contributor for their own guests, by frequency; milestones (25/50/75/100% replied, the highest new one only, once each); guests waiting for approval; helpers' additions; "your guest was approved" to the contributor | On the event |
+| Delivery (`notify:deliver`): push to signed-in devices and/or email, held until quiet hours end | Per message |
+| Daily digest (`notify:digest`): one per person across all their weddings, 19:00 where they are, only weddings with news | Hourly check |
+| Reply-by reminders to hosts (`notify:reply-by`): 3 days before and on the day, from 09:00 local, if anyone hasn't replied | Hourly check |
+| Retention (`maintenance:retention`): reminders 30 and 7 days before (push and email, whatever the switches); on the day, the full guest list is emailed to the owner and co-hosts, then the guests are deleted and `Wedding.guestSummary` keeps only counts per event and the top songs (nothing personal). "Keep" never deletes; an undated event waits. A failed email retries daily for 7 days, then the guests are deleted anyway and the couple is told by push that no copy could be sent | Daily 03:30 UTC |
+| Purge deleted accounts past the 30-day grace (`maintenance:purge-accounts`) | Daily 03:00 UTC |
+| Purge removed parties past the 30-day Undo window (`maintenance:purge-removed-parties`) | Daily 03:15 UTC |
+| Expo push receipts (`notify:push-receipts`): uninstalled devices stop getting pushes | Hourly |
+
+BullMQ on the existing Redis (one queue, `ona:bull` prefix, 5 attempts with backoff, schedules run once across instances). `JOBS_MODE=inline` runs jobs in the caller and schedules nothing (tests). Push goes through Expo's HTTP API in production (`EXPO_ACCESS_TOKEN` optional) and a stub elsewhere. Email is still the stub; production refuses to start until a provider is added.
+
+---
+
+## 10. Security and privacy
+
+- **Tokens:** 128-bit random, base64url. Personal link tokens are stored as-is (hosts copy them); edit, helper and refresh tokens are stored **hashed**.
+- **OTP:**
+  - 6 digits, 10-minute expiry, 5 attempts, stored hashed
+  - send limits per phone (e.g. 5 per hour) and per IP
+  - provider interface `MessagingProvider` (WhatsApp first, then SMS), with a console stub in dev
+- **Rate limits** on every `/public/*` endpoint and on song search.
+- **Audit log:** exports, deletes, role changes.
+- **NDPA (Nigeria) and GDPR:**
+  - data export
+  - account deletion
+  - retention purge
+  - opened tracking disclosed in the privacy policy
+- **CORS:** the Angular origin and app schemes only. Invite pages are served from the same origin as `/v1/public`.
+
+---
+
+## 11. Open decisions (backend)
+
+1. ~~ORM~~: decided, Prisma 7.
+2. ~~Jobs~~: decided, BullMQ (M7).
+3. ~~URL shapes~~: decided 8 Nov 2026, `/i/{weddingSlug}/{invSlug}` (open link) and `/i/{weddingSlug}/p/{token}` (personal link).
+4. Messaging provider for OTP and edit links (WhatsApp Cloud API, Termii, Twilio…). Every message is billed.
+5. Hosting and CDN.
+6. ~~Contributor quota~~: decided, parties.
+7. A look per invitation, or per wedding (schema supports both).

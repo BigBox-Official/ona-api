@@ -1,0 +1,862 @@
+# Ona Design System
+
+**Status:** Guest invitation v1 is locked. Couple dashboard (section 17) and invitation builder (section 19) decided; prototypes under review.
+**Last updated:** 4 November 2026
+**Reference builds:** `prototypes/ona-guest-invite.html` (guest), `prototypes/ona-host-dashboard.html` (couple dashboard) and `prototypes/ona-app.html` (couple app: builder). Every value in this doc is taken from those files. If the two ever disagree, fix whichever one is wrong, and record the fix in the changelog at the bottom.
+
+> **How to use this doc.** Follow it for every new screen, and give it to AI tools as context. When you have to decide something it doesn't cover, decide, write it in here, and add a line to the changelog. Order of precedence: Niel's explicit decision, then this doc, then your own judgement.
+
+---
+
+## 1. Principles
+
+1. **Two moods, one system.** The guest invitation is expressive and celebratory. The couple dashboard is calm and functional. Both share the same token structure; they differ in how much expression they turn on.
+2. **The path is the product.** Ọ̀nà means pathway, pattern and design. Guests travel one path: open → details → RSVP. The seam running down the page is that path made visible.
+3. **WhatsApp first.** Assume a mid-range Android phone, a link opened from WhatsApp, and patchy 3G. Mobile is the design target; desktop is the bigger version of it.
+4. **Global from day one.** Any language, any script, any time zone, any faith or tradition. Nothing about the couple or the guests is inferred.
+5. **African craft, not costume.** Adire and aso-oke inform structure and line work. No clip-art masks, no literal kente wallpaper, no "tribal" fonts.
+6. **Accessibility and speed are part of the quality bar.** If a decision makes the invite slower or harder to read, it's the wrong decision, however good it looks.
+
+---
+
+## 2. The theme model
+
+Three layers, from fixed to flexible:
+
+| Layer | Who sets it | What it controls |
+|---|---|---|
+| **System** (this doc) | Ona | Layout skeleton, spacing scale, radii, type roles, components, RSVP flow, motion budget, accessibility floor, performance budget |
+| **Theme** | Couple picks from Ona's set | Surfaces and text colours, strip colours, opening animation, light/dark |
+| **Palette** | Couple picks from the theme's curated set | Accent, accent text, gold, and the accent strips |
+| **Content** | Couple | Names, dates, sections, copy, footer emblem, music, dress-code swatches |
+
+**Rules**
+- Themes and palettes are independent: 2 themes × 2 palettes gives 4 looks from 2 builds. Never bake a palette into a theme.
+- Implemented as two attributes on the root element: `data-ona-theme` and `data-ona-palette`. Do **not** use `data-theme`, which some hosts reserve for light/dark.
+- **The invite never follows the OS dark mode.** Light or dark comes from the theme, because it's the couple's choice.
+- **Custom colours from the couple** may only change accents and decoration. Any custom colour used for text or buttons must pass an automatic AA contrast check, or the builder rejects it with an explanation.
+- Every theme ships a reduced-motion version of its opening (section 8).
+
+**Shipped themes**
+- **Woven** (light, default): ivory ground, aso-oke strip structure.
+- **Indigo** (dark, evening): adire indigo ground, cloth roll-up opening.
+
+**Shipped palettes:** Clay (default) and Forest.
+
+---
+
+## 3. Colour
+
+All colours are semantic tokens. Components only ever reference tokens, never hex values.
+
+### 3.1 Tokens
+
+| Token | Role | Woven | Indigo |
+|---|---|---|---|
+| `--bg` | Page background; text colour on primary buttons | `#FAF6EE` | `#141A33` |
+| `--surface` | Cards, RSVP panel, disclosures, desktop hero card | `#FFFDF8` | `#1C2346` |
+| `--text` | Body text; primary button fill | `#1F1B16` | `#F4EFE6` |
+| `--muted` | Secondary text, labels, hints | `#6E6358` | `#B7B2C9` |
+| `--line` | Hairlines, input borders, unfilled seam | `#E6DCCB` | `#2E3760` |
+| `--motif` | Background adire motifs only | `#EFE6D6` | `#1C2445` |
+| `--support` | Positive or helper text (time-zone note, "Takes about a minute") | `#56664C` | `#A9C79A` |
+| `--scrim` | Pill behind light text on the cover | `rgba(31,27,22,.82)` | `rgba(15,20,48,.86)` |
+
+| Palette token | Role | Woven·Clay | Woven·Forest | Indigo·Clay | Indigo·Forest |
+|---|---|---|---|---|---|
+| `--accent` | Fills, icons, seam, dividers, nodes, progress, "&" | `#B4532A` | `#4F6B45` | `#D9A441` | `#9DBB8E` |
+| `--accent-text` | Accent-coloured **text**: kickers, eyebrows, links, errors | `#9A4421` | `#3F5A37` | `#E3B65C` | `#A9C79A` |
+| `--gold` | Medallion ring, music bars, done-mark ring (decorative) | `#D9A441` | `#C9A24B` | `#D9A441` | `#9DBB8E` |
+
+**Strip tokens** (`--st1` to `--st6`) colour the woven strips: cover, hero band, desktop loom and medallion. `--st2` is always the darkest (cover background, medallion fill) and `--st4` is always the lightest (medallion monogram).
+
+| | st1 | st2 | st3 | st4 | st5 | st6 |
+|---|---|---|---|---|---|---|
+| Woven·Clay | `#B4532A` | `#1F1B16` | `#D9A441` | `#E9DFCC` | `#7A8B6F` | `#8E3F1F` |
+| Woven·Forest | `#4F6B45` | `#1F1B16` | `#C9A24B` | `#E9DFCC` | `#6E4A5E` | `#2F4A35` |
+| Indigo·Clay | `#1E2A5A` | `#0F1430` | `#C9A24B` | `#F4EFE6` | `#3A4A8C` | `#B5643C` |
+| Indigo·Forest | `#1E2A5A` | `#0F1430` | `#9DBB8E` | `#F4EFE6` | `#3A4A8C` | `#4F6B45` |
+
+### 3.2 Contrast (WCAG 2.x, checked)
+
+| Look | text/bg | muted/bg | muted on motif | accent-text/bg | accent/bg | support/bg |
+|---|---|---|---|---|---|---|
+| Woven·Clay | 15.9 | 5.4 | 4.7 | 6.0 | 4.6 | 5.7 |
+| Woven·Forest | 15.9 | 5.4 | 4.7 | 7.1 | 5.5 | 5.7 |
+| Indigo·Clay | 15.0 | 8.3 | 7.4 | 9.1 | 7.6 | 9.2 |
+| Indigo·Forest | 15.0 | 8.3 | 7.4 | 9.2 | 8.1 | 9.2 |
+
+**Rules**
+- All functional text meets **AA (4.5:1)** against `--bg`, `--surface` **and** `--motif`, since text can sit on top of a motif.
+- Use `--accent-text` for small accent-coloured text. Use `--accent` for text only at 24px and above (the "&", display numerals).
+- `--gold` is **decorative only** on light themes (2.1:1 on ivory). Never use it for text there.
+- `--motif` stays within about 1.2:1 of `--bg`. If a motif is louder than that, it's competing with the content.
+- Dress-code swatches and fabric swatches are the couple's content, so they can be any colour. They always get a hairline border and a text label.
+- Any new theme or palette gets this table filled in before it ships.
+
+---
+
+## 4. Typography
+
+### 4.1 Families
+- **Display: Fraunces** (variable: optical size, weight 300–600, italic). Used for headings, ledes, numerals, choice titles and the "&" between the names.
+- **Names: the couple's chosen name style** (default Great Vibes). Used **only** for the couple's names (see 4.3).
+- **Body: Manrope** (400, 500, 600, 700). Used for all UI and running text.
+- Fallbacks: `"Iowan Old Style", "Palatino Linotype", Georgia, serif` and `"Segoe UI", system-ui, -apple-system, sans-serif`.
+- **Two text families per theme, plus the names script.** A future theme can swap the pair (or the names script), but only from a vetted list that has passed the diacritics test below.
+- Load with `font-display: swap`, subset to the scripts the invitation's languages need, and lazy-load non-Latin Noto fallbacks only when that language is active.
+
+### 4.2 Scale
+
+| Role | Family | Size | Weight / style | Line height | Notes |
+|---|---|---|---|---|---|
+| Couple names (hero) | Great Vibes | `clamp(52px, 16vw, 88px)`; 76px on desktop | 400 | 1.02 | "&" on its own line in Fraunces italic at 22px, `--accent` |
+| Names (sign-off, cover cards) | Great Vibes | 44px (sign-off); 26–48px on cards | 400 | 1.05 | |
+| Section heading (h2) | Fraunces | `clamp(34px, 9vw, 44px)` | 400 | 1.05 | `text-wrap: balance` |
+| Done title | Fraunces | 30px | 400 | 1.2 | |
+| Step title (legend) | Fraunces | 26px | 400 | 1.15 | |
+| Venue / item title | Fraunces | 22–26px | 400 | 1.15–1.2 | |
+| Choice card title, FAQ question | Fraunces | 19–20px | 400 | 1.15–1.3 | |
+| Countdown numerals | Fraunces | 40px | 350 | 1 | `tabular-nums lining-nums` |
+| Lede / hero subline | Fraunces *italic* | 18–19px | 400 | 1.6 | `--muted` |
+| Body | Manrope | 16px | 400 | 1.6 | Max about 60ch |
+| Secondary / meta | Manrope | 13–14px | 400–500 | 1.5 | `--muted` |
+| Field label | Manrope | 13px | 600 | 1.4 | |
+| Kicker / eyebrow | Manrope | 12px | 700, uppercase | — | Tracking 0.18–0.2em, `--accent-text` |
+| Label (dt, uppercase) | Manrope | 11–12px | 700, uppercase | — | Tracking 0.12–0.14em, `--muted` |
+| Button | Manrope | 14–15px | 600 | — | |
+
+**Rules**
+- **No script fonts for anything functional.** The only script is Great Vibes, and only for the couple's names. Italic Fraunces is the other decorative voice, for ledes, the "&" and the monogram.
+- Inputs are always **16px** or larger, which stops iOS from zooming in on focus.
+- Times, dates in tables, countdowns and money use `tabular-nums`.
+- **Diacritics test** before any font change. Render these at display size on a real Android and iPhone: *Ọ̀rẹ́ · Ọ̀nà · Nguyễn · Łódź · Çağrı · Ñandú*.
+
+### 4.3 Name style (decided 4 Nov 2026)
+Couples pick how their names look, from three vetted options. It's set per wedding.
+- **Wizard:** a **Change style** link on the Names step's name card (beside "Swap the order") opens a bottom sheet listing the three options. It's a link rather than a step of its own, because it's optional and the wizard is already long.
+- **Builder:** Look & sound → **Name style**, which shows the same options.
+- **Option cards are the preview.** Each one shows the couple's names full width in that style, with the "&" in Fraunces italic clay (as on the invitation), and the font name and a short description underneath. There's no separate preview card above the options.
+
+| Option | Font | Size vs. the table above | Notes |
+|---|---|---|---|
+| **Great Vibes** (default) | Great Vibes 400 | 1× | Flowing script; guests read it as "wedding invitation" instantly. |
+| **Pinyon Script** | Pinyon Script 400 | 0.92× | Formal copperplate. |
+| **Fraunces italic** | Fraunces italic 400 | 0.8× | No script, and the easiest to read; good for long names. |
+
+- **Implementation:** a `data-names` attribute on the app root (and the invitation root) sets `--f-names`, `--names-scale` and `--names-it`. Every names rule uses `font: var(--names-it) 400 calc(size × var(--names-scale)) / line-height var(--f-names)`, so previews follow the choice automatically.
+- **Only the names change.** Headings, body text and the "&" stay as they are.
+- **Non-Latin names** (Arabic, Chinese and so on, anything outside Latin, Latin Extended and Vietnamese) can't be set in these fonts. The invite uses a matching Noto font, and the picker says so.
+- **Excluded:** Corinthia (too thin at phone size). Any new option has to pass the diacritics test first.
+
+**Default details:**
+- **Great Vibes** (flowing, rounded script) is the default for the couple's names: the hero, the cover, the sign-off, and name cards in the builder. Niel's pick, over Fraunces soft italic (not cursive enough), Pinyon Script (more formal, finer strokes) and Corinthia (too thin at phone size). It's the script guests most readily read as "wedding invitation". The comparison is in `prototypes/ona-name-fonts.html`.
+- **Never** used for headings, buttons, labels or anything in the app's own interface.
+- **Load only the letters needed:** request **only the chosen font** from Google Fonts, with `text=` set to the couple's names (a few KB), and preload it with the cover.
+- **Fallback:** if a name contains a character the script doesn't support, that name is set in Fraunces italic, 400, at the same size. Check this when the couple saves their names.
+- **Still to check:** Yoruba stacked marks (Ọ̀rẹ́) in Great Vibes on real devices.
+
+---
+
+## 5. Space, radii and elevation
+
+### 5.1 Spacing scale (4px base)
+
+| Token | `--s1` | `--s2` | `--s3` | `--s4` | `--s5` | `--s6` | `--s7` | `--s8` | `--s9` |
+|---|---|---|---|---|---|---|---|---|---|
+| px | 4 | 8 | 12 | 16 | 24 | 32 | 48 | 72 | 120 |
+
+- **Side gutter:** `max(16px, env(safe-area-inset-left/right))`. Never less than 16px.
+- **Section padding:** `--s8` (72px) top and bottom on mobile, `--s9` (120px) on desktop.
+- **Section head to body:** `--s6` (32px). **Head internal gap:** `--s3`.
+- **Column widths:** journey max 640px on mobile and tablet, 720px on desktop. Running text max about 60ch.
+- Lay out siblings with flex or grid `gap`, not per-element margins.
+
+### 5.2 Radii
+
+| Token | Value | Used for |
+|---|---|---|
+| `--r-tag` | 4px | Cover name tag, fabric swatches, small woven elements |
+| `--r-ctl` | 12px | Buttons, inputs, icon tiles |
+| `--r-card` | 16px | RSVP panel, choice cards, disclosures, notes, key-value boxes, desktop hero card |
+| `--r-pill` | 999px | Chips, segmented controls, copy buttons, cover pills, music caption |
+
+### 5.3 Elevation
+- The default is **flat**: hairline `1px var(--line)` borders and `--surface` fills.
+- Shadows are only for things that physically float: the desktop hero card, the cover medallion and the floating controls (music, theme panel).
+- Card styling (border + surface + radius) is for **interactive or grouped** content only: the RSVP panel, disclosures, payment details and notes. Plain sections are never cards.
+
+---
+
+## 6. Layout
+
+### 6.1 Guest page anatomy
+
+```
+Cover (opening)        full-screen gate; content is already rendered underneath
+Hero                   eyebrow · names · subline · date · "reserved for" · Respond CTA · scroll hint
+Journey                sections joined by the seam, each separated by a divider
+  When · Where · The day · Dress code · Aso-ebi · Stay · Gifts · FAQ · RSVP
+Sign-off               emblem · divider · names · date · "Invitation made with Ọ̀nà"
+Floating controls      music (bottom-right); prototype-only theme panel (bottom-left)
+```
+
+The section order is the default. Couples can hide sections or turn them off. **RSVP is always last**, and the hero CTA always jumps to it.
+
+### 6.2 Section anatomy
+1. **Node** on the seam: a 16px ring with a filled centre in `--accent`.
+2. **Kicker**: a 20px line icon plus an uppercase label.
+3. **Heading** (h2), plus an optional **lede** in italic Fraunces.
+4. **Body**: the section's content.
+5. **Background motif**: one per section, bleeding off the edge and alternating corners.
+6. **Divider** after the section, alternating the two divider designs.
+
+### 6.3 The seam
+- A dashed 2px line (6px dash, 5px gap) in `--line`, 7px in from the left gutter on mobile and at 64px on desktop.
+- It fills with `--accent` as you scroll, using `scaleY` only.
+- In right-to-left layouts it mirrors to the right edge.
+
+### 6.4 Breakpoints
+- **Below 960px:** one column. The hero is a woven band (64px) on top with a slowly turning dotted ring behind the names.
+- **960px and up:** two columns. The left column, `minmax(420px, 46%)`, is a sticky full-height woven "loom" with the names on a floating surface card. The right column is the journey. The sign-off sits in the right column, left-aligned.
+
+---
+
+## 7. Motifs, icons and imagery
+
+### 7.1 What's allowed
+- **Vector only** in the opening and on the guest page by default. No raster textures, no watercolour PNGs.
+- Motifs are adire-derived geometry: concentric rings, dotted rings, comb stripes, lattice, dot fields, winding dotted paths, half-suns and arches.
+- Motifs are **abstract**. Figurative illustrations (venues, outfits, people) are a future optional pack, never the default.
+
+### 7.2 Woven strips
+- A flex row of `<i>` strips: 6 on the cover, 12 on the hero band (6 shown on mobile).
+- Each strip is three layers: a base colour, vertical pinstripes (1.5px, at 6–11px intervals) and a faint horizontal weft (1px every 4px).
+- Strip order and colours come from `--st1` to `--st6`, so they follow the palette automatically.
+
+### 7.3 Background motifs
+- Drawn in `--motif`, 240px (300px on desktop), positioned off-canvas by 60–150px. They sit behind content (`z-index:-1` inside an isolated stacking context) and never take pointer events.
+- Shared `<pattern>` definitions (comb, lattice, dots) live in one hidden SVG. The defining SVG must set `color: var(--motif)`, because patterns resolve `currentColor` where they're defined, not where they're used.
+- Never place a motif behind a form control.
+
+### 7.4 Dividers
+Two designs, alternated between sections, 200px wide (60% max), in `--accent`:
+- **Ring:** line · dot · ring · large ring with centre dot · ring · dot · line.
+- **Comb:** line · three ticks · dot · three ticks · line.
+
+The sign-off uses the ring divider with an extra tick above and below the centre.
+
+### 7.5 Icons
+- Line icons, `stroke="currentColor"`, round caps and joins.
+  - Section kicker icons: 20px viewBox, 1.5 stroke, in `--accent`.
+  - Gift-idea icons: 24px viewBox, 1.6 stroke, in a 48px `--surface` tile with a `--line` border and `--r-ctl`.
+  - Input icons: 20px, inset 14px from the left, `--muted`, switching to `--accent` while the field is focused.
+- Icons are `aria-hidden`; the text next to them always carries the meaning.
+- Never use emoji as icons.
+
+### 7.6 Footer emblems
+- Options: **Monogram (builder default), Rings, Chapel, Mosque, Chuppah, Mandap, Calabash, Knot.**
+- Drawn on a 120 grid, 2.5 stroke, round joins, `currentColor` = `--accent`, shown at 96px.
+- **Chosen by the couple, never inferred** from names, venue or language.
+- They're wedding imagery, not religious or national emblems: no crescent-and-star, no flags.
+- Text inside an emblem symbol (the monogram) sets its font inline, because page CSS doesn't reach inside `<use>`.
+- Before launch, someone from each tradition reviews the religious emblems.
+
+### 7.7 Photos (when they arrive)
+- Our story and gift thumbnails only. WebP or AVIF, at most about 60KB for a story photo and 5KB for a thumbnail, lazy-loaded, always with a fixed aspect ratio so the layout doesn't jump.
+
+---
+
+## 8. Motion
+
+### 8.1 Rules
+- Animate **transform and opacity only**. Never width, height, top/left or filters.
+- **One showpiece per page:** the opening. Everything else is quiet.
+- Nothing ever stops a guest reading or tapping for more than **1.3s**.
+- Every animation has a `prefers-reduced-motion: reduce` behaviour (8.4).
+
+### 8.2 Easing
+
+| Token | Curve | Use |
+|---|---|---|
+| `--ease-out` | `cubic-bezier(.2,.7,.2,1)` | Things arriving: reveals, progress, chevrons |
+| `--ease-in-out` | `cubic-bezier(.65,0,.35,1)` | Things moving across: opening strips |
+
+### 8.3 Catalogue
+
+| Moment | Spec |
+|---|---|
+| **Woven opening** | Tap → medallion and tag fade and scale to 0.92 (0.35–0.5s). Strips slide out, odd ones up and even ones down (`translateY ±104%`), 0.9s each, staggered 60ms (0.05–0.35s). Cover removed at 1.3s; focus moves to the names. |
+| **Indigo opening** | Same timing. Strips `scaleY(0)` from the top, staggered from the centre outward (0.05 / 0.16 / 0.27s). |
+| Medallion idle | Dotted ring "breathes" (scale 1.04, opacity 0.75) on a 3.2s loop. |
+| Hero ring (mobile) | One full rotation every 140s. |
+| Section reveal | Applies only to sections that start below the fold, and only once. Heading: opacity 0→1 and translateY 14→0 (0.6–0.7s). Body follows 80ms later. Node pops from scale 0.4. Motif fades in over 1.2s. Dividers draw from scaleX 0.3. |
+| Seam fill | Scroll-linked `scaleY`, updated once per frame. |
+| RSVP progress | Each strip fills with `scaleX`, 0.35s. |
+| Disclosure and FAQ chevrons | Rotate 0.25s. |
+| Music bars | Equaliser loop, 1s, three bars offset. |
+| Music caption | Fade and slide 6px, 0.3s; stays 3.8s. |
+| Button press | Scale 0.98 for 0.15s. |
+
+### 8.4 Reduced motion
+- Openings become a 0.25s cross-fade; the cover is removed at 0.26s.
+- No idle loops (medallion, hero ring, music bars hold still).
+- No section reveals: content is fully visible from load.
+- Smooth scrolling becomes an instant jump.
+- Music fade-in drops from 2s to 0.3s.
+
+---
+
+## 9. Audio
+
+- Music **never autoplays**. It starts on the opening tap, the same gesture browsers require.
+- There's always an **"Open without music"** option on the cover.
+- **Mute control:** a 52px circle, bottom-right, offset 16px plus the safe-area inset. `aria-pressed` reflects playing or muted, and the label changes between "Mute music" and "Play music".
+- **Caption:** "♪ Now playing: [track], [version]" for 3.8s on start, in an `aria-live="polite"` region. "Music off" on mute.
+- Fade in over 2s (0.3s with reduced motion); fade out over 0.35s.
+- Pause when the tab is hidden; resume on return only if it was playing.
+- **Production pipeline:** a licensed library or a host upload, transcoded to Opus/AAC at about 96kbps. **Never preloaded**: fetched on the opening tap. The prototype synthesises its music in the browser, which is a stand-in only.
+
+---
+
+## 10. Components
+
+| Component | Spec |
+|---|---|
+| **Primary button** | 48px minimum height, 24px horizontal padding, `--r-ctl`, fill `--text`, label `--bg`, 600 weight. **Small:** 44px. **Tiny:** 40px. |
+| **Ghost button** | Same sizes, 1.5px `--text` border, transparent fill. |
+| **Link button** | `--accent-text`, 600 weight, underlined with a 3px offset. For tertiary actions only ("Remove guest", "Change my response"). |
+| **Input** | 48px minimum height, 16px text, 1.5px `--line` border, `--r-ctl`, `--bg` fill. Focus: `--text` border plus a 3px accent ring at 25%. Optional leading icon (section 7.5). |
+| **Choice card** | Two side by side, 96px minimum height, `--r-card`. Fraunces title plus a Manrope subline. Selected: `--text` border with a 1px inset, and an `--accent` check badge in the top-right corner. Uses `aria-pressed`. |
+| **Chip** | 40px high, pill, 1.5px `--line` border. Selected: filled `--text` with `--bg` label. Uses `aria-pressed`. |
+| **Segmented control** | Pill track with 36px options, selected filled `--text`. Used for Adult / Child. |
+| **Disclosure** | A `<details>` card in `--surface` with a 56px minimum summary row: optional icon, title, and a one-line "who it's for" subline, plus a chevron. Used for payment and ordering details. |
+| **Accordion (FAQ)** | `<details>` rows with hairline separators, the question in Fraunces 19px, and an accent chevron. |
+| **Key-value list** | Bordered `--surface` box. Uppercase muted label on the left, value on the right, numbers `nowrap`, wrapping beneath the label when space runs out. Optional copy button. |
+| **Copy button** | 36px pill. Shows "Copied" with an accent border for 2.2s. If the clipboard fails, it shows the raw value so it can be selected. |
+| **Note** | `--surface` box with a bold title and one or two lines. For time-sensitive context ("Flying in?"). |
+| **Search combobox** | An input with a leading icon. Results appear in a `--surface` list below it (pushing content down, not overlaying it), 56px rows with a 44px artwork tile, plus a final "use what I typed" row. The active row gets a `--bg` fill and a 1.5px `--text` inset. Picking turns it into a picked card. Spec in section 11.5. |
+| **Icon tile list** | 48px tile, title, one-line meta, optional "View ↗" link. Used for gift ideas. |
+| **Progress** | One woven strip per RSVP step, 8px high, maximum 180px wide, plus "Step X of Y" text. |
+| **Floating controls** | 16px from the edges plus safe-area insets. Music bottom-right, everything else bottom-left. Never more than two on screen. |
+
+**Tap targets:** 44px minimum for primary actions, 36px for secondary actions that sit inside larger rows (copy, segmented control).
+
+---
+
+## 11. RSVP
+
+### 11.1 Targets
+- **Under 2 minutes** for an attending guest with plus-ones; about 15 seconds to decline.
+- Works one-handed, with large text, for guests of every age.
+
+### 11.2 Link types
+
+| | Personal link | Open link |
+|---|---|---|
+| How it's sent | Host adds the guest; each guest gets their own link | One link shared to a group (for example a WhatsApp group) |
+| Cover and hero | "For Amara Okafor + up to 3 guests" | "You're invited" / "You may bring 1 guest" |
+| Name | Prefilled, editable | Empty; required |
+| Contact | Not asked (the host has it) | **Email or phone, one is enough**, for the main guest only. Required when attending, optional when declining. |
+| Plus-one limit | Set per guest by the host | Set per link by the host (default 1) |
+| Updating a reply | Reopen the same link | Personal edit link sent to whichever contact they gave |
+
+### 11.3 Flow
+1. **Your reply:** name, then "Joyfully accepts" or "Regretfully declines". Declining reveals an optional note and finishes in one step. On open links, contact fields appear after the answer.
+2. **Who's coming:** numbered guests (Guest 1, 2…), each with Adult / Child and a full name. "+ Add another guest (N left)". This step is skipped if the limit is 0.
+3. **Dietary needs:** one collapsed row per person showing "No dietary needs", with an Add button. Opening a row reveals chips (Vegetarian, Vegan, Halal, Kosher, Gluten-free, Dairy-free, Nut allergy, Shellfish allergy, Other…) and a free-text "Tell us more" field.
+4. **Song and note:** both optional. The song field is a **search with a free-text fallback** (section 11.5).
+5. **Confirmation:** "You're on the list, party of N", a summary (coming, dietary, song, note, contact with icons), how to update the reply, and "Change my response".
+
+### 11.4 Rules
+- Default to the most common answer, so most guests tap once: no dietary needs, nothing else to add.
+- Validate on Continue, not while typing. Errors appear inline under the step and say exactly what to do ("Include your country code, like +234").
+- Focus moves to the field that needs fixing, and the new step's title scrolls into view.
+- Host-defined questions slot in as extra steps, or as fields inside step 4 (backlog).
+
+### 11.5 Song request search
+- **Behaviour:** the guest types; after 300ms of no typing and at least 2 characters, up to 5 matches appear, each with artwork, title and artist. The matching part of the title is underlined in `--accent`. Accents are ignored when matching ("beyonce" finds Beyoncé).
+- **The last option is always "Use “…” — Send it as you typed it".** If nothing matches, the list says so kindly and still offers that option. **A search miss never blocks the RSVP.** If the guest never picks anything, whatever they typed is sent.
+- **Picked state:** the field becomes a card (56px artwork, title, artist, Change button). Focus moves to Change. Change puts the title back in the search field.
+- **Accessibility:** ARIA combobox pattern (`role="combobox"`, `aria-expanded`, `aria-activedescendant`, `role="listbox"`/`option`). Arrow keys move, Enter picks, Escape closes. Result counts and the selection are announced in a polite live region.
+- **Data stored:** `{title, artist, artworkUrl, isrc, provider, providerId, rawText}`. Free-text requests store `rawText` only and are labelled "As typed" in summaries.
+- **Architecture:** the guest page calls our own `GET /songs/search?q=` on the NestJS backend, never a third party directly. The backend proxies a catalogue API behind a provider interface (**iTunes Search API first**, Deezer as a fallback; **not Spotify** for guest search, because of its access limits), caches popular queries, and stays under the provider's rate limits. Older in-flight responses are ignored.
+- **Artwork:** about 60px thumbnails from the provider, lazy-loaded. Until they load, and in the prototype, show a woven-gradient tile with the title's initials. Show the provider's attribution if its terms require it.
+- **No audio previews** on the invite: they'd clash with the background music and cost bandwidth.
+- **Host side (later):** export song requests to a Spotify playlist using the host's own Spotify login, matched by ISRC (backlog).
+
+---
+
+## 12. Sections and content rules
+
+| Section | Always visible | Behind a disclosure |
+|---|---|---|
+| When | Date, countdown, ceremony time, the guest's local time if it's different, reply-by date | — |
+| Where | Venue, address, parking note, Open in Maps, Copy address | — |
+| The day | Timeline (time · title · one line). After-parties are timeline items, not events. | — |
+| Dress code | Code name, guidance, swatches | — |
+| Aso-ebi | Fabrics, prices, order-by date | How to order and pay (bank details, coordinator contact, shipping) |
+| Stay | Hotels, distance, booking code, Open in Maps, "Flying in?" note | — |
+| Gifts | Gift ideas with icons | Each cash account (one per currency, labelled with who it's for) |
+| FAQ | Questions | Answers (accordion) |
+
+**Rule of thumb:** if only the guests acting on something need it (account numbers, phone numbers, ordering steps), it goes behind a disclosure. Anything every guest needs (date, place, time, reply-by) is never hidden.
+
+---
+
+## 13. Voice and copy
+
+- **Warm, plain, direct.** Written as if the couple wrote it, in the second person to the guest.
+- **Buttons say what happens:** "Respond by 1 May", "Send RSVP", "Send reply", "Open in Maps", "Copy". Never "Submit" or "OK".
+- **Errors say what to do,** without blame or apology: "Add Guest 2's name, or remove them."
+- **Dates in full on first mention:** "Saturday, 12 June 2027". After that, short forms such as "12 June" are fine.
+- **Times include their zone:** "4:00 PM in Lagos (WAT)". The guest's local time is added automatically if it's different.
+- **Currency with its symbol and unit:** "₦45,000 per set", "₦38,000 per 4 yards".
+- **Local colour is welcome when it's real:** zobo and chapman, spraying, Aunty Funmi. Never cosplay.
+- No emoji in the UI, apart from ♪ in the music caption.
+- In copy, the product is "Ọ̀nà" in the sign-off and "Ona" everywhere else.
+
+---
+
+## 14. Accessibility checklist
+
+- [ ] AA contrast for all functional text on bg, surface and motif (section 3.2).
+- [ ] Visible focus on everything: 2px `--accent-text` outline with a 3px offset.
+- [ ] The cover is a modal dialog: focus starts on the medallion, Escape opens without music, and focus moves to the names on open.
+- [ ] Every toggle uses `aria-pressed` and every disclosure uses `aria-expanded` or `<details>`. The RSVP step count and music caption are `aria-live="polite"`.
+- [ ] Decorative SVGs are `aria-hidden`. Icons never carry meaning on their own.
+- [ ] Reduced motion fully respected (section 8.4).
+- [ ] Audio only after a gesture, always mutable, with a caption.
+- [ ] Inputs are 16px or larger with real labels (no placeholder-only fields) and correct `autocomplete` and `inputmode`.
+- [ ] Tap targets meet section 10.
+- [ ] The page works at 200% text zoom and at 320px wide with no sideways scroll.
+
+---
+
+## 15. Performance budget
+
+| Item | Budget |
+|---|---|
+| Core guest page (HTML + CSS + JS, gzipped) | ≤ 60KB |
+| Each theme's own assets | ≤ 60KB |
+| Fonts (Latin subset, two families) | ≤ 90KB |
+| Names script (`text=` subset of the couple's names) | ≤ 10KB |
+| Raster images in the opening | **0** |
+| Audio | 0 bytes until the opening tap |
+| Third-party scripts on the guest page | **0** (song search and anything similar go through our backend) |
+| First readable paint on a mid-range Android over 3G | ≤ 2.5s |
+| Opening animation | 60fps on a mid-range Android |
+
+---
+
+## 16. Internationalisation
+
+- Use **CSS logical properties** (`padding-inline-start`, `inset-inline-start`) everywhere. *The prototype still uses left/right in places; convert before production.*
+- In right-to-left layouts, mirror the seam, the strips' stagger order, the progress fill and chevron directions.
+- Format dates, times, numbers and currency with `Intl` in the guest's chosen language.
+- Text expands by up to about 40% in translation, so no fixed-width labels.
+- Guest-facing languages are per invitation, and the guest can switch.
+
+---
+
+## 17. Couple dashboard
+
+**Status:** IA, status colours and components decided on 1 Nov 2026. **Reference build:** `prototypes/ona-host-dashboard.html`.
+
+### 17.1 Direction
+- **Toned-down Woven·Clay.** Same token structure (section 3), but the dashboard has **Ona's own look**, never the couple's theme. The couple's theme only appears in invitation previews and invitation-card thumbnails.
+- Mood: calm and functional.
+- **Turned down:** no woven strips, no seam, no background motifs, no openings. The only brand mark is the Ona wordmark with a three-strip accent (clay, ink, gold) in the desktop sidebar.
+- **Kept:** Woven·Clay tokens, Fraunces for page titles and big numbers only, Manrope for everything else, and the same spacing scale, radii and base components (section 10).
+- **Accent used sparingly:** active nav, focus states, selected tabs, filter counts and links. Primary buttons are `--text` filled, as on the guest side. **The accent is never a status colour.**
+
+### 17.2 Platforms and theme
+- **Hosts are mobile-app first:** native iOS/Android, then the installed PWA, then the plain web. Design at phone width first; desktop (960px and up) is the bigger version.
+- **Light only in v1.** The dashboard never follows the OS theme.
+- **Tokens come in two layers:** primitives (`--p-ivory-0`, `--p-leaf` …), then semantic (`--bg`, `--surface`, `--sunken`, `--text`, `--muted`, `--line`, `--line-strong`, `--accent`, `--accent-text`, `--status-*`). Components only read semantic tokens, so a dark set can be added later as `:root[data-ona-ui="dark"] { …semantic overrides… }` without touching components.
+- New dashboard tokens: `--sunken` `#F3EDE2` (table hover, URL boxes, segmented tracks) and `--line-strong` `#D9CCB6` (hover borders, table header rule).
+- **What each platform can do:**
+
+| Capability | Native app | PWA | Plain web |
+|---|---|---|---|
+| Push for new replies | Yes | Android; iOS only once installed to the home screen | Email and in-app only |
+| Import from contacts | Yes | Android Chrome only | Paste a list or CSV |
+| Sharing a CSV | Share sheet | Web Share (files) where supported | Download |
+| Guest book offline | Cached, edits queued | Cached, edits queued | No |
+
+Screens are the same everywhere; only the options shown change (for example, "From your contacts" only appears where it works).
+
+### 17.3 Data model
+```
+Wedding
+├─ Invitations (one event each)  → personal links (one per party) · open links (0..n)
+└─ Guest book
+   └─ Party   main guest + plus-one allowance        ← the row in the guest book
+      ├─ Members   name · adult/child · dietary · note
+      └─ Per-invitation record   status · opened · replied · song · message · source link
+```
+- **The party is the row.** Stats show both units: "69/139 parties replied · 99 people coming".
+- **Seats** = named members / (1 + allowance), for example "2/4".
+- A guest at both events counts once per event in headcounts.
+
+### 17.4 Navigation
+- **Four tabs:** Home · Guests · Invitations · Lists. These may change.
+  - **Phones:** bottom tab bar, 64px plus the safe area.
+  - **Desktop:** 248px left sidebar with the same four, then Hosts & helpers and the account at the bottom.
+- **Avatar menu:** Hosts & helpers, Notifications, Wedding details, Account.
+- **Global scope switcher:** a pill reading `All events ▾` or the event name. It's at the top-left of the app bar on phones, and under the wedding name in the sidebar on desktop. It drives Home, Guests and Lists together and is remembered between visits. Contributors who can only see one event don't get a switcher.
+- **Party detail:** a full-screen sheet on phones (back arrow), and a 420px third column on desktop that leaves the table visible.
+
+### 17.5 Screens
+
+| Screen | Contents |
+|---|---|
+| **Home** | Greeting. **All events:** one card per event (people coming, parties replied, days to reply-by, meter). **Single event:** four stat tiles (people coming, parties replied, awaiting, declined) plus a seats meter against venue capacity. **Needs attention:** open-link approvals, each contributor's quota and pending guests, possible duplicates, opened-not-replied, not sent. Each card opens a filtered Guests view. **Latest replies:** live feed with a Live/Paused toggle. |
+| **Guests** | Search (name, member or phone), quick-filter chips, a Filters sheet, "Showing X of Y · Clear", Export. List on phones, sortable table on desktop. Add guests: one guest, paste a list, CSV, or contacts. |
+| **Party detail** | Name and tags (side, added by, seats named). Approval boxes where needed (open-link reply, contributor guest, possible duplicate). An RSVP card per event: status, opened, replied, song, note, link, Send on WhatsApp, Copy link. Who's coming: members with Adult/Child and dietary chips, plus a plus-one stepper. Contact. Activity log (hosts only). |
+| **Invitations** | Event cards with a theme thumbnail, reply count and meter, Share, Edit, and "+ New invitation". Inside: **Sharing** (unsent personal links with one-tap WhatsApp, plus open-link cards), **Design** (preview, builder) and **Settings** (reply-by, default plus-ones, capacity, custom questions). |
+| **Open-link card** | Label, replies (against the cap when there is one), approvals pending, plus-ones each, URL, WhatsApp / Copy / QR. Switches: Approve each reply · Close on reply-by date · Accepting replies. |
+| **Lists** | Segmented control: Dietary (grouped by need, with counts and notes highlighted) · Songs (repeats counted as "×3", Copy all) · Messages · Headcount (adults, children and side, per event). Each has its supplier export. |
+| **Export** | Presets: Selected · Current view · Full list · Caterer · DJ · Door list · Headcount. One row per party or per person (fixed for the supplier presets). Preview, and a CTA with the count ("Export 142 parties"). A note that exports contain phone numbers. |
+| **Hosts & helpers** | Hosts with role badges. Contributor cards: quota meter, pending count, rule tags, "See their guests", "View as". Invite a helper. Notifications: Every reply / Daily digest / Milestones only. |
+| **Contributor view** | One screen, "My guests": quota card, search, their parties only, Add guests, Share links. No Home, Lists, export, settings or other people's guests. With no guests yet: "Add your first guest" empty state, and the Add sheet opens straight after onboarding. |
+
+### 17.6 RSVP statuses
+Each status always has **a colour, a glyph and a label**. Status hues are kept well clear of Clay, so a status never looks like a button. All of these pass AA on `--bg`, `--surface` and their own tint (checked).
+
+| Status | Glyph (16px) | Text/icon token | Tint token | Contrast on bg / surface / tint |
+|---|---|---|---|---|
+| **Attending (n)** | Filled circle with a check | `--status-attending` `#2F6B3F` | `#E3EFE2` | 5.9 / 6.3 / 5.4 |
+| **Awaiting** | Half-filled circle | `--status-awaiting` `#8A5A00` | `#F7EBD0` | 5.5 / 5.8 / 5.0 |
+| **Opened** (sub-state of Awaiting) | Half circle plus a dot at the top-right | same as Awaiting | same | same |
+| **Declined** | Ring with a dash | `--status-declined` `#6E4A5E` | `#F0E5EB` | 6.9 / 7.4 / 6.1 |
+| **Needs approval** | Diamond with "!" | `--status-approval` `#2E4A8C` | `#E4E9F5` | 7.9 / 8.3 / 7.0 |
+| **Not sent** | Dashed ring | `--status-notsent` `#6E6358` | `#F1ECE3` | 5.4 / 5.8 / 5.0 |
+| **Not invited** | — | `--muted` | none | An empty cell, not a badge |
+
+**Rules**
+- **Declined is plum, never red.** A no is an answer, not an error.
+- **Errors and destructive actions** use `--accent-text` with an icon and a message, as on the guest side.
+- **Labels:** "Attending · 3", "Opened · 5d" (relative times, never exact read-receipt timestamps), "Needs approval", "Not sent".
+- Partial attendance is Attending with a count, not a separate status. Opened drops away once the party replies.
+- **Opened tracking:** only from a script that runs once the page has rendered in a browser, never from the server request, so WhatsApp's link-preview fetch doesn't count. Host and co-host views never count. Backlog has the details.
+- **First and last opened:** the first open is logged once ("Opened the Trad invitation"). Every later open **updates a single "Last opened the Trad invitation" entry** in the activity log; it never adds a new one. The RSVP card shows "First opened" and "Last opened". The Opened badge uses the most recent open ("Opened · 2d").
+- **Meter:** one 8px stacked bar in status colours, always with a legend underneath. "Not sent" uses a dashed fill.
+
+### 17.7 Roles
+
+| Role | Can | Can't |
+|---|---|---|
+| **Owner** | Everything, including billing and deleting the wedding | — |
+| **Co-host** | Everything the owner can, except billing | — |
+| **Planner** | Edit guests, lists and invitations; export; merge duplicates | Delete guests or the wedding, billing |
+| **Contributor** | Add and edit **their own** guests within a quota, on the events they're allowed; share those guests' links from their own WhatsApp | See anyone else's guests; Lists; export; settings |
+
+Contributor rules are set by the couple: quota (number of parties), which events, a plus-one cap per guest, and whether each guest needs the couple's approval ("Waiting for your OK"). Contributors sign in with a phone number and a one-time code.
+
+### 17.7a Contributor onboarding
+Contributors use the web. No app install and no password.
+1. **Invite (host side).** Hosts & helpers → Invite a helper (name, phone, role, guest limit, approval). Then a "Send [name] the invite" sheet with a prefilled message, **Send on WhatsApp** (`wa.me` from the couple's own WhatsApp, so it comes from someone they know) and **Copy message**. The card shows "Invited · hasn't joined yet" and **Send invite again** until they sign in.
+2. **The message:** "Hi [name]! I've added you as a helper for our wedding guest list on Ona. Please add your guests for the [events] here: ona.app/h/[token]". The link preview reads "Help with Tolu & Marco's guest list". The token is long and random, like guest edit links.
+3. **Landing:** Ona wordmark, the couple's names in Fraunces, "[Name], Tolu has asked you to add your guests for the [events]". A key-value card with the rules (events and dates, guest limit, plus-ones per guest, approval). "You'll only see the guests you add. No app needed." CTA: **Continue with my phone number**.
+4. **Phone:** prefilled with the number the couple entered. Errors say what to do ("Include your country code, like +234, then your number."). CTA: **Send code**. The code goes by WhatsApp, falling back to SMS. *Note: every code is billed by the WhatsApp/SMS provider; see the backlog.*
+5. **Code:** one 6-digit input (`inputmode="numeric"`, `autocomplete="one-time-code"`) so the code can autofill. Shows the masked number. Links: "Send a new code", "Send by SMS instead".
+6. **Welcome:** "You're in, [name]", then a numbered how-it-works (add guests · Tolu checks the list, only shown when approval is on · send each guest their link from your WhatsApp · watch replies), the quota meter, and **Add my first guest** / **Go to my guests**. "Get the Ona app (optional)" is a link, not a gate.
+7. Then they land in the contributor view (17.5). Hosts can replay this whole flow with **Preview their invite** on any contributor card.
+
+### 17.8 Components
+These are new for the dashboard. Everything else reuses section 10.
+
+| Component | Spec |
+|---|---|
+| **App bar (phones)** | 56px, sticky. Scope pill, then (on Guests) a Select icon, then the 44px avatar. A hairline appears once the page has scrolled. |
+| **Scope pill** | 40px (44px in the sidebar), pill, 1.5px `--line`, 600 weight, chevron. Opens a menu: All events, then each event with "x/y replied · day". The selected item has a check. |
+| **Tab bar** | 4 tabs, icon plus label always visible. Active: `--text` with a 2px accent bar along the top. Inactive: `--muted`. Home carries an indigo count badge for items that need approval. |
+| **Sidebar item** | 44px, radius 10. Active: `--sunken` fill with a 2px accent bar on the left. |
+| **Stat tile** | `--surface`, hairline border, `--r-card`. Fraunces 350 at 36px (30px on phones), tabular. Manrope 13px/600 label, plus a muted subline. |
+| **Event summary card** | Name (Fraunces 21px), date and city, a big number (32px; 28px on phones) with "people coming", one muted line ("69/139 parties replied · 182 days to reply"), and the meter. |
+| **Meter** | 8px, radius 4, 2px gaps between segments, `--sunken` track. Legend: 16px glyph, label, bold count. |
+| **Status badge** | 26px pill, tint fill, status colour text, glyph plus label (plus count). |
+| **Status cell** | Glyph only (plus the count when attending), with a screen-reader label "White wedding: Opened · 5d". Only used for the per-event columns in All events. |
+| **Party row (phones)** | 64px minimum. 32px initials avatar. Name (15px/600). Subline: **seats · side · added by (when not the couple) · flag icons**. Optional second line for review tags. **Only the status sits on the right.** The whole row is the tap target. |
+| **Party table (desktop)** | Checkbox · Party (name plus phone) · Side · Added by (plus open-link name) · Seats · one column per event in scope (status cells in All events, badges for a single event) · Info. Sticky header, sortable (`aria-sort`), 56px rows. The open row is tinted `--accent-tint`. Virtualise past about 200 rows. |
+| **Quick chips** | 40px (36px on phones). Status chips have glyphs. Desktop shows all, with counts. Phones show Filters plus 4 (Attending, Awaiting, Not sent, Needs approval) without counts. "Filters" shows an accent count badge. |
+| **Filters sheet** | Chip groups: Status · Party · Dietary · Side · Added by · Came from · Review. The footer has "Clear all" and "Show N guests" with a live count. |
+| **Review tag** | 22px, `--r-tag`, indigo outline: "Waiting for your OK", "Possible duplicate". |
+| **Approval box** | `--status-approval-tint` panel, indigo 600 text, primary plus ghost small buttons ("Approve" / "Don't approve", "Add to guest book" / "Don't add", "Merge into one" / "Keep both"). |
+| **Bulk bar** | Ink (`--text`) bar. On phones it replaces the tab bar; on desktop it's a floating sticky bar. "N selected", then Mark sent · Add to event · Export · Remove · clear. Bulk select on phones starts from the Select icon. |
+| **FAB** | "+ Add guests", 56px, ink, floating shadow. Guests (and the contributor view) on phones only; desktop has a header button. Hidden while a bulk selection is active. |
+| **Needs-attention card** | 60px (56px on phones), `--surface`. Glyph or avatar, a bold title, a muted explanation (hidden on phones), and a chevron. |
+| **Contact row** | `--sunken` box with a 18px muted **phone or mail icon** (picked from the value, with a screen-reader label "Phone" / "Email"), the value, and Copy. No icon when there's no contact yet. |
+| **Activity item** | Glyph, "**Name** is coming · party of 3 · White", relative time. New items fade in once. |
+| **Invitation card** | 96px theme thumbnail (120px on desktop; the couple's strips plus a monogram medallion), name, date and city, a reply line, the meter, Share (primary) and Edit (ghost). |
+| **Open-link card** | See 17.5. A paused link drops to 70% opacity with a "Paused" tag. |
+| **Toggle row** | 56px row, title plus helper, 44×28 switch with `role="switch"`. On is `--text` fill. |
+| **Stepper** | 44px − / + buttons with a tabular "+2" output. Used for plus-ones. |
+| **Contributor card** | Avatar, name, relationship, Contributor role badge, "38 of 60 parties · 12 replied", quota bar, rule tags, "See their guests", "View as". |
+| **Role badge** | 24px pill, **outline only** (1.5px `--line-strong`), so it never looks like a status. |
+| **Export sheet** | Radio cards (`--r-ctl`, selected = ink border plus 1px inset), Party / Person segmented control, a monospace preview (6 rows plus "… N more rows"), and a CTA with the count. |
+| **Toast** | Ink background, ivory text, gold underlined action. Above the tab bar on phones, bottom-left of the main area on desktop. Shown for 5s. **Reversible actions use Undo, never a confirmation dialog.** |
+| **Empty state** | One Fraunces line ("No guests match."), one muted line, one ghost button. No illustrations in v1. |
+| **Sheet** | Bottom sheet on phones (20px top radius, grab handle, sticky footer actions); centred 540px dialog on desktop. Focus is trapped, Escape closes it, and focus returns to the control that opened it. |
+
+### 17.9 Phone density rules
+Learned from the first prototype review. These apply below 600px.
+- **One thing on the right of a row:** status only. Everything else goes on the subline under the name.
+- **4 quick chips, no counts.** The rest live in Filters.
+- **Meter legend is a 2×2 grid:** Attending · Awaiting / Declined · **To do**. To do combines Needs approval and Not sent, with its own muted dashed segment. Desktop shows all five.
+- **Home order:** Needs attention first, then events, then latest replies. Desktop keeps the side-by-side layout.
+- Needs-attention cards show the title only. Page titles are 26px (36px on desktop). Section gap is 24px. Card side padding is 14px.
+- The member row stacks the Adult/Child control under the name.
+
+### 17.10 Motion and live updates
+- Sheets: slide or fade in over 0.25s (`--ease-out`). Toasts: fade and slide up 8px. Status changes: cross-fade. New feed items fade in once.
+- **Live reply toasts are rare:** in the product, they follow the host's notification setting. The prototype simulates one every 1–2 minutes.
+- Reduced motion: everything becomes instant. No loops anywhere on the dashboard.
+
+### 17.11 Dashboard copy
+- Name things the way hosts would: "Waiting for your OK", "Opened, no reply", "Not sent", "Mrs Adeyemi's list: 38/60", "Mark sent", "Send on WhatsApp", "Export 142 parties".
+- Toasts confirm what happened and offer Undo: "Marked Ngozi Eze as sent · Undo".
+- Explain limits plainly: "Sending to everyone at once needs WhatsApp Business. For now it's one tap per party."
+
+---
+
+## 18. Open questions
+
+- Builder default emblem: **Monogram** (proposed).
+- Couple dashboard: nav may change after real use (four tabs agreed "for now").
+- Contributor quota: count parties or seats? (Prototype counts parties.)
+- Third theme: an Owambe tile-scatter opening (needs its own reduced-motion design).
+- Builder: one look per wedding, or a look per invitation? (Prototype shares one; section 2 allows different themes per invitation.)
+- Builder: pricing for the paywall slot (one payment per wedding proposed; the reference app charges ₦79,900 one-time).
+- Great Vibes with Yoruba stacked diacritics on real devices (4.3).
+- Guest-side input borders use `--line` (about 1.3:1), below the 3:1 non-text contrast the builder now meets with `--field-border`. Align them before launch.
+- Long invitations: a "Jump to RSVP" chip or a section index once real couples fill them in.
+
+See `ona-backlog.md` (Yes I Do project) for everything parked.
+
+---
+
+## 19. Invitation builder and the couple app
+
+**Status:** decided on 4 Nov 2026. **Reference build:** `prototypes/ona-app.html` (the couple app, phone first). The desktop and PWA layout comes from `prototypes/ona-builder.html`. The name-font comparison is in `prototypes/ona-name-fonts.html`. How the competitor does it: `ref-our-yes-day.md`.
+
+### 19.1 The model
+- **First-run is a wizard:** one decision per screen.
+- **After that, it's a builder:** a list of sections, and each section opens its own editor.
+- Model C (editing the whole invite as a canvas) was dropped. On a phone, a focused form plus a full-screen preview is clearer and cheaper to build.
+- **Sign-in is deferred.** Couples build first and sign in when they save.
+- **Nothing is public until Publish.** After publishing, edits are a draft until "Publish changes".
+
+### 19.2 App patterns
+The couple app is a native app (iOS and Android). It uses these patterns everywhere; the dashboard (section 17) will move to them too.
+
+| Pattern | Spec |
+|---|---|
+| **Navigation stack** | Screens slide in from the right (0.36s, `--ease-out`); the previous one shifts 28% left and dims slightly. Back pops. Android's system back does the same. |
+| **Header** | 52px plus the status bar. Back chevron on the left; title or progress bar in the middle; at most one action on the right (Preview icon, "Publish", "Not now"). |
+| **Pinned action** | The primary button sits in a footer at the bottom of the screen, above the keyboard and the home indicator. One primary per screen. |
+| **Bottom sheet** | For small, focused tasks: add or edit a list item, pick a colour, switch events, the publish checklist, share. Top radius 24px, grab handle, title with **Cancel** at the top right, actions pinned at the bottom. Edit sheets put **Remove** beside **Save**. It can grow to the full screen height, minus the status bar. |
+| **Full-screen modal** | For one-off flows: sign-in, phone number, code, preview. Slides up. Closed from the header with "Not now", "Cancel" or "Done". |
+| **List rows** | Grouped rows on white cards, 60px minimum, icon tile, title, one-line subtitle, chevron. **Tapping a row opens its editor or edit sheet.** No rows of action icons. Reordering is long-press drag in the app (not prototyped). |
+| **Pickers** | Dates and times use the platform's own pickers. |
+| **Toasts** | Above the pinned footer, shown for 4.5s. Reversible actions use **Undo**, never a confirmation dialog. |
+| **Desktop and PWA** | The same flows in three columns: section list · form · live phone preview that scrolls to whatever you're editing. |
+
+### 19.3 Builder look: warmer Woven·Clay
+Making the invitation is a happy moment, so the builder is warmer than the dashboard. It uses the same structure with more clay and gold.
+
+| Token | Value | Use |
+|---|---|---|
+| `--bg` | `#F7F1E6` | Screen background |
+| `--surface` / `--field` | `#FFFFFF` | Cards, inputs, sheets' fields |
+| `--field-border` | `#998872` | Input borders: 3.4:1 on white and 3.05:1 on the background, so fields stay visible (WCAG non-text contrast) |
+| `--line` / `--line-strong` | `#E3D7C3` / `#CDBDA3` | Hairlines; card and chip borders (text carries the meaning) |
+| `--sunken` | `#EFE7D9` | Pressed rows |
+| `--accent-soft` | `#FBF1EA` | Selected fills; add buttons |
+| `--accent-tint` | `#F6E6DC` | Focus ring, play buttons |
+| `--gold-tint` | `#F7EBD0` | Notes, art panels |
+
+- **Contrast checked:** `--muted` on `--bg` is 5.2:1, `--accent-text` on `--accent-soft` is 5.9:1, and `--muted` on `--gold-tint` is 4.95:1.
+- **Inputs:** 52px, white, 1.5px `--field-border`, 16px text. Focus is a clay border plus a 3px `--accent-tint` ring.
+- **Selected state** (chips, choice cards, looks, tracks, palettes, icons): clay border plus an `--accent-soft` fill. Selected chips also get a small clay check, so colour isn't the only signal.
+- **Switches:** clay when on (the dashboard's are ink). The primary button stays ink, the same as everywhere else.
+- **Progress bar:** 4px, filling from clay to gold. No "3 of 14" counter; a long count discourages people.
+- **Step art:** a vector adire motif (section 7) on a clay-to-gold gradient panel with faint rings, 184px tall. No raster illustrations.
+- **Screen titles:** Fraunces 32px. Script is never used in the app's own interface.
+
+### 19.4 First-run wizard
+
+| Step | Content |
+|---|---|
+| **Welcome** | Wordmark, a woven card that opens to reveal "Tolu & Marco", the tagline, **Make our invitation**, and "I already have an account". |
+| **Names** | Two fields and a live name card in the chosen name style, with "Swap the order" · "Change style" (opens the name style sheet, section 4.3) and the current style's name underneath. Continue reads "Add both names" until both are filled in. |
+| **Events** | Chips (multi-select): Traditional / engagement · White wedding · Civil / registry · Nikah · Reception · Other. **Each chip becomes an invitation.** Each one asks for a **date only**, with "We don't have a date yet" (ticking it **hides** the date field). "Other" also asks for a name. |
+| **Look** | Theme × palette cards in a 2×2 grid. Tapping one plays its opening in miniature. Every event starts with this look. |
+| **Music** | The library list, with "No music". Tapping a track plays a sample and selects it. |
+| **Essentials summary** | A mini invitation cover, then a ticked summary of names, events with dates, look and music, each with **Edit** (which jumps back to that step). Then **Add the details now** or **Finish the rest later**. |
+| **Each section** (first event only) | **Screen 1:** art, title, a line of explanation, then **Add [section] / Leave this out**, plus "Suggested for a traditional engagement" where it applies. **Screen 2** (only if they chose Add): the section's form, with a Preview icon in the header. |
+| **RSVP** | Reply-by date, default plus-ones, and what else to ask (section 19.6). |
+| **Save** | The sign-in modal (section 19.7), then **Your invitation is ready to preview**, with **Preview it** and **Open the builder**. |
+
+- **Section order:** Where & when → The day → Dress code → Aso-ebi (only when Traditional is picked or it's switched on) → Stay → Gifts → FAQ → RSVP.
+- **Recommendations come only from the events they picked**, never from names, venue or language:
+  - Traditional: where, day, dress, aso-ebi, FAQ.
+  - White wedding: where, day, dress, stay, gifts, FAQ.
+  - Civil: where, day.
+  - Nikah: where, day, dress, FAQ.
+  - Reception: where, day, dress, gifts.
+  - Other: where, day.
+- **"Finish the rest later"** switches on the recommended sections empty. They show as "Needs info" in the builder and stay hidden from guests until they're filled in.
+- **Other events** are set up in the builder. The wizard covers only the first one.
+
+### 19.5 Builder
+- **Header:** event switcher pill (opens a sheet listing every invitation with its date and state, plus "New invitation"), Preview icon, and **Publish / Publish changes / Share**.
+- **State line:** "Draft · saved", "Live" or "Live · unpublished changes".
+- **Sections, in groups:**
+  - **Look & sound:** Theme & colours · Name style · Music · Footer emblem.
+  - **The celebration:** Names & date · Where & when · The day · Dress code · Aso-ebi · Stay · Gifts · FAQ.
+  - **Guest experience:** RSVP · Thank-you message · Who can open it.
+- **Row tags:** **On** (`--status-attending` tint, with a check), **Off** (neutral) and **Needs info** (`--status-approval` tint). They come from the section 17.6 status palette.
+- **Section editor:** a "Show on invitation" switch (hiding a section keeps its details), then the form, with a Preview icon in the header.
+- **Footer emblem screen:** the 8 emblem chips, with a **preview of the sign-off underneath** (emblem, divider, names in the chosen style, "Invitation made with Ọ̀nà") in the couple's theme. The invitation's sign-off uses the same chosen emblem.
+- **Names are shared** across all of a wedding's invitations; the editor says so when there's more than one. Look and music are shared in the prototype; a look per invitation is still open (section 18).
+
+### 19.6 Section content
+
+| Section | Fields | On the invitation |
+|---|---|---|
+| **Where & when** | Venue (**required** when the section is on), address, start time, parking or directions (optional), "Open in Maps" switch | Venue, address, a note box, Open in Maps, Copy address. **The city comes from the address**, and sets the time zone. |
+| **The day** | A list of moments. **Add a moment** opens a sheet with quick-add chips (Guests arrive, Ceremony, Reception, After-party), time, what happens, and one optional line | Timeline, sorted by time automatically. |
+| **Dress code** | Dress code, an optional line of guidance, **8 named palettes** (Emerald & Gold, Champagne & Ivory, Coral & Gold, Burgundy & Blush, Royal blue & Silver, Terracotta & Sage, Lilac & Silver, Black & White), and custom colours from a sheet | Swatches with **colour names, never codes**. Custom colours get the nearest name from a curated list of 34 ("Deep teal", "Mustard"…). |
+| **Aso-ebi** | Fabric, price, order-by date | Fabric card, plus "How to order and pay" behind a disclosure. |
+| **Stay** | A list of places: name, how far, booking code | One card per place. |
+| **Gifts: ideas** | A list. Each idea has a **name**, an **icon** (10: gift, pot, bed, plane, home, glass, heart, card, camera, book), an optional **note** and an optional **link** (must start with https). Quick-add chips | Icon tile, name, note, and "View ↗" when there's a link (as in the guest prototype). |
+| **Gifts: cash** | A list of accounts. Each has an optional **label** ("Naira account", "For family abroad"), a **currency** (NGN, USD, GBP, EUR, CAD), bank, account number, sort code / routing / IBAN when needed, account name and optional reference | "Prefer to give cash?", then one disclosure per account, titled with the label (or "GBP account" when there isn't one) and "Bank · currency" underneath. Details only show after a tap. |
+| **FAQ** | Question and answer pairs, with common-question chips | Accordion. |
+| **RSVP** | Reply-by date, default plus-ones (stepper), switches for dietary needs / song request / a note | Always last on the invitation. |
+| **Thank-you message** | Free text | Shown after a guest replies. |
+| **Who can open it** | Anyone with the link / Code to open (a generated code like ADIRE-GOLD-27) | Personal links always work for the guest they were sent to. |
+
+**List editing:** add with a dashed "+ Add …" button, which opens a sheet. Tap a row to edit it in the same sheet, with Remove. Removing shows a toast with Undo. An empty list shows the section's art, a line of explanation and "Add the first …".
+
+### 19.7 Sign-in
+- **The modal:** art, "Save your invitation", "Sign in so your work is kept safe. No password needed."
+- **Buttons, in order:**
+  - **Continue with Apple:** black, full width, 52px.
+  - **Continue with Google:** white with a `#DADCE0` border.
+  - A divider reading "or".
+  - **Continue with phone number:** ghost button.
+- **The real Apple and Google buttons come from their SDKs** (`ASAuthorizationAppleIDButton` and Google's own sign-in button), which handle logos and brand rules. We never redraw their logos.
+- **Phone:** number (validated: "Include your country code, like +234, then your number.") → a code by WhatsApp, or SMS as a fallback. **One 6-digit field** with `autocomplete="one-time-code"` that submits by itself once all 6 digits are in. "Send a new code" and "Send by SMS instead" sit underneath. Each code has a cost (see the backlog).
+- **"Not now"** keeps the draft on the device.
+
+### 19.8 Preview and publish
+- **Preview** is a full-screen dark modal with **Replay** and **Done**.
+  - **Opened from the header:** the cover plays the real opening; music starts on the tap; "Open without music" is always there.
+  - **Opened from a section:** it starts at that section, with no cover.
+  - **In the builder,** every section has an **Edit** chip that opens its editor.
+- **Publish:**
+  - **A checklist sheet first.** **Blockers:** no date (unless "We don't have a date yet" is ticked), or Where switched on without a venue. **Warnings:** no reply-by date; sections switched on but empty (hidden until filled in). Every item has **Fix**, which opens that editor.
+  - **Then the paywall slot** (designed, not built). Proposed: one payment per wedding covers every invitation, unlimited guests and replies. The price isn't decided.
+  - **Then the share sheet:** copy link, share on WhatsApp, and "Add guests and send personal links" (which goes to the dashboard).
+- **After publishing:** edits mark the invitation "Live · unpublished changes", and **Publish changes** shows a short checklist. Changing the date of a live invitation asks whether to tell guests who have already replied (section 17).
+
+### 19.9 Builder copy
+- Steps are named by what the couple does: "Guide guests there", "Plan the day", "Share gift wishes", "How guests reply".
+- Buttons say what happens: "Make our invitation", "Add the details now", "Finish the rest later", "Add a moment", "Publish changes".
+- Hints explain the reason behind a field: "We use the city for time zones", "Guests see colour names, never codes", "Guests only see account details after tapping".
+
+
+### 19.10 Adding guests in bulk
+"+ Add guests" opens a sheet. At the top are three bulk options; below them, the one-guest form. **All three bulk paths end on the same Review screen.**
+
+| Path | Screens |
+|---|---|
+| **Paste a list** | A big text field: one guest per line, a name, then a phone number or email (copied from WhatsApp, Notes or a spreadsheet). "Fill in an example". **Review guests** reads the lines: an email anywhere, or a phone number at the end. |
+| **Import a spreadsheet** | Choose a CSV file (or a sample file). Then **Match your columns**: one card per column with two sample values and a picker (Name · Phone · Email · Plus-ones · Side · Don't import). The picks are guessed from the headers. The button stays disabled until a Name column is picked. |
+| **From your contacts** | A screen before the phone's own permission dialog: what Ona reads and what it doesn't. Then a contact picker: search, A–Z groups, checkboxes, "Select all / Clear". People already on the list are greyed out with "On your list". On the web this only works in Chrome on Android, so other browsers point to paste instead. |
+| **Review** | "N guests found" with tags (ready · need a look · already on your list). Settings for the whole batch: side, plus-ones each (defaults to the invitation's), which events, and "Numbers starting with 0 are Nigerian (+234)" (on by default; adds +234 and shows a "+234 added" tag). One row per guest with a checkbox. Tap a row to fix it in a sheet (with Remove). Rows that need a look ("Add the country code", "Add a name", "Number looks too short") and duplicates (same phone number) can't be ticked until they're fixed. **Add N guests** goes back to Guests filtered to Not sent, with a toast: "N guests added · Send links". |
+
+### 19.11 Account, wedding details and notifications
+The avatar opens a sheet with four rows, and **each one is its own screen**:
+- **Hosts & helpers:** hosts and contributors only (section 17.7).
+- **Notifications:**
+  - How often for new replies (Every reply / Daily digest / Milestones).
+  - What to hear about (replies to approve, contributor activity, reply-by reminders).
+  - How (push, email, WhatsApp later).
+  - Quiet hours (from and to times; approvals wait).
+- **Wedding details:** names (shared by every invitation), link name (`ona.app/tolu-marco`; old links keep working after a change), main currency (the default for gifts and aso-ebi), and shortcuts to Name style and Music.
+- **Account:** a profile card, then:
+  - **Profile:** name, email, phone. Changing the phone sends a code.
+  - **Sign-in & security:** Apple, Google and phone, each with Connect or Disconnect. You can't disconnect the last one. Devices, each with Sign out.
+  - **Plan & payment:** the paywall slot, receipts, paid features coming later.
+  - **Privacy & data:** delete guest details after the wedding (3 months / **6 months** / 1 year / Keep), Download everything, Delete account.
+  - **Appearance & language:** Appearance (Match phone / Light / Dark), app language (each invitation's language is separate), date format.
+  - **Help & feedback.**
+  - **Sign out:** a confirmation sheet that says how to sign back in.
+- **Delete account** is its own screen. It lists exactly what will be deleted (invitations, including live ones, guests, replies, contributor access), points to Download everything, and **Delete my account** only works once the person types DELETE. The button is `#9A4421` with white text.
+
+### 19.12 Dark mode (couple app only)
+**Rule:** dark mode is for the app's own interface. Anything that shows the invitation keeps the couple's theme in light, because that's what guests will see.
+
+- **Setting:** Account → Appearance & language → **Match phone** (default) / Light / Dark. Saved per device.
+- **How it works:** one token set under `[data-ui="dark"]`, plus the same set inside `@media (prefers-color-scheme: dark)` for `[data-ui="system"]`. Components only use semantic tokens, so nothing else changes. The invitation's `.inv` / `--i-*` tokens are untouched.
+- **Stays light in dark mode:** the invitation preview, the name card on the Names step (fixed ink `#9A4421` / `#6E6358`), theme cards and swatches, the cover in the Essentials summary, illustration panels (`.art`, fixed `#FFFFFF` → `#FBF1EA` → `#F7EBD0`), the emblem preview, and the QR code.
+- **Brand buttons:** Apple switches to white with black text (Apple's guidance). Google stays white.
+
+**Dark tokens** (contrast on `--bg` unless noted)
+
+| Token | Light | Dark | Notes |
+|---|---|---|---|
+| `--bg` | `#F7F1E6` | `#17130F` | warm near-black, not pure black |
+| `--surface` | `#FFFFFF` | `#221D18` | |
+| `--sunken` | `#EFE7D9` | `#2B241E` | |
+| `--field` | `#FFFFFF` | `#1D1914` | |
+| `--field-border` | `#998872` | `#8C7D69` | 4.4 on field |
+| `--line` / `--line-strong` | `#E3D7C3` / `#CDBDA3` | `#3A3229` / `#4E4438` | decorative |
+| `--text` | `#1F1B16` | `#F3ECE2` | 15.8 |
+| `--muted` | `#6E6358` | `#B8AB9B` | 8.2 |
+| `--accent` | `#B4532A` | `#E2805A` | 6.6; text on it is `--on-accent #17130F` (white would be 2.8) |
+| `--accent-text` | `#9A4421` | `#F2A986` | 9.5 |
+| `--accent-tint` / `--accent-soft` | `#F6E6DC` / `#FBF1EA` | `#3E271B` / `#2E1E16` | accent-text on them 7.1 / 8.2 |
+| `--gold` / `--gold-tint` | `#D9A441` / `#F7EBD0` | `#E3B65C` / `#332A1B` | |
+| `--seg-on` | `#FFFFFF` | `#4A4036` | the selected segment is *lighter* than the track in dark |
+| `--switch-off` | `#D8CDBB` | `#7A6C5C` | 3.3 on surface |
+| `--toast-bg` / `--toast-fg` | `#1F1B16` / `#FAF6EE` | `#3A322A` / `#F3ECE2` | 10.7 |
+| `--stage` | `#E9E0D0` | `#0E0B09` | prototype backdrop only |
+
+**Status colours in dark** (text / tint; all 8+ on bg, 6.4+ on their own tint). Glyph fills take `--on-status #17130F`.
+
+| Status | Text | Tint |
+|---|---|---|
+| Attending | `#86C995` | `#1F3326` |
+| Awaiting | `#E4B65E` | `#3A2E15` |
+| Declined | `#D9AAC4` | `#3A2833` |
+| Needs approval | `#A5BAF2` | `#1F2A45` |
+| Not sent | `#B8AB9B` | `#2E2822` |
+
+**Build notes:**
+- React Native: read `useColorScheme()` and let the saved setting override it. Swap the token object, not individual styles. Set the status bar and nav bar colours with it.
+- Shadows hardly show on dark, so cards rely on `--surface` against `--bg` and on `--line`.
+- The danger button stays `#9A4421` with white text (6.5) in both modes.
+
+---
+
+## Changelog
+
+| Date | Change |
+|---|---|
+| 2026-11-08 | Planners can merge duplicates (section 17.7): they often run the guest list. Niel's decision. |
+| 2026-11-06 | v1.8. Dark mode for the couple app (19.12): System / Light / Dark setting, dark token set with contrast, dark status colours, what stays light (anything showing the invitation). Account row renamed Appearance & language. |
+| 2026-11-06 | v1.7. Bulk guest adding (paste, spreadsheet with column matching, contacts) with a shared Review screen (19.10). Account and its sub-screens, Wedding details, and Notifications as its own screen, split from Hosts & helpers (19.11). |
+| 2026-11-06 | v1.6.2. Name style: the separate preview card is removed; the option cards are the preview. Footer emblem screen gets a sign-off preview underneath the chips (19.5). |
+| 2026-11-04 | v1.6.1. Name style moves from the Look step to a **Change style** sheet on the Names step, with a live preview; the builder's Name style screen gets the same preview. "We don't have a date yet" hides the date field. |
+| 2026-11-04 | v1.6. **Name style** picker: Great Vibes (default), Pinyon Script, Fraunces italic; per wedding, under Look and on the wizard's Look step (4.1, 4.3, 19.4, 19.5). Couple app now includes the dashboard tabs (Home, Guests, Invitations, Lists) in `prototypes/ona-app.html`. |
+| 2026-11-04 | v1.5. Invitation builder and couple app (section 19): wizard-then-builder model, app patterns (stack, sheets, full-screen modals, pinned actions), warmer builder tokens including `--field-border` (3:1), first-run steps with event-based recommendations, section content specs (named dress palettes, gift ideas with icons and links, labelled multi-currency accounts), deferred sign-in, preview and publish. Couple's names in a script font (4.1–4.3, 15). |
+| 2026-11-04 | v1.5.1. Names script changed from Pinyon Script to **Great Vibes** (Niel's decision). |
+| 2026-11-01 | v1.4. Contributor onboarding (17.7a), first/last opened tracking (17.6), contact row icons (17.8). Activity stays open by default in the party sheet. |
+| 2026-11-01 | v1.3. Couple dashboard specified (section 17): platforms, data model (party as the row), navigation and global scope switcher, screens, RSVP status colours and glyphs, roles including contributors, components, phone density rules. New tokens `--sunken`, `--line-strong`, `--status-*`. |
+| 2026-11-01 | v1.2. Song request is now a search with a free-text fallback (sections 10, 11.5, 15). |
+| 2026-11-01 | v1.1. Dashboard direction decided: toned-down Woven·Clay (section 17). |
+| 2026-11-01 | v1. Guest invitation locked: Woven direction, theme + palette layers (Woven and Indigo × Clay and Forest), Fraunces + Manrope, 4px spacing scale, adire motif and emblem set, motion catalogue, RSVP flow with personal and open links. |

@@ -1,0 +1,1454 @@
+<title>Ona Guest Invitation</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Tolu & Marco — 12 June 2027, Lagos. Open your invitation and RSVP.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..500&family=Manrope:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: Woven. Sections are strips; the seam between them is the ọ̀nà the guest walks.
+   Mobile = one column with the seam on the left. Desktop = the cloth stays open beside the journey.
+   THEME LAYER (data-ona-theme) sets surfaces, text and strip colours + opening animation.
+   PALETTE LAYER (data-ona-palette) sets accent + strip accents on top of any theme.
+   The invite never follows the OS dark mode: a theme is the couple's choice. */
+:root{
+  /* theme: woven (light) */
+  --bg:#FAF6EE; --surface:#FFFDF8; --text:#1F1B16; --muted:#6E6358; --line:#E6DCCB; --motif:#EFE6D6;
+  --support:#56664C; --scrim:rgba(31,27,22,.82);
+  /* palette: clay */
+  --accent:#B4532A; --accent-text:#9A4421; --gold:#D9A441;
+  --st1:#B4532A; --st2:#1F1B16; --st3:#D9A441; --st4:#E9DFCC; --st5:#7A8B6F; --st6:#8E3F1F;
+  /* type */
+  --f-display:"Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --f-body:"Manrope", "Segoe UI", system-ui, -apple-system, sans-serif;
+  /* spacing (4px base) */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px; --s8:72px; --s9:120px;
+  /* radii */
+  --r-tag:4px; --r-ctl:12px; --r-card:16px; --r-pill:999px;
+  --ease-out:cubic-bezier(.2,.7,.2,1); --ease-in-out:cubic-bezier(.65,0,.35,1);
+  --gutter-l:max(16px, env(safe-area-inset-left, 0px)); --gutter-r:max(16px, env(safe-area-inset-right, 0px));
+  color-scheme:light;
+}
+:root[data-ona-palette="forest"]{
+  --accent:#4F6B45; --accent-text:#3F5A37; --gold:#C9A24B;
+  --st1:#4F6B45; --st3:#C9A24B; --st5:#6E4A5E; --st6:#2F4A35;
+}
+:root[data-ona-theme="indigo"]{
+  --bg:#141A33; --surface:#1C2346; --text:#F4EFE6; --muted:#B7B2C9; --line:#2E3760; --motif:#1C2445;
+  --support:#A9C79A; --scrim:rgba(15,20,48,.86);
+  --accent:#D9A441; --accent-text:#E3B65C; --gold:#D9A441;
+  --st1:#1E2A5A; --st2:#0F1430; --st3:#C9A24B; --st4:#F4EFE6; --st5:#3A4A8C; --st6:#B5643C;
+  color-scheme:dark;
+}
+:root[data-ona-theme="indigo"][data-ona-palette="forest"]{
+  --accent:#9DBB8E; --accent-text:#A9C79A; --gold:#9DBB8E;
+  --st3:#9DBB8E; --st6:#4F6B45;
+}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--f-body);font-size:16px;line-height:1.6;margin:0;transition:background .4s, color .4s}
+html.locked, html.locked body{overflow:hidden}
+h1,h2,h3{font-family:var(--f-display);font-weight:400;text-wrap:balance;margin:0;font-optical-sizing:auto}
+p{margin:0}
+a{color:var(--accent-text)}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent-text);outline-offset:3px;border-radius:6px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- Background motifs (vector, theme-tinted) ---------- */
+.deco{position:absolute;z-index:-1;color:var(--motif);pointer-events:none;width:240px;height:240px}
+.deco-tr{top:8px;right:-96px}
+.deco-br{bottom:-40px;right:-110px}
+.deco-tl{top:24px;left:-150px}
+.hero-ring{position:absolute;z-index:0;left:50%;top:88px;width:340px;height:340px;margin-left:-170px;color:var(--motif);pointer-events:none}
+@media (prefers-reduced-motion:no-preference){ .hero-ring{animation:turn 140s linear infinite} }
+@keyframes turn{to{transform:rotate(360deg)}}
+
+/* ---------- Woven strips ---------- */
+.weave{display:flex;height:100%}
+.weave i{flex:1;display:block;height:100%;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255,255,255,.07) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, var(--pin) 0 1.5px, transparent 1.5px var(--pinGap,11px)),
+    linear-gradient(var(--base),var(--base));}
+.weave i:nth-child(6n+1){--base:var(--st1);--pin:rgba(217,164,65,.5)}
+.weave i:nth-child(6n+2){--base:var(--st2);--pin:rgba(217,164,65,.32);--pinGap:7px}
+.weave i:nth-child(6n+3){--base:var(--st3);--pin:rgba(31,27,22,.22)}
+.weave i:nth-child(6n+4){--base:var(--st4);--pin:rgba(120,90,60,.35);--pinGap:6px}
+.weave i:nth-child(6n+5){--base:var(--st5);--pin:rgba(250,246,238,.3)}
+.weave i:nth-child(6n+6){--base:var(--st6);--pin:rgba(233,223,204,.3);--pinGap:9px}
+
+/* ---------- Opening cover ---------- */
+.cover{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:var(--st2);overflow:hidden}
+.cover .weave{position:absolute;inset:0}
+.cover .weave i{transition:transform .9s var(--ease-in-out), opacity .4s linear .5s}
+.cover-inner{position:relative;display:grid;justify-items:center;gap:var(--s5);text-align:center;padding-block:var(--s6);
+  padding-left:var(--gutter-l);padding-right:var(--gutter-r);transition:opacity .35s ease, transform .5s var(--ease-out)}
+.tag{background:var(--surface);color:var(--text);border-radius:var(--r-tag);padding:var(--s3) var(--s4);box-shadow:0 1px 0 rgba(0,0,0,.15);
+  font-size:13px;letter-spacing:.04em;max-width:280px}
+.tag b{font-weight:700}
+.medallion{width:148px;height:148px;border-radius:50%;border:0;padding:0;cursor:pointer;position:relative;background:var(--st2);
+  display:grid;place-items:center;box-shadow:0 10px 30px rgba(0,0,0,.35);transition:transform .5s var(--ease-out)}
+.medallion svg{position:absolute;inset:0;width:100%;height:100%}
+.m-gold{stroke:var(--gold)} .m-acc{stroke:var(--st6)}
+.medallion .mono{font-family:var(--f-display);font-style:italic;font-size:40px;color:var(--st4);line-height:1;letter-spacing:.02em}
+.medallion .mono span{color:var(--gold);font-size:26px;padding:0 2px}
+.medallion:hover{transform:scale(1.03)}
+@media (prefers-reduced-motion:no-preference){ .medallion .ring{transform-origin:50% 50%;animation:breathe 3.2s ease-in-out infinite} }
+@keyframes breathe{50%{transform:scale(1.04);opacity:.75}}
+.cover-cta{display:grid;gap:var(--s3);justify-items:center}
+.tap{background:var(--surface);color:var(--text);border-radius:var(--r-pill);padding:var(--s2) var(--s4);font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase}
+.quiet{background:var(--scrim);border:0;border-radius:var(--r-pill);color:#FAF6EE;font-size:13px;text-decoration:underline;text-underline-offset:3px;
+  cursor:pointer;padding:var(--s2) var(--s4);min-height:40px}
+.cover.opening{background:transparent;transition:background .2s linear .1s;pointer-events:none}
+.cover.opening .cover-inner{opacity:0;transform:scale(.92)}
+/* Woven opening: strips unthread up and down */
+.cover.opening .weave i:nth-child(odd){transform:translateY(-104%)}
+.cover.opening .weave i:nth-child(even){transform:translateY(104%)}
+.cover .weave i:nth-child(1){transition-delay:.05s}.cover .weave i:nth-child(2){transition-delay:.11s}
+.cover .weave i:nth-child(3){transition-delay:.17s}.cover .weave i:nth-child(4){transition-delay:.23s}
+.cover .weave i:nth-child(5){transition-delay:.29s}.cover .weave i:nth-child(6){transition-delay:.35s}
+/* Indigo opening: the cloth rolls up from the centre outward */
+[data-ona-theme="indigo"] .cover .weave i{transform-origin:top center}
+[data-ona-theme="indigo"] .cover.opening .weave i{transform:scaleY(0)}
+[data-ona-theme="indigo"] .cover .weave i:nth-child(3),[data-ona-theme="indigo"] .cover .weave i:nth-child(4){transition-delay:.05s}
+[data-ona-theme="indigo"] .cover .weave i:nth-child(2),[data-ona-theme="indigo"] .cover .weave i:nth-child(5){transition-delay:.16s}
+[data-ona-theme="indigo"] .cover .weave i:nth-child(1),[data-ona-theme="indigo"] .cover .weave i:nth-child(6){transition-delay:.27s}
+@media (prefers-reduced-motion:reduce){
+  .cover .weave i, .cover-inner{transition:opacity .25s linear !important;transition-delay:0s !important}
+  .cover.opening .weave i{transform:none !important;opacity:0}
+}
+
+/* ---------- Hero ---------- */
+.layout{min-height:100%}
+.hero{position:relative;text-align:center;overflow-x:clip}
+.hero-band{height:64px}
+.hero-card{position:relative;z-index:1;padding:var(--s8) var(--gutter-r) var(--s8) var(--gutter-l);display:grid;gap:var(--s4);justify-items:center}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--accent-text)}
+.names{font-size:clamp(52px,15vw,84px);line-height:.95;font-weight:350}
+.names .amp{display:block;font-style:italic;font-size:.42em;color:var(--accent);margin:.18em 0 .1em}
+.hero .sub{font-family:var(--f-display);font-style:italic;font-size:19px;color:var(--muted)}
+.date-line{display:flex;gap:var(--s3);align-items:center;font-size:13px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}
+.date-line .dot{width:4px;height:4px;background:var(--accent);border-radius:50%}
+.for{font-size:14px;color:var(--muted)}
+.for b{color:var(--text);font-weight:600}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:48px;padding:0 var(--s5);border-radius:var(--r-ctl);
+  border:1.5px solid var(--text);background:var(--text);color:var(--bg);font-weight:600;font-size:15px;cursor:pointer;text-decoration:none;
+  transition:transform .15s ease}
+.btn:active{transform:scale(.98)}
+.btn.ghost{background:transparent;color:var(--text)}
+.btn.small{min-height:44px;font-size:14px;padding:0 var(--s4)}
+.btn.tiny{min-height:40px;padding:0 var(--s4);font-size:14px;flex:0 0 auto}
+.hero .btn{margin-top:var(--s3)}
+.scroll-hint{font-size:12px;color:var(--muted);letter-spacing:.08em}
+
+/* ---------- Journey + seam ---------- */
+.journey{position:relative;padding:var(--s5) var(--gutter-r) var(--s8) calc(var(--gutter-l) + 32px);max-width:640px;margin:0 auto;overflow-x:clip;isolation:isolate}
+.seam{position:absolute;top:0;bottom:0;left:calc(var(--gutter-l) + 7px);width:2px;
+  background:repeating-linear-gradient(180deg,var(--line) 0 6px,transparent 6px 11px)}
+.seam-fill{position:absolute;inset:0;background:repeating-linear-gradient(180deg,var(--accent) 0 6px,transparent 6px 11px);transform-origin:top;transform:scaleY(0)}
+.strip{position:relative;padding-block:var(--s8)}
+.node{position:absolute;left:-32px;top:calc(var(--s8) + 10px);width:16px;height:16px;border-radius:50%;background:var(--bg);border:2px solid var(--accent)}
+.node::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--accent)}
+.strip-head{display:grid;gap:var(--s3);margin-bottom:var(--s6)}
+.kicker{display:flex;align-items:center;gap:var(--s2);font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--accent-text)}
+.kicker svg{width:20px;height:20px;color:var(--accent)}
+.strip-head h2{font-size:clamp(34px,9vw,44px);line-height:1.05}
+.lede{font-family:var(--f-display);font-style:italic;color:var(--muted);font-size:18px}
+.body-copy{max-width:60ch}
+.divider{display:block;width:min(200px,60%);height:24px;margin:var(--s2) auto;color:var(--accent);opacity:.85}
+.label{font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+
+/* when */
+.countdown{display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:var(--s7)}
+.cd{text-align:left;padding-inline:var(--s3);border-left:1px solid var(--line)}
+.cd:first-child{border-left:0;padding-left:0}
+.cd b{display:block;font-family:var(--f-display);font-size:40px;font-weight:350;line-height:1;font-variant-numeric:tabular-nums lining-nums}
+.cd small{display:block;margin-top:var(--s2);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.facts{display:grid;gap:var(--s2);margin:0}
+.fact{display:grid;grid-template-columns:96px 1fr;gap:var(--s3);padding-block:var(--s4);border-top:1px solid var(--line)}
+.fact dt{font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding-top:2px}
+.fact dd{margin:0;min-width:0}
+.tz{display:block;font-size:13px;color:var(--support);margin-top:2px}
+
+/* where */
+.venue-name{font-family:var(--f-display);font-size:26px;line-height:1.15}
+.addr{color:var(--muted);margin-top:var(--s1)}
+.actions{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s4)}
+
+/* schedule */
+.timeline{list-style:none;margin:0;padding:0;display:grid}
+.timeline li{display:grid;grid-template-columns:76px 1fr;gap:var(--s4);padding-block:var(--s4)}
+.timeline li + li{border-top:1px solid var(--line)}
+.timeline time{font-variant-numeric:tabular-nums;font-weight:600;font-size:14px;padding-top:3px}
+.timeline h3{font-size:20px;line-height:1.2}
+.timeline p{font-size:14px;color:var(--muted)}
+
+/* dress */
+.swatches{display:flex;gap:var(--s3);margin-top:var(--s5);flex-wrap:wrap}
+.sw{display:grid;gap:var(--s1);justify-items:center;font-size:12px;color:var(--muted)}
+.sw span{width:44px;height:44px;border-radius:50%;border:1px solid rgba(127,127,127,.25)}
+
+/* listings: aso-ebi fabrics, hotels, accounts */
+.list{display:grid;gap:var(--s4)}
+.item{border-top:1px solid var(--line);padding-top:var(--s5);display:grid;gap:var(--s2)}
+.item:first-child{border-top:0;padding-top:0}
+.item h3{font-size:22px;line-height:1.2}
+.item .meta{font-size:14px;color:var(--muted)}
+.price{font-family:var(--f-display);font-size:22px;font-variant-numeric:lining-nums}
+.price small{font-family:var(--f-body);font-size:13px;color:var(--muted)}
+.fabric{display:grid;grid-template-columns:64px 1fr;gap:var(--s4);align-items:start}
+.fabric-swatch{width:64px;height:80px;border-radius:var(--r-tag);border:1px solid rgba(127,127,127,.25);
+  background-image:radial-gradient(circle at 50% 50%, rgba(255,255,255,.22) 0 3px, transparent 3.5px),
+    repeating-linear-gradient(45deg, rgba(255,255,255,.1) 0 2px, transparent 2px 8px), linear-gradient(var(--c),var(--c));
+  background-size:14px 14px, auto, auto}
+.note{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:var(--s4);font-size:14px;display:grid;gap:var(--s1)}
+.note b{font-weight:600}
+.kv{display:grid;margin:0;border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface);overflow:hidden}
+.kv div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;column-gap:var(--s3);row-gap:var(--s1);padding:var(--s3) var(--s4)}
+.kv dd{white-space:nowrap;margin-left:auto}
+.kv div + div{border-top:1px solid var(--line)}
+.kv dt{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.kv dd{margin:0;display:flex;align-items:center;gap:var(--s2);min-width:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.copy{border:1.5px solid var(--line);background:transparent;border-radius:var(--r-pill);min-height:36px;padding:0 12px;font-size:13px;font-weight:600;cursor:pointer;flex:0 0 auto}
+.copy.ok{border-color:var(--accent);color:var(--accent-text)}
+.wish{list-style:none;margin:0;padding:0;display:grid}
+.wish li{display:flex;justify-content:space-between;align-items:center;gap:var(--s3);padding-block:var(--s3);border-top:1px solid var(--line)}
+.wish li:first-child{border-top:0}
+.wish a{font-weight:600;font-size:14px;white-space:nowrap}
+
+/* gift ideas with icon tiles */
+.ideas{list-style:none;margin:0;padding:0;display:grid;gap:var(--s3)}
+.idea{display:grid;grid-template-columns:48px 1fr auto;gap:var(--s3);align-items:center}
+.idea-ico{width:48px;height:48px;border-radius:var(--r-ctl);background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;color:var(--accent)}
+.idea-ico svg{width:24px;height:24px}
+.idea b{display:block;font-weight:600;font-size:15px;line-height:1.3}
+.idea span{font-size:13px;color:var(--muted)}
+.idea a{font-weight:600;font-size:14px;white-space:nowrap}
+
+/* disclosure rows: details people only need if they're acting on them */
+.disc{border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface)}
+.disc + .disc{margin-top:var(--s2)}
+.disc summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:var(--s3);padding:var(--s3) var(--s4);min-height:56px;font-weight:600}
+.disc summary::-webkit-details-marker{display:none}
+.disc summary small{display:block;font-weight:500;font-size:13px;color:var(--muted)}
+.disc summary .grow{flex:1;min-width:0}
+.disc summary::after{content:"";flex:0 0 auto;width:10px;height:10px;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(45deg) translate(-2px,-2px);transition:transform .25s var(--ease-out)}
+.disc[open] summary::after{transform:rotate(225deg) translate(-2px,-2px)}
+.disc .disc-body{padding:0 var(--s4) var(--s4);display:grid;gap:var(--s3)}
+.disc .kv{background:var(--bg)}
+.disc-ico{width:20px;height:20px;color:var(--accent);flex:0 0 auto}
+
+/* footer emblem: chosen by the couple, never inferred */
+.emblem{width:96px;height:96px;color:var(--accent)}
+.signoff .divider{margin:0}
+.contact{display:grid;gap:var(--s3);border-top:1px solid var(--line);padding-top:var(--s4)}
+.contact-title{font-weight:600}
+.with-ico{position:relative}
+.with-ico svg{position:absolute;left:14px;top:50%;width:20px;height:20px;margin-top:-10px;color:var(--muted);pointer-events:none}
+.with-ico .input{padding-left:44px}
+.with-ico:focus-within svg{color:var(--accent)}
+/* song search combobox */
+.song-list{list-style:none;margin:var(--s2) 0 0;padding:6px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface);
+  box-shadow:0 12px 30px rgba(0,0,0,.10);display:grid;gap:2px}
+.song-opt{display:grid;grid-template-columns:44px 1fr;gap:var(--s3);align-items:center;padding:6px;border-radius:var(--r-ctl);cursor:pointer;min-height:56px}
+.song-opt:hover{background:var(--bg)}
+.song-opt[aria-selected="true"]{background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--text)}
+.song-opt b{display:block;font-weight:600;font-size:15px;line-height:1.3}
+.song-opt b mark{background:none;color:inherit;text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:3px}
+.song-opt span.by{display:block;font-size:13px;color:var(--muted)}
+.song-opt.typed{border-top:1px solid var(--line);border-radius:0 0 var(--r-ctl) var(--r-ctl);margin-top:2px}
+.song-msg{padding:var(--s3) var(--s2);font-size:14px;color:var(--muted)}
+.art{width:44px;height:44px;border-radius:8px;display:grid;place-items:center;font-family:var(--f-display);font-style:italic;font-size:17px;color:#FFFDF8;
+  background-image:repeating-linear-gradient(90deg, rgba(255,255,255,.12) 0 1.5px, transparent 1.5px 7px), linear-gradient(135deg, var(--a), var(--b));
+  text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.art.lg{width:56px;height:56px;font-size:21px}
+.art.sm{width:28px;height:28px;font-size:11px;border-radius:6px}
+.art.typed-art{background:var(--surface);border:1.5px dashed var(--line);color:var(--accent);text-shadow:none}
+.art.typed-art svg{width:20px;height:20px}
+.song-picked{display:grid;grid-template-columns:56px 1fr auto;gap:var(--s3);align-items:center;padding:var(--s3);border:1.5px solid var(--text);border-radius:var(--r-card);background:var(--bg)}
+.song-picked b{display:block;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.song-picked span:not(.art){display:block;font-size:13px;color:var(--muted)}
+.song-sum{display:flex;align-items:center;gap:var(--s2)}
+.c-line{display:flex;align-items:center;gap:var(--s2);min-width:0}
+.c-line svg{width:16px;height:16px;flex:0 0 auto;color:var(--accent)}
+.c-line span{overflow-wrap:anywhere}
+
+/* ---------- Section reveal (subtle, once, transform + opacity only) ---------- */
+@media (prefers-reduced-motion:no-preference){
+  .rv .strip-head, .rv .strip-body{opacity:0;transform:translateY(14px)}
+  .rv .node{transform:scale(.4);opacity:0}
+  .rv .deco{opacity:0}
+  .rv.divider{transform:scaleX(.3);opacity:0}
+  .strip-head, .strip-body, .node, .deco, .divider{transition:opacity .6s var(--ease-out), transform .7s var(--ease-out)}
+  .strip-body{transition-delay:.08s}
+  .deco{transition-duration:1.2s}
+}
+
+/* faq */
+.faq{display:grid}
+.faq details{border-top:1px solid var(--line)}
+.faq details:last-child{border-bottom:1px solid var(--line)}
+.faq summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:var(--s4);align-items:center;padding-block:var(--s4);
+  font-family:var(--f-display);font-size:19px;line-height:1.3}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"";flex:0 0 auto;width:12px;height:12px;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(45deg) translate(-3px,-3px);transition:transform .25s var(--ease-out)}
+.faq details[open] summary::after{transform:rotate(225deg) translate(-3px,-3px)}
+.faq details p{padding-bottom:var(--s4);color:var(--muted);max-width:60ch}
+
+/* ---------- RSVP ---------- */
+.rsvp{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:var(--s5) var(--s4);margin-top:var(--s2)}
+.rsvp-top{display:flex;justify-content:space-between;align-items:center;gap:var(--s3);margin-bottom:var(--s3)}
+.progress{display:flex;gap:4px;flex:1;max-width:180px;height:8px}
+.progress i{flex:1;border-radius:2px;background:var(--line);overflow:hidden;position:relative}
+.progress i::after{content:"";position:absolute;inset:0;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .35s var(--ease-out)}
+.progress i.done::after{transform:scaleX(1)}
+.step-count{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.step{border:0;margin:0;padding:0;min-width:0;display:grid;gap:var(--s4)}
+.step legend{padding:0;margin-bottom:var(--s2);font-family:var(--f-display);font-size:26px;line-height:1.15}
+.hint{font-size:14px;color:var(--muted);margin-top:calc(-1 * var(--s2))}
+.field{display:grid;gap:6px}
+.field label{font-size:13px;font-weight:600}
+.opt{font-weight:400;color:var(--muted)}
+.input{width:100%;min-height:48px;padding:var(--s3) var(--s4);border:1.5px solid var(--line);border-radius:var(--r-ctl);background:var(--bg);font-size:16px}
+.input:focus{border-color:var(--text);outline:none;box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent)}
+textarea.input{min-height:96px;resize:vertical}
+.choice-row{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
+.choice{position:relative;border:1.5px solid var(--line);border-radius:var(--r-card);background:var(--bg);padding:var(--s4);text-align:left;cursor:pointer;
+  display:grid;gap:var(--s1);min-height:96px;transition:border-color .2s, background .2s}
+.choice b{font-family:var(--f-display);font-weight:400;font-size:20px;line-height:1.15}
+.choice small{font-size:13px;color:var(--muted)}
+.choice[aria-pressed="true"]{border-color:var(--text);background:var(--surface);box-shadow:inset 0 0 0 1px var(--text)}
+.choice[aria-pressed="true"]::after{content:"";position:absolute;top:12px;right:12px;width:18px;height:18px;border-radius:50%;
+  background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5 9.5l2.6 2.5L13 6.5' fill='none' stroke='%23FAF6EE' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/18px no-repeat}
+[data-ona-theme="indigo"] .choice[aria-pressed="true"]::after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5 9.5l2.6 2.5L13 6.5' fill='none' stroke='%23141A33' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.person{border:1px solid var(--line);border-radius:var(--r-card);padding:var(--s4);display:grid;gap:var(--s3);background:var(--bg)}
+.person-head{display:flex;justify-content:space-between;align-items:center;gap:var(--s3)}
+.person-head b{font-weight:600}
+.guest-no{font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:var(--r-pill);padding:3px;background:var(--surface)}
+.seg button{border:0;background:none;border-radius:var(--r-pill);padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer;min-height:36px}
+.seg button[aria-pressed="true"]{background:var(--text);color:var(--bg)}
+.link-btn{background:none;border:0;color:var(--accent-text);font-weight:600;font-size:14px;cursor:pointer;padding:var(--s2) 0;text-decoration:underline;text-underline-offset:3px}
+.add-guest{border:1.5px dashed var(--line);border-radius:var(--r-card);background:none;min-height:56px;font-weight:600;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.chip{border:1.5px solid var(--line);border-radius:var(--r-pill);background:var(--surface);padding:0 14px;min-height:40px;font-size:14px;font-weight:500;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--text);border-color:var(--text);color:var(--bg)}
+.diet-row{display:flex;justify-content:space-between;align-items:center;gap:var(--s3)}
+.diet-row > div{min-width:0}
+.diet-row b{display:block;font-weight:600}
+.diet-val{display:block;font-size:14px;color:var(--muted)}
+.diet-val.has{color:var(--accent-text);font-weight:600}
+.nav{display:flex;gap:var(--s3);margin-top:var(--s5)}
+.nav .btn{flex:1}
+.nav .btn.ghost{flex:0 0 auto}
+.err{color:var(--accent-text);font-size:13px;font-weight:600}
+.quick{font-size:12px;color:var(--support);font-weight:600;letter-spacing:.04em}
+.done{display:grid;gap:var(--s4);text-align:center;justify-items:center;padding-block:var(--s3)}
+.done h3{font-size:30px}
+.done-mark .ring{stroke:var(--gold)} .done-mark .disc{fill:var(--text)} .done-mark .tick{stroke:var(--bg)}
+.summary{width:100%;text-align:left;border-top:1px solid var(--line);margin:var(--s2) 0 0}
+.summary div{display:grid;grid-template-columns:96px 1fr;gap:var(--s3);padding-block:var(--s3);border-bottom:1px solid var(--line);font-size:14px}
+.summary dt{color:var(--muted);font-weight:600;font-size:12px;letter-spacing:.12em;text-transform:uppercase;padding-top:2px}
+.summary dd{margin:0}
+
+/* sign-off */
+.signoff{text-align:center;display:grid;gap:var(--s3);justify-items:center;padding:var(--s7) var(--gutter-r) var(--s9) var(--gutter-l)}
+.signoff .names{font-size:44px}
+.made{font-size:12px;color:var(--muted);letter-spacing:.06em}
+.made b{font-family:var(--f-display);font-weight:500;font-size:14px;color:var(--text);letter-spacing:0}
+
+/* ---------- Floating controls ---------- */
+.music{position:fixed;z-index:40;right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px));display:flex;align-items:center;gap:var(--s2)}
+.music-btn{width:52px;height:52px;border-radius:50%;border:0;background:var(--text);color:var(--bg);display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.bars{display:flex;gap:3px;align-items:flex-end;height:16px}
+.bars i{width:3px;height:6px;background:var(--gold);border-radius:1px}
+.music-btn[aria-pressed="true"] .bars i{height:14px}
+@media (prefers-reduced-motion:no-preference){
+  .music-btn[aria-pressed="true"] .bars i{animation:eq 1s ease-in-out infinite}
+  .music-btn[aria-pressed="true"] .bars i:nth-child(2){animation-delay:-.4s}
+  .music-btn[aria-pressed="true"] .bars i:nth-child(3){animation-delay:-.7s}
+}
+@keyframes eq{0%,100%{height:5px}50%{height:15px}}
+.music-btn .off{display:none}
+.music-btn[aria-pressed="false"] .bars{display:none}
+.music-btn[aria-pressed="false"] .off{display:block}
+.caption{background:var(--text);color:var(--bg);font-size:12px;padding:var(--s2) var(--s3);border-radius:var(--r-pill);opacity:0;transform:translateX(6px);
+  transition:opacity .3s, transform .3s;pointer-events:none;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.caption.show{opacity:1;transform:none}
+
+/* Prototype-only theme controls (not part of the guest UI) */
+.proto{position:fixed;z-index:45;left:calc(16px + env(safe-area-inset-left, 0px));bottom:calc(16px + env(safe-area-inset-bottom, 0px))}
+.proto-btn{min-height:44px;padding:0 var(--s4);border-radius:var(--r-pill);border:1.5px dashed #8C7F70;background:#FFFDF8;color:#1F1B16;font-size:13px;font-weight:700;cursor:pointer;
+  box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.proto-panel{position:absolute;bottom:56px;left:0;width:min(300px,calc(100vw - 32px));background:#FFFDF8;color:#1F1B16;border:1.5px dashed #8C7F70;border-radius:var(--r-card);
+  padding:var(--s4);display:grid;gap:var(--s4);box-shadow:0 16px 40px rgba(0,0,0,.25);font-size:14px}
+.proto-panel p{font-size:12px;color:#6E6358}
+.proto-group{display:grid;gap:var(--s2)}
+.proto-group > span{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#6E6358}
+.proto-opts{display:flex;gap:var(--s2);flex-wrap:wrap}
+.proto-opts button{display:flex;align-items:center;gap:var(--s2);min-height:40px;padding:0 12px;border-radius:var(--r-pill);border:1.5px solid #E6DCCB;background:#FAF6EE;color:#1F1B16;font-weight:600;cursor:pointer}
+.proto-opts button[aria-pressed="true"]{border-color:#1F1B16;box-shadow:inset 0 0 0 1px #1F1B16}
+.proto-opts i{width:14px;height:14px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.15)}
+.proto-replay{min-height:40px;border-radius:var(--r-ctl);border:1.5px solid #1F1B16;background:#1F1B16;color:#FAF6EE;font-weight:600;cursor:pointer}
+
+/* ---------- Desktop: the cloth stays open beside the journey ---------- */
+.hero-band .weave i:nth-child(n+7){display:none}
+@media (min-width:960px){
+  .layout{display:grid;grid-template-columns:minmax(420px,46%) 1fr}
+  .hero{position:sticky;top:0;height:100dvh;display:grid;place-items:center;overflow:hidden}
+  .hero-band{position:absolute;inset:0;height:auto}
+  .hero-band .weave i:nth-child(n+7){display:block}
+  .hero-ring{display:none}
+  .hero-card{background:var(--surface);border-radius:var(--r-card);width:min(380px,78%);padding:var(--s7) var(--s6);box-shadow:0 30px 60px rgba(0,0,0,.28)}
+  .names{font-size:72px}
+  .scroll-hint{display:none}
+  .journey{padding:var(--s7) 64px var(--s9) 104px;max-width:720px;margin:0}
+  .seam{left:64px}
+  .strip{padding-block:var(--s9)}
+  .node{top:calc(var(--s9) + 10px);left:-47px}
+  .deco{width:300px;height:300px}
+  .deco-tr{right:-60px}
+  .rsvp{padding:var(--s6)}
+  .signoff{grid-column:2;justify-items:start;text-align:left;padding-left:104px}
+}
+</style>
+
+<!-- Shared adire motif patterns: one definition, reused by every background motif -->
+<svg width="0" height="0" style="position:absolute;color:var(--motif)" aria-hidden="true" focusable="false">
+  <defs>
+    <pattern id="p-comb" width="18" height="22" patternUnits="userSpaceOnUse"><path d="M3 3v16M9 3v16M15 3v16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></pattern>
+    <pattern id="p-lattice" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M0 0l28 28M28 0L0 28" stroke="currentColor" stroke-width="1.6"/><circle cx="14" cy="14" r="3" fill="currentColor"/></pattern>
+    <pattern id="p-dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="2.4" fill="currentColor"/></pattern>
+
+    <!-- Ceremony emblems: one line style (2.5 stroke, round joins, 120 grid), picked by the couple -->
+    <symbol id="em-monogram" viewBox="0 0 120 120">
+      <circle cx="60" cy="60" r="50" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="0 8"/>
+      <circle cx="60" cy="60" r="40" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <text x="60" y="71" text-anchor="middle" fill="currentColor" style="font-family:Fraunces,Georgia,serif;font-style:italic;font-size:34px">T&amp;M</text>
+    </symbol>
+    <symbol id="em-rings" viewBox="0 0 120 120">
+      <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="47" cy="70" r="25"/><circle cx="73" cy="70" r="25"/>
+        <path d="M40 40l7-9 7 9-7 7z"/><path d="M47 31v-3M33 34l-3-2M61 34l3-2"/>
+      </g>
+    </symbol>
+    <symbol id="em-chapel" viewBox="0 0 120 120">
+      <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M32 104V62l28-24 28 24v42z"/><path d="M60 38V16M52 23h16"/>
+        <path d="M52 104V88a8 8 0 0 1 16 0v16"/><circle cx="60" cy="64" r="7"/><path d="M20 104h80"/>
+      </g>
+    </symbol>
+    <symbol id="em-mosque" viewBox="0 0 120 120">
+      <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M40 72c0-16 20-24 20-38 0 14 20 22 20 38z"/><path d="M60 34v-10"/><circle cx="60" cy="20" r="3"/>
+        <path d="M36 72h48v32H36z"/><path d="M52 104V92a8 8 0 0 1 16 0v12"/>
+        <path d="M20 104V58h8v46M20 58l4-10 4 10M92 104V58h8v46M92 58l4-10 4 10"/><path d="M14 104h92"/>
+      </g>
+    </symbol>
+    <symbol id="em-chuppah" viewBox="0 0 120 120">
+      <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M24 46c12-14 60-14 72 0"/><path d="M28 46q8 9 16 0t16 0 16 0 16 0"/>
+        <path d="M28 46v58M92 46v58"/><path d="M42 54v44M78 54v44" opacity=".55"/><path d="M16 104h88"/>
+      </g>
+    </symbol>
+    <symbol id="em-mandap" viewBox="0 0 120 120">
+      <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M22 50c10-18 66-18 76 0z"/><path d="M60 36v-10"/><circle cx="60" cy="22" r="4"/>
+        <path d="M30 50v54M90 50v54"/><path d="M30 60q30 18 60 0"/><circle cx="45" cy="68" r="1.8" fill="currentColor"/><circle cx="60" cy="70" r="1.8" fill="currentColor"/><circle cx="75" cy="68" r="1.8" fill="currentColor"/>
+        <path d="M16 104h88"/>
+      </g>
+    </symbol>
+    <symbol id="em-calabash" viewBox="0 0 120 120">
+      <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 70h52c0 16-12 28-26 28S18 86 18 70z"/><path d="M50 78h52c0 16-12 28-26 28S50 94 50 78z"/>
+        <path d="M24 78h40M56 86h40" opacity=".55"/>
+        <ellipse cx="38" cy="62" rx="5" ry="6"/><ellipse cx="50" cy="60" rx="5" ry="6"/><ellipse cx="80" cy="70" rx="5" ry="6"/>
+      </g>
+    </symbol>
+    <symbol id="em-knot" viewBox="0 0 120 120">
+      <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M24 60c0-18 26-18 36 0s36 18 36 0-26-18-36 0-36 18-36 0z"/>
+        <circle cx="60" cy="60" r="44" stroke-dasharray="0 7" stroke-width="3"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- ============ OPENING ============ -->
+<div class="cover" id="cover" role="dialog" aria-modal="true" aria-labelledby="cover-label">
+  <div class="weave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="cover-inner">
+    <p class="tag" id="cover-label"><span id="tag-who">For <b>Amara Okafor</b> <span class="allow-copy">+ up to 3 guests</span></span><br>from Tolu &amp; Marco</p>
+    <button class="medallion" id="open-btn" aria-describedby="cover-label">
+      <svg viewBox="0 0 148 148" fill="none" aria-hidden="true">
+        <circle class="ring m-gold" cx="74" cy="74" r="66" stroke-width="3" stroke-linecap="round" stroke-dasharray="0 9"/>
+        <circle class="m-gold" cx="74" cy="74" r="56" stroke-width="1" opacity=".6"/>
+        <path class="m-acc" d="M74 14v8M74 126v8M14 74h8M126 74h8" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="mono">T<span>&amp;</span>M</span>
+      <span class="sr-only">Open invitation with music</span>
+    </button>
+    <div class="cover-cta">
+      <span class="tap" aria-hidden="true">Tap to open</span>
+      <button class="quiet" id="open-quiet">Open without music</button>
+    </div>
+  </div>
+</div>
+
+<div class="layout">
+  <!-- ============ HERO ============ -->
+  <header class="hero" id="top">
+    <div class="hero-band" aria-hidden="true"><div class="weave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <svg class="hero-ring" viewBox="0 0 340 340" fill="none" stroke="currentColor" aria-hidden="true">
+      <circle cx="170" cy="170" r="160" stroke-width="2"/>
+      <circle cx="170" cy="170" r="146" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 16"/>
+      <circle cx="170" cy="170" r="122" stroke-width="1.5"/>
+      <path d="M170 4v20M170 316v20M4 170h20M316 170h20M53 53l14 14M273 273l14 14M287 53l-14 14M67 273l-14 14" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+    <div class="hero-card">
+      <p class="eyebrow">Together with their families</p>
+      <h1 class="names" id="hero-title" tabindex="-1">Tolu<span class="amp">&amp;</span>Marco</h1>
+      <p class="sub">invite you to celebrate their wedding</p>
+      <p class="date-line"><span>Sat 12 June 2027</span><span class="dot"></span><span>Lagos</span></p>
+      <p class="for" id="hero-for">Reserved for <b>Amara Okafor</b> <span class="allow-copy">+ up to 3 guests</span></p>
+      <a class="btn" href="#rsvp">Respond by 1 May</a>
+      <p class="scroll-hint">Scroll for the details ↓</p>
+    </div>
+  </header>
+
+  <!-- ============ JOURNEY ============ -->
+  <main class="journey" id="journey">
+    <div class="seam" aria-hidden="true"><div class="seam-fill" id="seam-fill"></div></div>
+
+    <!-- WHEN -->
+    <section class="strip" aria-labelledby="when-h">
+      <span class="node" aria-hidden="true"></span>
+      <svg class="deco deco-tr" viewBox="0 0 240 240" fill="none" stroke="currentColor" aria-hidden="true">
+        <circle cx="120" cy="120" r="112" stroke-width="2"/><circle cx="120" cy="120" r="96" stroke-width="7" stroke-linecap="round" stroke-dasharray="0 17"/>
+        <circle cx="120" cy="120" r="72" stroke-width="2"/><circle cx="120" cy="120" r="48" fill="url(#p-dots)" stroke="none"/><circle cx="120" cy="120" r="14" fill="currentColor" stroke="none"/>
+      </svg>
+      <div class="strip-head">
+        <p class="kicker"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="3"/></svg>When</p>
+        <h2 id="when-h">Saturday, 12 June 2027</h2>
+        <p class="lede">Four in the afternoon until late</p>
+      </div>
+      <div class="countdown" role="timer" aria-label="Time until the wedding">
+        <div class="cd"><b id="cd-d">—</b><small>Days</small></div>
+        <div class="cd"><b id="cd-h">—</b><small>Hours</small></div>
+        <div class="cd"><b id="cd-m">—</b><small>Mins</small></div>
+        <div class="cd"><b id="cd-s">—</b><small>Secs</small></div>
+      </div>
+      <dl class="facts">
+        <div class="fact"><dt>Ceremony</dt><dd>4:00 PM in Lagos (WAT)<span class="tz" id="tz-note" hidden></span></dd></div>
+        <div class="fact"><dt>Reply by</dt><dd>Saturday, 1 May 2027</dd></div>
+      </dl>
+    </section>
+
+    <svg class="divider" viewBox="0 0 240 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+      <path d="M0 12h82M158 12h82"/><circle cx="92" cy="12" r="1.6" fill="currentColor"/><circle cx="148" cy="12" r="1.6" fill="currentColor"/>
+      <circle cx="104" cy="12" r="4"/><circle cx="136" cy="12" r="4"/><circle cx="120" cy="12" r="8"/><circle cx="120" cy="12" r="2.5" fill="currentColor"/>
+    </svg>
+
+    <!-- WHERE -->
+    <section class="strip" aria-labelledby="where-h">
+      <span class="node" aria-hidden="true"></span>
+      <svg class="deco deco-br" viewBox="0 0 240 240" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
+        <path d="M10 230C60 210 40 150 100 140s70-60 130-80" stroke-width="6" stroke-dasharray="1 16"/>
+        <path d="M30 236C80 216 60 166 116 156s80-56 120-70" stroke-width="2"/>
+        <circle cx="100" cy="140" r="16" stroke-width="2"/><circle cx="100" cy="140" r="6" fill="currentColor"/><circle cx="200" cy="72" r="10" stroke-width="2"/>
+      </svg>
+      <div class="strip-head">
+        <p class="kicker"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 17c3-1 3-6 7-7s4-6 7-7" stroke-dasharray="2 3"/><circle cx="10" cy="10" r="2"/></svg>Where</p>
+        <h2 id="where-h">The Ọ̀rẹ́ Gardens</h2>
+        <p class="lede">Ceremony on the lawn, dinner under the canopy</p>
+      </div>
+      <p class="venue-name">14 Bourdillon Road</p>
+      <p class="addr">Ikoyi, Lagos, Nigeria · Valet parking at the north gate</p>
+      <div class="actions">
+        <a class="btn small" href="https://www.google.com/maps/search/?api=1&query=Bourdillon+Road+Ikoyi+Lagos" target="_blank" rel="noopener">Open in Maps</a>
+        <button class="btn small ghost" data-copy="The Ọ̀rẹ́ Gardens, 14 Bourdillon Road, Ikoyi, Lagos, Nigeria" data-label="Copy address">Copy address</button>
+      </div>
+    </section>
+
+    <svg class="divider" viewBox="0 0 240 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+      <path d="M0 12h82M158 12h82"/><path d="M100 6v12M106 6v12M112 6v12M128 6v12M134 6v12M140 6v12"/><circle cx="120" cy="12" r="3" fill="currentColor"/>
+    </svg>
+
+    <!-- THE DAY -->
+    <section class="strip" aria-labelledby="day-h">
+      <span class="node" aria-hidden="true"></span>
+      <svg class="deco deco-tr" viewBox="0 0 240 240" aria-hidden="true"><path d="M120 10a110 110 0 0 1 0 220a110 110 0 0 1 0-220z" fill="url(#p-comb)"/></svg>
+      <div class="strip-head">
+        <p class="kicker"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 3v14M8 3v14M12 3v14M16 3v14"/></svg>The day</p>
+        <h2 id="day-h">Order of celebration</h2>
+      </div>
+      <ol class="timeline">
+        <li><time>3:30 PM</time><div><h3>Guests arrive</h3><p>Zobo and chapman on the terrace</p></div></li>
+        <li><time>4:00 PM</time><div><h3>Ceremony</h3><p>On the garden lawn</p></div></li>
+        <li><time>5:30 PM</time><div><h3>Cocktails &amp; photos</h3><p>Small chops and live highlife</p></div></li>
+        <li><time>7:00 PM</time><div><h3>Dinner &amp; toasts</h3><p>Under the canopy</p></div></li>
+        <li><time>9:00 PM</time><div><h3>After-party</h3><p>Same venue. Bring your best moves and your song request.</p></div></li>
+      </ol>
+    </section>
+
+    <svg class="divider" viewBox="0 0 240 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+      <path d="M0 12h82M158 12h82"/><circle cx="92" cy="12" r="1.6" fill="currentColor"/><circle cx="148" cy="12" r="1.6" fill="currentColor"/>
+      <circle cx="104" cy="12" r="4"/><circle cx="136" cy="12" r="4"/><circle cx="120" cy="12" r="8"/><circle cx="120" cy="12" r="2.5" fill="currentColor"/>
+    </svg>
+
+    <!-- DRESS CODE -->
+    <section class="strip" aria-labelledby="dress-h">
+      <span class="node" aria-hidden="true"></span>
+      <svg class="deco deco-br" viewBox="0 0 240 240" aria-hidden="true"><rect x="30" y="30" width="180" height="180" rx="4" transform="rotate(45 120 120)" fill="url(#p-lattice)"/></svg>
+      <div class="strip-head">
+        <p class="kicker"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 6l14 8M3 14l14-8M10 2v16"/></svg>Dress code</p>
+        <h2 id="dress-h">Garden formal</h2>
+        <p class="lede">Aso-ebi is welcome. So is your sharpest suit.</p>
+      </div>
+      <p class="body-copy">Wear earthy tones if you can. Heels sink on the lawn, so block heels or flats are your friend.</p>
+      <div class="swatches" aria-label="Suggested colours">
+        <div class="sw"><span style="background:#B4532A"></span>Terracotta</div>
+        <div class="sw"><span style="background:#D9A441"></span>Ochre</div>
+        <div class="sw"><span style="background:#7A8B6F"></span>Sage</div>
+        <div class="sw"><span style="background:#E9DFCC"></span>Sand</div>
+      </div>
+    </section>
+
+    <svg class="divider" viewBox="0 0 240 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+      <path d="M0 12h82M158 12h82"/><path d="M100 6v12M106 6v12M112 6v12M128 6v12M134 6v12M140 6v12"/><circle cx="120" cy="12" r="3" fill="currentColor"/>
+    </svg>
+
+    <!-- ASO-EBI -->
+    <section class="strip" aria-labelledby="aso-h">
+      <span class="node" aria-hidden="true"></span>
+      <svg class="deco deco-tr" viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="110" fill="url(#p-dots)"/></svg>
+      <div class="strip-head">
+        <p class="kicker"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 4h14v12H3z"/><path d="M3 8h14M3 12h14M8 4v12M12 4v12"/></svg>Aso-ebi</p>
+        <h2 id="aso-h">Wear the family colours</h2>
+        <p class="lede">Optional, and very much appreciated</p>
+      </div>
+      <div class="list">
+        <div class="item fabric">
+          <span class="fabric-swatch" style="--c:#9A4421" aria-hidden="true"></span>
+          <div>
+            <h3>Gele &amp; wrapper set</h3>
+            <p class="meta">Burnt clay damask, with matching headtie</p>
+            <p class="price">₦45,000 <small>per set</small></p>
+          </div>
+        </div>
+        <div class="item fabric">
+          <span class="fabric-swatch" style="--c:#D8C9AE" aria-hidden="true"></span>
+          <div>
+            <h3>Agbada &amp; senator fabric</h3>
+            <p class="meta">Sand cashmere, enough for one outfit</p>
+            <p class="price">₦38,000 <small>per 4 yards</small></p>
+          </div>
+        </div>
+      </div>
+      <p style="margin-top:24px"><b>Order by Monday, 15 March 2027</b> <span style="color:var(--muted)">so your tailor has time.</span></p>
+      <details class="disc" style="margin-top:16px">
+        <summary><span class="grow">How to order and pay<small>Bank transfer, then send your receipt to Aunty Funmi</small></span></summary>
+        <div class="disc-body">
+          <dl class="kv">
+            <div><dt>Bank</dt><dd>Zenith Bank</dd></div>
+            <div><dt>Account</dt><dd>1012 345 678 <button class="copy" data-copy="1012345678" data-label="Copy">Copy</button></dd></div>
+            <div><dt>Name</dt><dd>Funmilayo Adeyemi</dd></div>
+            <div><dt>WhatsApp</dt><dd>+234 803 000 0000 <button class="copy" data-copy="+2348030000000" data-label="Copy">Copy</button></dd></div>
+          </dl>
+          <p style="font-size:14px;color:var(--muted)">Abroad? Aunty Funmi can ship fabric. Ask about delivery when you message her.</p>
+        </div>
+      </details>
+    </section>
+
+    <svg class="divider" viewBox="0 0 240 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+      <path d="M0 12h82M158 12h82"/><circle cx="92" cy="12" r="1.6" fill="currentColor"/><circle cx="148" cy="12" r="1.6" fill="currentColor"/>
+      <circle cx="104" cy="12" r="4"/><circle cx="136" cy="12" r="4"/><circle cx="120" cy="12" r="8"/><circle cx="120" cy="12" r="2.5" fill="currentColor"/>
+    </svg>
+
+    <!-- STAY -->
+    <section class="strip" aria-labelledby="stay-h">
+      <span class="node" aria-hidden="true"></span>
+      <svg class="deco deco-br" viewBox="0 0 240 240" fill="none" stroke="currentColor" aria-hidden="true">
+        <path d="M20 220V120a100 100 0 0 1 200 0v100" stroke-width="2"/><path d="M48 220V124a72 72 0 0 1 144 0v96" stroke-width="7" stroke-linecap="round" stroke-dasharray="0 16"/>
+        <path d="M80 220v-90a40 40 0 0 1 80 0v90" fill="url(#p-comb)" stroke="none"/>
+      </svg>
+      <div class="strip-head">
+        <p class="kicker"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 17V9a7 7 0 0 1 14 0v8M3 17h14M8 17v-4h4v4"/></svg>Stay</p>
+        <h2 id="stay-h">Stay close by</h2>
+        <p class="lede">We've held rooms at two places near the venue</p>
+      </div>
+      <div class="list">
+        <div class="item">
+          <h3>The Lagoon House</h3>
+          <p class="meta">Victoria Island · about 10 minutes' drive</p>
+          <p>15% off with the code below until Saturday, 1 May.</p>
+          <dl class="kv" style="margin-top:8px"><div><dt>Booking code</dt><dd>TOLUMARCO27 <button class="copy" data-copy="TOLUMARCO27" data-label="Copy">Copy</button></dd></div></dl>
+          <div class="actions"><a class="btn small ghost" href="https://www.google.com/maps/search/?api=1&query=Victoria+Island+Lagos" target="_blank" rel="noopener">Open in Maps</a></div>
+        </div>
+        <div class="item">
+          <h3>Courtyard Suites Ikoyi</h3>
+          <p class="meta">Ikoyi · 5 minutes' walk</p>
+          <p>Ask for the Tolu &amp; Marco wedding block when you book.</p>
+          <div class="actions"><a class="btn small ghost" href="https://www.google.com/maps/search/?api=1&query=Ikoyi+Lagos" target="_blank" rel="noopener">Open in Maps</a></div>
+        </div>
+      </div>
+      <div class="note" style="margin-top:24px">
+        <b>Flying in?</b>
+        <span>Murtala Muhammed International (LOS) is about 40 minutes from Ikoyi by car, longer at rush hour.</span>
+      </div>
+    </section>
+
+    <svg class="divider" viewBox="0 0 240 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+      <path d="M0 12h82M158 12h82"/><path d="M100 6v12M106 6v12M112 6v12M128 6v12M134 6v12M140 6v12"/><circle cx="120" cy="12" r="3" fill="currentColor"/>
+    </svg>
+
+    <!-- GIFTS -->
+    <section class="strip" aria-labelledby="gifts-h">
+      <span class="node" aria-hidden="true"></span>
+      <svg class="deco deco-tr" viewBox="0 0 240 240" aria-hidden="true"><rect x="30" y="30" width="180" height="180" rx="4" transform="rotate(45 120 120)" fill="url(#p-lattice)"/></svg>
+      <div class="strip-head">
+        <p class="kicker"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 8h14v9H3zM2 5h16v3H2zM10 5v12"/><path d="M10 5c-2-3-5-2-4 0M10 5c2-3 5-2 4 0"/></svg>Gifts</p>
+        <h2 id="gifts-h">Your presence is the gift</h2>
+        <p class="lede">If you'd like to give something more</p>
+      </div>
+      <p class="label" style="margin-bottom:12px">Gift ideas</p>
+      <ul class="ideas">
+        <li class="idea">
+          <span class="idea-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path d="M2 10h2M20 10h2M9 6c0-1 1-2 3-2s3 1 3 2v4H9z"/></svg></span>
+          <div><b>Dutch oven</b><span>For jollof in our first home</span></div>
+          <a href="https://www.jumia.com.ng/" target="_blank" rel="noopener">View ↗</a>
+        </li>
+        <li class="idea">
+          <span class="idea-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18v12H3zM8 8V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3"/><path d="M3 13h18"/></svg></span>
+          <div><b>Bedding set</b><span>King size, anything in sand or white</span></div>
+          <a href="https://www.jumia.com.ng/" target="_blank" rel="noopener">View ↗</a>
+        </li>
+        <li class="idea">
+          <span class="idea-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16l20-6-3-3-6 3-6-5-2 1 4 6-4 2-2-1-1 1z"/><path d="M3 21h18"/></svg></span>
+          <div><b>Honeymoon fund</b><span>Zanzibar, via the accounts below</span></div>
+          <span></span>
+        </li>
+      </ul>
+
+      <p class="label" style="margin:32px 0 12px">Prefer to give cash?</p>
+      <details class="disc">
+        <summary><svg class="disc-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 6h16v9H2z"/><circle cx="10" cy="10.5" r="2.2"/></svg><span class="grow">Naira account<small>GTBank · for transfers within Nigeria</small></span></summary>
+        <div class="disc-body"><dl class="kv">
+          <div><dt>Bank</dt><dd>GTBank</dd></div>
+          <div><dt>Account</dt><dd>0123 456 789 <button class="copy" data-copy="0123456789" data-label="Copy">Copy</button></dd></div>
+          <div><dt>Name</dt><dd>Tolu Bakare &amp; Marco Rossi</dd></div>
+        </dl></div>
+      </details>
+      <details class="disc">
+        <summary><svg class="disc-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M2.5 10h15M10 2.5c2.5 2.5 2.5 12.5 0 15M10 2.5c-2.5 2.5-2.5 12.5 0 15"/></svg><span class="grow">Sending from abroad<small>UK account in GBP</small></span></summary>
+        <div class="disc-body"><dl class="kv">
+          <div><dt>Sort code</dt><dd>04-00-75 <button class="copy" data-copy="040075" data-label="Copy">Copy</button></dd></div>
+          <div><dt>Account</dt><dd>1234 5678 <button class="copy" data-copy="12345678" data-label="Copy">Copy</button></dd></div>
+          <div><dt>Reference</dt><dd>Wedding gift</dd></div>
+        </dl></div>
+      </details>
+      <p style="margin-top:16px;font-size:14px;color:var(--muted)">Spraying at the reception? Fresh naira notes will be on sale at the gate.</p>
+    </section>
+
+    <svg class="divider" viewBox="0 0 240 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+      <path d="M0 12h82M158 12h82"/><circle cx="92" cy="12" r="1.6" fill="currentColor"/><circle cx="148" cy="12" r="1.6" fill="currentColor"/>
+      <circle cx="104" cy="12" r="4"/><circle cx="136" cy="12" r="4"/><circle cx="120" cy="12" r="8"/><circle cx="120" cy="12" r="2.5" fill="currentColor"/>
+    </svg>
+
+    <!-- FAQ -->
+    <section class="strip" aria-labelledby="faq-h">
+      <span class="node" aria-hidden="true"></span>
+      <svg class="deco deco-br" viewBox="0 0 240 240" aria-hidden="true"><path d="M120 10a110 110 0 0 1 0 220a110 110 0 0 1 0-220z" fill="url(#p-comb)"/></svg>
+      <div class="strip-head">
+        <p class="kicker"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M8 8a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.6M10 14v.2"/></svg>Questions</p>
+        <h2 id="faq-h">Good to know</h2>
+      </div>
+      <div class="faq">
+        <details><summary>Can I bring my children?</summary><p>Children are very welcome if they're named on your invitation. You can add them as guests when you RSVP.</p></details>
+        <details><summary>What time should I arrive?</summary><p>Please be seated by 3:50 PM. The ceremony starts on time, we promise.</p></details>
+        <details><summary>Is there parking?</summary><p>Yes. Valet parking is at the north gate on Bourdillon Road, and it's free.</p></details>
+        <details><summary>Can I take photos during the ceremony?</summary><p>We're having an unplugged ceremony, so please keep phones away until we've said “I do”. Snap away after that.</p></details>
+        <details><summary>Will the wedding be livestreamed?</summary><p>Yes, for family abroad. We'll share the link the week before.</p></details>
+      </div>
+    </section>
+
+    <svg class="divider" viewBox="0 0 240 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+      <path d="M0 12h82M158 12h82"/><path d="M100 6v12M106 6v12M112 6v12M128 6v12M134 6v12M140 6v12"/><circle cx="120" cy="12" r="3" fill="currentColor"/>
+    </svg>
+
+    <!-- ============ RSVP ============ -->
+    <section class="strip" id="rsvp" aria-labelledby="rsvp-h">
+      <span class="node" aria-hidden="true"></span>
+      <svg class="deco deco-tr" viewBox="0 0 240 240" fill="none" stroke="currentColor" aria-hidden="true" style="top:-20px">
+        <path d="M20 200a100 100 0 0 1 200 0" stroke-width="2"/><path d="M44 200a76 76 0 0 1 152 0" stroke-width="7" stroke-linecap="round" stroke-dasharray="0 16"/>
+        <path d="M70 200a50 50 0 0 1 100 0" stroke-width="2"/><path d="M96 200a24 24 0 0 1 48 0z" fill="currentColor" stroke="none"/>
+      </svg>
+      <div class="strip-head">
+        <p class="kicker"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>RSVP</p>
+        <h2 id="rsvp-h">Will you be there?</h2>
+        <p class="lede">Please reply by Saturday, 1 May 2027</p>
+      </div>
+
+      <form class="rsvp" id="rsvp-form" novalidate>
+        <div class="rsvp-top" id="rsvp-top">
+          <div class="progress" id="progress" aria-hidden="true"></div>
+          <span class="step-count" id="step-count" aria-live="polite"></span>
+        </div>
+
+        <fieldset class="step" data-step="reply">
+          <legend>Your reply</legend>
+          <p class="quick">Takes about a minute</p>
+          <div class="field">
+            <label for="f-name">Your full name</label>
+            <input class="input" id="f-name" name="name" autocomplete="name" value="Amara Okafor">
+          </div>
+          <div class="choice-row" role="group" aria-label="Attendance">
+            <button type="button" class="choice" data-attend="yes" aria-pressed="false"><b>Joyfully accepts</b><small>I'll be there</small></button>
+            <button type="button" class="choice" data-attend="no" aria-pressed="false"><b>Regretfully declines</b><small>I can't make it</small></button>
+          </div>
+          <div class="contact" id="contact" hidden>
+            <div><p class="contact-title">How can Tolu &amp; Marco reach you?</p>
+              <p class="hint" id="contact-hint" style="margin-top:2px">Email or phone, one is enough. Only used for wedding updates.</p></div>
+            <div class="field">
+              <label for="f-email">Email <span class="opt">(optional if you add a phone)</span></label>
+              <div class="with-ico">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M3 5.5l7 5.5 7-5.5"/></svg>
+                <input class="input" id="f-email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com">
+              </div>
+            </div>
+            <div class="field">
+              <label for="f-phone">Phone or WhatsApp <span class="opt">(include country code)</span></label>
+              <div class="with-ico">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="2" width="9" height="16" rx="2"/><path d="M9 15h2"/></svg>
+                <input class="input" id="f-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+234 803 000 0000">
+              </div>
+            </div>
+            <p class="err" id="err-contact" hidden></p>
+          </div>
+          <div class="field" id="decline-note" hidden>
+            <label for="f-decline">A note for Tolu &amp; Marco <span class="opt">(optional)</span></label>
+            <textarea class="input" id="f-decline" placeholder="We'll miss you two. Congratulations!"></textarea>
+          </div>
+          <p class="err" id="err-reply" hidden></p>
+        </fieldset>
+
+        <fieldset class="step" data-step="guests" hidden>
+          <legend>Who's coming?</legend>
+          <p class="hint" id="guest-hint">You can bring up to 3 guests.</p>
+          <div class="person"><div class="person-head"><b id="you-label">Amara Okafor</b><span class="step-count">You</span></div></div>
+          <div id="guest-list" style="display:grid;gap:12px"></div>
+          <button type="button" class="add-guest" id="add-guest">+ Add a guest</button>
+          <p class="err" id="err-guests" hidden></p>
+        </fieldset>
+
+        <fieldset class="step" data-step="diet" hidden>
+          <legend>Any dietary needs?</legend>
+          <p class="hint">Only add something if it applies. Everyone else is set to “No dietary needs”.</p>
+          <div id="diet-list" style="display:grid;gap:12px"></div>
+        </fieldset>
+
+        <fieldset class="step" data-step="song" hidden>
+          <legend>Get the dance floor going</legend>
+          <div class="field">
+            <label for="f-song" id="f-song-label">Song request <span class="opt">(optional)</span></label>
+            <div class="combo" id="song-combo">
+              <div class="with-ico">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 15V4l9-2v11"/><circle cx="5.5" cy="15" r="2.5"/><circle cx="14.5" cy="13" r="2.5"/></svg>
+                <input class="input" id="f-song" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="song-list" aria-describedby="song-hint" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search a song or artist">
+              </div>
+              <ul class="song-list" id="song-list" role="listbox" aria-labelledby="f-song-label" hidden></ul>
+              <p class="hint" id="song-hint" style="margin-top:6px">Pick from the list, or just type it and carry on.</p>
+              <span class="sr-only" id="song-status" aria-live="polite"></span>
+            </div>
+            <div class="song-picked" id="song-picked" hidden>
+              <span class="art lg" id="picked-art" aria-hidden="true"></span>
+              <div style="min-width:0"><b id="picked-title"></b><span id="picked-artist"></span></div>
+              <button type="button" class="btn ghost tiny" id="song-change">Change</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="f-msg">A note for Tolu &amp; Marco <span class="opt">(optional)</span></label>
+            <textarea class="input" id="f-msg" placeholder="Write a few words"></textarea>
+          </div>
+        </fieldset>
+
+        <div class="done" id="done" hidden tabindex="-1">
+          <svg class="done-mark" width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true"><circle class="ring" cx="28" cy="28" r="26" stroke-width="3" stroke-linecap="round" stroke-dasharray="0 8"/><circle class="disc" cx="28" cy="28" r="18"/><path class="tick" d="M20 28.5l5.5 5.5L37 22" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <h3 id="done-title">You're on the list</h3>
+          <p id="done-sub" style="color:var(--muted)"></p>
+          <dl class="summary" id="summary"></dl>
+          <p id="done-edit" style="font-size:14px;color:var(--muted)"></p>
+          <button type="button" class="link-btn" id="edit">Change my response</button>
+        </div>
+
+        <div class="nav" id="nav">
+          <button type="button" class="btn ghost" id="back" hidden>Back</button>
+          <button type="submit" class="btn" id="next">Continue</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <footer class="signoff">
+    <svg class="emblem" viewBox="0 0 120 120" aria-hidden="true"><use id="emblem-use" href="#em-rings"/></svg>
+    <svg class="divider" viewBox="0 0 240 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" style="margin:0 0 8px">
+      <path d="M0 12h82M158 12h82"/><circle cx="92" cy="12" r="1.6" fill="currentColor"/><circle cx="148" cy="12" r="1.6" fill="currentColor"/>
+      <circle cx="104" cy="12" r="4"/><circle cx="136" cy="12" r="4"/><circle cx="120" cy="12" r="8"/><circle cx="120" cy="12" r="2.5" fill="currentColor"/>
+      <path d="M120 0v2M120 22v2"/>
+    </svg>
+    <p class="names">Tolu <span style="font-style:italic;color:var(--accent)">&amp;</span> Marco</p>
+    <p class="date-line"><span>12 · 06 · 2027</span></p>
+    <p class="made">Invitation made with <b>Ọ̀nà</b></p>
+  </footer>
+</div>
+
+<!-- Music control -->
+<div class="music" id="music" hidden>
+  <span class="caption" id="caption" aria-live="polite"></span>
+  <button class="music-btn" id="music-btn" aria-pressed="false" aria-label="Play music">
+    <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
+    <svg class="off" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 8v4h3l4 3V5L6 8H3z" fill="currentColor"/><path d="M13 7l5 6M18 7l-5 6"/></svg>
+  </button>
+</div>
+
+<!-- Prototype-only: theme layer controls -->
+<div class="proto" id="proto" hidden>
+  <div class="proto-panel" id="proto-panel" hidden>
+    <div class="proto-group"><span>Theme</span>
+      <div class="proto-opts" data-set="theme">
+        <button type="button" data-val="woven" aria-pressed="true"><i style="background:linear-gradient(90deg,#B4532A 33%,#D9A441 33% 66%,#7A8B6F 66%)"></i>Woven</button>
+        <button type="button" data-val="indigo" aria-pressed="false"><i style="background:linear-gradient(90deg,#1E2A5A 50%,#C9A24B 50%)"></i>Indigo</button>
+      </div>
+    </div>
+    <div class="proto-group"><span>Palette</span>
+      <div class="proto-opts" data-set="palette">
+        <button type="button" data-val="clay" aria-pressed="true"><i style="background:#B4532A"></i>Clay</button>
+        <button type="button" data-val="forest" aria-pressed="false"><i style="background:#4F6B45"></i>Forest</button>
+      </div>
+    </div>
+    <div class="proto-group"><span>Link type</span>
+      <div class="proto-opts" data-set="mode">
+        <button type="button" data-val="personal" aria-pressed="true">Personal invite</button>
+        <button type="button" data-val="open" aria-pressed="false">Open link</button>
+      </div>
+    </div>
+    <div class="proto-group"><span>Footer emblem</span>
+      <div class="proto-opts" data-set="emblem">
+        <button type="button" data-val="rings" aria-pressed="true">Rings</button>
+        <button type="button" data-val="monogram" aria-pressed="false">Monogram</button>
+        <button type="button" data-val="chapel" aria-pressed="false">Chapel</button>
+        <button type="button" data-val="mosque" aria-pressed="false">Mosque</button>
+        <button type="button" data-val="chuppah" aria-pressed="false">Chuppah</button>
+        <button type="button" data-val="mandap" aria-pressed="false">Mandap</button>
+        <button type="button" data-val="calabash" aria-pressed="false">Calabash</button>
+        <button type="button" data-val="knot" aria-pressed="false">Knot</button>
+      </div>
+    </div>
+    <button type="button" class="proto-replay" id="replay">Replay the opening</button>
+    <p>Prototype controls only. Guests never see this. Couples choose theme and palette in the builder.</p>
+  </div>
+  <button type="button" class="proto-btn" id="proto-btn" aria-expanded="false" aria-controls="proto-panel">Theme</button>
+</div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const root = document.documentElement;
+  root.dataset.onaTheme = 'woven'; root.dataset.onaPalette = 'clay';
+
+  /* ---------------- Music (synthesised in-page: zero bytes to download) ---------------- */
+  // Production: a host-chosen track (Opus/AAC ~96kbps) fetched on the opening tap. Same control surface.
+  const Music = {
+    ctx: null, master: null, timer: null, next: 0, i: 0, on: false, bpm: 88,
+    melody: [72,76,79,76,81,79,76,74, 69,72,76,72,81,76,72,74, 65,69,72,69,77,72,69,72, 67,71,74,71,79,74,71,74],
+    bass: [48,45,41,43],
+    hz: m => 440 * Math.pow(2, (m - 69) / 12),
+    init() {
+      if (this.ctx) return;
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain(); this.master.gain.value = 0;
+      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+      this.master.connect(lp); lp.connect(this.ctx.destination);
+    },
+    pluck(t, f, v) {
+      const c = this.ctx, g = c.createGain(), o = c.createOscillator(), o2 = c.createOscillator(), g2 = c.createGain();
+      o.type = 'triangle'; o.frequency.value = f; o2.type = 'sine'; o2.frequency.value = f * 4.07;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.3);
+      g2.gain.setValueAtTime(v * 0.25, t); g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.connect(g); o2.connect(g2); g.connect(this.master); g2.connect(this.master);
+      o.start(t); o2.start(t); o.stop(t + 1.4); o2.stop(t + 0.2);
+    },
+    pad(t, f, dur) {
+      const c = this.ctx, g = c.createGain(), o = c.createOscillator();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16, t + 0.4); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+    },
+    tick() {
+      const step = 60 / this.bpm / 2;
+      while (this.next < this.ctx.currentTime + 0.25) {
+        const n = this.i % this.melody.length;
+        if (n % 8 === 0) this.pad(this.next, this.hz(this.bass[(n / 8) | 0]), step * 8);
+        if (!(n % 8 === 7 && (n / 8 | 0) % 2)) this.pluck(this.next, this.hz(this.melody[n]), 0.16 + Math.random() * 0.06);
+        this.next += step; this.i++;
+      }
+    },
+    play() {
+      this.init(); if (!this.ctx) return false;
+      this.ctx.resume();
+      if (!this.timer) { this.next = this.ctx.currentTime + 0.05; this.timer = setInterval(() => this.tick(), 60); }
+      const g = this.master.gain, t = this.ctx.currentTime;
+      g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.5, t + (reduce ? 0.3 : 2));
+      this.on = true; return true;
+    },
+    pause() {
+      if (!this.ctx) return;
+      const g = this.master.gain, t = this.ctx.currentTime;
+      g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 0.35);
+      this.on = false;
+    }
+  };
+  const musicBtn = $('#music-btn'), caption = $('#caption');
+  const NOW = '♪ Now playing: “Ìfẹ́”, instrumental';
+  function setMusicUI(on) { musicBtn.setAttribute('aria-pressed', String(on)); musicBtn.setAttribute('aria-label', on ? 'Mute music' : 'Play music'); }
+  function say(text) { caption.textContent = text; caption.classList.add('show'); clearTimeout(say.t); say.t = setTimeout(() => caption.classList.remove('show'), 3800); }
+  musicBtn.addEventListener('click', () => {
+    if (Music.on) { Music.pause(); setMusicUI(false); say('Music off'); }
+    else if (Music.play()) { setMusicUI(true); say(NOW); }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!Music.ctx) return;
+    if (document.hidden) Music.ctx.suspend(); else if (Music.on) Music.ctx.resume();
+  });
+
+  /* ---------------- Opening ---------------- */
+  const cover = $('#cover');
+  root.classList.add('locked');
+  function openInvite(withMusic) {
+    if (cover.classList.contains('opening')) return;
+    if (withMusic && !Music.on && Music.play()) setMusicUI(true);
+    cover.classList.add('opening');
+    setTimeout(() => {
+      cover.hidden = true; root.classList.remove('locked');
+      $('#music').hidden = false; $('#proto').hidden = false;
+      if (Music.on) say(NOW);
+      $('#hero-title').focus({ preventScroll: true });
+    }, reduce ? 260 : 1300);
+  }
+  function replayOpening() {
+    window.scrollTo(0, 0);
+    $('#proto-panel').hidden = true; $('#proto-btn').setAttribute('aria-expanded', 'false');
+    $('#music').hidden = true; $('#proto').hidden = true;
+    cover.classList.remove('opening'); cover.hidden = false; root.classList.add('locked');
+    $('#open-btn').focus({ preventScroll: true });
+  }
+  $('#open-btn').addEventListener('click', () => openInvite(true));
+  $('#open-quiet').addEventListener('click', () => openInvite(false));
+  cover.addEventListener('keydown', e => { if (e.key === 'Escape') openInvite(false); });
+  $('#open-btn').focus({ preventScroll: true });
+
+  /* ---------------- Prototype theme controls ---------------- */
+  $('#proto-btn').addEventListener('click', () => {
+    const p = $('#proto-panel'); p.hidden = !p.hidden; $('#proto-btn').setAttribute('aria-expanded', String(!p.hidden));
+  });
+  document.querySelectorAll('.proto-opts').forEach(group => group.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    group.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    const set = group.dataset.set;
+    if (set === 'theme') root.dataset.onaTheme = b.dataset.val;
+    else if (set === 'palette') root.dataset.onaPalette = b.dataset.val;
+    else if (set === 'mode') { applyMode(b.dataset.val); replayOpening(); }
+    else if (set === 'emblem') {
+      $('#emblem-use').setAttribute('href', '#em-' + b.dataset.val);
+      document.querySelector('.signoff').scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    }
+  }));
+
+  /* ---------------- Section reveal ----------------
+     Wrap each section's content so the heading and body can rise in sequence.
+     Only sections that start below the fold are hidden, and only when motion is allowed. */
+  document.querySelectorAll('.strip').forEach(s => {
+    const body = document.createElement('div'); body.className = 'strip-body';
+    [...s.children].filter(c => !c.matches('.node, .deco, .strip-head')).forEach(c => body.appendChild(c));
+    s.appendChild(body);
+  });
+  if (!reduce && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(entries => entries.forEach(e => {
+      if (e.isIntersecting) { e.target.classList.remove('rv'); io.unobserve(e.target); }
+    }), { rootMargin: '0px 0px -12% 0px' });
+    document.querySelectorAll('.strip, .journey > .divider').forEach(el => {
+      if (el.getBoundingClientRect().top > innerHeight) { el.classList.add('rv'); io.observe(el); }
+    });
+  }
+  $('#replay').addEventListener('click', replayOpening);
+
+  /* ---------------- Seam fill on scroll (transform only) ---------------- */
+  const fill = $('#seam-fill'), journey = $('#journey');
+  let ticking = false;
+  function seam() {
+    const r = journey.getBoundingClientRect(), vh = innerHeight;
+    fill.style.transform = `scaleY(${Math.min(1, Math.max(0, (vh * 0.6 - r.top) / r.height))})`; ticking = false;
+  }
+  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(seam); } }, { passive: true });
+  addEventListener('resize', seam); seam();
+
+  /* ---------------- Countdown + guest time zone ---------------- */
+  const target = Date.UTC(2027, 5, 12, 15, 0, 0); // 4:00 PM WAT (UTC+1)
+  const pad = n => String(n).padStart(2, '0');
+  function cd() {
+    let s = Math.max(0, Math.floor((target - Date.now()) / 1000));
+    const d = Math.floor(s / 86400); s %= 86400;
+    $('#cd-d').textContent = d; $('#cd-h').textContent = pad(Math.floor(s / 3600));
+    $('#cd-m').textContent = pad(Math.floor(s % 3600 / 60)); $('#cd-s').textContent = pad(s % 60);
+  }
+  cd(); setInterval(cd, 1000);
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const fmt = o => new Intl.DateTimeFormat(undefined, o).format(new Date(target));
+    const lagos = fmt({ timeZone: 'Africa/Lagos', hour: 'numeric', minute: '2-digit' });
+    if (tz && fmt({ hour: 'numeric', minute: '2-digit' }) !== lagos) {
+      const n = $('#tz-note'); n.textContent = `That's ${fmt({ hour: 'numeric', minute: '2-digit', weekday: 'short' })} where you are (${tz.replace(/_/g, ' ')})`; n.hidden = false;
+    }
+  } catch (e) {}
+
+  /* ---------------- Copy buttons ---------------- */
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-copy]'); if (!b) return;
+    let ok = true;
+    try { await navigator.clipboard.writeText(b.dataset.copy); } catch { ok = false; }
+    b.textContent = ok ? 'Copied' : b.dataset.copy; b.classList.toggle('ok', ok);
+    clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = b.dataset.label; b.classList.remove('ok'); }, 2200);
+  });
+
+  /* ---------------- RSVP ---------------- */
+  const S = { name: 'Amara Okafor', attending: null, guests: [], diet: {}, song: '', msg: '', decline: '', email: '', phone: '' };
+  // Link type: "personal" (host added this guest, name known) or "open" (one link shared to a group; guest identifies themselves).
+  let MODE = 'personal';
+  // Host setting: max plus-ones per guest. Prototype: add #plus-0 … #plus-6 to the link to try other limits.
+  let MAX_GUESTS = 3;
+  function readLimit() {
+    const m = /^#plus-(\d)$/.exec(location.hash);
+    MAX_GUESTS = m ? Math.min(6, +m[1]) : (MODE === 'open' ? 1 : 3);
+    S.guests = S.guests.slice(0, MAX_GUESTS);
+    const n = MAX_GUESTS;
+    const plus = n === 0 ? '' : n === 1 ? '+ 1 guest' : `+ up to ${n} guests`;
+    if (MODE === 'personal') {
+      $('#tag-who').innerHTML = `For <b>Amara Okafor</b> <span>${plus}</span>`;
+      $('#hero-for').innerHTML = `Reserved for <b>Amara Okafor</b> <span>${plus}</span>`;
+    } else {
+      $('#tag-who').innerHTML = `<b>You're invited</b>`;
+      $('#hero-for').textContent = n === 0 ? 'This invitation is for you only' : n === 1 ? 'You may bring 1 guest' : `You may bring up to ${n} guests`;
+    }
+    $('#guest-hint').textContent = n === 1 ? 'You can bring 1 guest.' : `You can bring up to ${n} guests.`;
+  }
+  function applyMode(mode) {
+    MODE = mode;
+    const nameInput = $('#f-name');
+    if (mode === 'personal') { nameInput.value = 'Amara Okafor'; S.name = 'Amara Okafor'; }
+    else { nameInput.value = ''; S.name = ''; nameInput.placeholder = 'So Tolu & Marco know who replied'; }
+    readLimit(); S.attending = null; S.guests = []; S.diet = {};
+    form.querySelectorAll('[data-attend]').forEach(x => x.setAttribute('aria-pressed', 'false'));
+    $('#decline-note').hidden = true; updateContact();
+    idx = 0; flow = flowFor(); show();
+  }
+  function updateContact() {
+    const c = $('#contact');
+    c.hidden = !(MODE === 'open' && S.attending);
+    $('#contact-hint').textContent = S.attending === 'no'
+      ? 'Optional. Leave a way to reach you if you’d like to hear about any changes.'
+      : 'Email or phone, one is enough. Only used for wedding updates.';
+    $('#err-contact').hidden = true;
+  }
+  const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+  const phoneOk = v => v.replace(/\D/g, '').length >= 7;
+  const DIETS = ['Vegetarian', 'Vegan', 'Halal', 'Kosher', 'Gluten-free', 'Dairy-free', 'Nut allergy', 'Shellfish allergy'];
+  const form = $('#rsvp-form');
+  const stepsAll = [...form.querySelectorAll('.step')];
+  let flow = ['reply'], idx = 0;
+  const flowFor = () => S.attending === 'yes' ? ['reply', ...(MAX_GUESTS > 0 ? ['guests'] : []), 'diet', 'song'] : ['reply'];
+  const people = () => [{ key: 'you', name: S.name || 'You' }, ...S.guests.map((g, i) => ({ key: 'g' + i, name: g.name || `Guest ${i + 1}` }))];
+  const escAttr = s => String(s).replace(/"/g, '&quot;');
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function renderProgress() {
+    const p = $('#progress'); p.innerHTML = '';
+    flow.forEach((_, i) => { const b = document.createElement('i'); b.classList.toggle('done', i <= idx); p.appendChild(b); });
+    $('#step-count').textContent = flow.length > 1 ? `Step ${idx + 1} of ${flow.length}` : 'One step';
+  }
+
+  function renderGuests() {
+    const list = $('#guest-list'); list.innerHTML = '';
+    S.guests.forEach((g, i) => {
+      const el = document.createElement('div'); el.className = 'person';
+      el.innerHTML = `
+        <div class="person-head"><span class="guest-no">Guest ${i + 1}</span>
+          <div class="seg" role="group" aria-label="Guest ${i + 1} age">
+            <button type="button" data-type="adult" aria-pressed="${g.type === 'adult'}">Adult</button>
+            <button type="button" data-type="child" aria-pressed="${g.type === 'child'}">Child</button>
+          </div></div>
+        <div class="field"><label for="g-name-${i}">Guest's full name</label>
+          <input class="input" id="g-name-${i}" autocomplete="off" value="${escAttr(g.name)}" placeholder="So we can write their place card"></div>
+        <button type="button" class="link-btn" data-remove>Remove guest</button>`;
+      el.querySelector('input').addEventListener('input', e => { g.name = e.target.value; });
+      el.querySelectorAll('[data-type]').forEach(b => b.addEventListener('click', () => { g.type = b.dataset.type; renderGuests(); list.querySelectorAll('.person')[i].querySelector(`[data-type="${g.type}"]`).focus(); }));
+      el.querySelector('[data-remove]').addEventListener('click', () => {
+        S.guests.splice(i, 1);
+        const nd = { you: S.diet.you }; S.guests.forEach((_, j) => { const from = j >= i ? j + 1 : j; if (S.diet['g' + from]) nd['g' + j] = S.diet['g' + from]; });
+        S.diet = nd; renderGuests(); $('#add-guest').focus();
+      });
+      list.appendChild(el);
+    });
+    const left = MAX_GUESTS - S.guests.length;
+    $('#add-guest').hidden = left <= 0;
+    $('#add-guest').textContent = S.guests.length ? `+ Add another guest (${left} left)` : '+ Add a guest';
+    $('#you-label').textContent = S.name || 'You';
+  }
+  $('#add-guest').addEventListener('click', () => {
+    S.guests.push({ name: '', type: 'adult' }); renderGuests();
+    $('#guest-list .person:last-child input')?.focus();
+  });
+
+  // Each person is one collapsed row; chips only appear for the person you open.
+  function renderDiet() {
+    const list = $('#diet-list'); list.innerHTML = '';
+    people().forEach(p => {
+      const d = S.diet[p.key] || (S.diet[p.key] = { tags: [], other: '', open: false, otherOpen: false });
+      const all = [...d.tags, d.other].filter(Boolean);
+      const el = document.createElement('div'); el.className = 'person';
+      el.innerHTML = `
+        <div class="diet-row"><div><b></b><span class="diet-val ${all.length ? 'has' : ''}"></span></div>
+          <button type="button" class="btn ghost tiny" data-toggle aria-expanded="${d.open}" aria-controls="dc-${p.key}">${d.open ? 'Done' : all.length ? 'Edit' : 'Add'}</button></div>
+        <div id="dc-${p.key}" ${d.open ? '' : 'hidden'} style="display:grid;gap:12px">
+          <div class="chips" role="group" aria-label="Dietary needs for ${escAttr(p.name)}">
+            ${DIETS.map(t => `<button type="button" class="chip" data-tag="${t}" aria-pressed="${d.tags.includes(t)}">${t}</button>`).join('')}
+            <button type="button" class="chip" data-other aria-pressed="${d.otherOpen || !!d.other}">Other…</button>
+          </div>
+          <div class="field" ${d.otherOpen || d.other ? '' : 'hidden'}>
+            <label for="o-${p.key}">Tell us more</label>
+            <input class="input" id="o-${p.key}" value="${escAttr(d.other || '')}" placeholder="e.g. no pork, allergic to sesame">
+          </div>
+        </div>`;
+      el.querySelector('b').textContent = p.name;
+      el.querySelector('.diet-val').textContent = all.length ? all.join(', ') : 'No dietary needs';
+      el.querySelector('[data-toggle]').addEventListener('click', () => { d.open = !d.open; renderDiet(); list.querySelector(`[aria-controls="dc-${p.key}"]`).focus(); });
+      el.querySelectorAll('[data-tag]').forEach(b => b.addEventListener('click', () => {
+        const t = b.dataset.tag; d.tags = d.tags.includes(t) ? d.tags.filter(x => x !== t) : [...d.tags, t]; renderDiet();
+        list.querySelector(`#dc-${p.key} [data-tag="${t}"]`)?.focus();
+      }));
+      el.querySelector('[data-other]').addEventListener('click', () => { d.otherOpen = !d.otherOpen; if (!d.otherOpen) d.other = ''; renderDiet(); if (d.otherOpen) $('#o-' + p.key).focus(); });
+      el.querySelector('input').addEventListener('input', e => {
+        d.other = e.target.value;
+        const v = el.querySelector('.diet-val'), a = [...d.tags, d.other].filter(Boolean);
+        v.textContent = a.length ? a.join(', ') : 'No dietary needs'; v.classList.toggle('has', !!a.length);
+      });
+      list.appendChild(el);
+    });
+  }
+
+  /* ---------------- Song search ----------------
+     Production: GET /songs/search?q= on our NestJS backend, which proxies a catalogue API
+     (iTunes Search first; provider-agnostic) and caches results. The guest page never calls a third party.
+     Prototype: a small built-in sample catalogue with simulated latency. Free text always works. */
+  const CATALOGUE = [
+    ['Love Nwantiti (ah ah ah)', 'CKay'], ['Calm Down', 'Rema'], ['Ozeba', 'Rema'], ['Essence', 'Wizkid ft. Tems'],
+    ['Ojuelegba', 'Wizkid'], ['Joro', 'Wizkid'], ['Last Last', 'Burna Boy'], ['Ye', 'Burna Boy'], ['Fall', 'Davido'],
+    ['Unavailable', 'Davido ft. Musa Keys'], ['Assurance', 'Davido'], ['Duduke', 'Simi'], ['Woju', 'Kizz Daniel'],
+    ['Buga (Lo Lo Lo)', 'Kizz Daniel ft. Tekno'], ['Johnny', 'Yemi Alade'], ['Koroba', 'Tiwa Savage'], ['Kele Kele Love', 'Tiwa Savage'],
+    ['Jailer', 'Asa'], ['Sweet Mother', 'Prince Nico Mbarga'], ['Osondi Owendi', 'Chief Stephen Osita Osadebe'],
+    ['Ada Ada', 'Flavour'], ['Nwa Baby (Ashawo Remix)', 'Flavour'], ['Rush', 'Ayra Starr'], ['Commas', 'Ayra Starr'],
+    ['Free Mind', 'Tems'], ['Peru', 'Fireboy DML'], ['Sungba', 'Asake'], ['Lonely at the Top', 'Asake'], ['Water', 'Tyla'],
+    ['Mnike', 'Tyler ICU'], ['Tshwala Bam', 'TitoM & Yuppe'], ['Jerusalema', 'Master KG ft. Nomcebo'], ['Way Maker', 'Sinach'],
+    ['Perfect', 'Ed Sheeran'], ['Thinking Out Loud', 'Ed Sheeran'], ['All of Me', 'John Legend'], ['A Thousand Years', 'Christina Perri'],
+    ['At Last', 'Etta James'], ['September', 'Earth, Wind & Fire'], ['I Wanna Dance with Somebody', 'Whitney Houston'],
+    ['Crazy in Love', 'Beyoncé ft. JAY-Z'], ['Uptown Funk', 'Mark Ronson ft. Bruno Mars'], ['Marry You', 'Bruno Mars'],
+    ['Dancing Queen', 'ABBA'], ['Despacito', 'Luis Fonsi ft. Daddy Yankee'], ["Can't Stop the Feeling!", 'Justin Timberlake']
+  ].map(([title, artist], i) => ({ id: 't' + i, title, artist }));
+  const ART = [['#B4532A', '#8E3F1F'], ['#1F1B16', '#6E4A5E'], ['#4F6B45', '#2F4A35'], ['#D9A441', '#B4532A'], ['#3A4A8C', '#1E2A5A'], ['#7A8B6F', '#3F5A37'], ['#6E4A5E', '#B5643C']];
+  const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const initials = t => t.title.replace(/\(.*?\)/g, '').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const artHTML = (t, cls = '') => {
+    const [a, b] = ART[[...t.title].reduce((h, c) => h + c.charCodeAt(0), 0) % ART.length];
+    return `<span class="art ${cls}" style="--a:${a};--b:${b}" aria-hidden="true">${esc(initials(t))}</span>`;
+  };
+  function searchSongs(q) { // stands in for the backend call
+    const terms = norm(q).split(/\s+/).filter(Boolean);
+    const hits = CATALOGUE.filter(t => { const hay = norm(t.title + ' ' + t.artist); return terms.every(w => hay.includes(w)); });
+    hits.sort((x, y) => (norm(x.title).startsWith(terms[0]) ? 0 : 1) - (norm(y.title).startsWith(terms[0]) ? 0 : 1));
+    return new Promise(res => setTimeout(() => res(hits.slice(0, 5)), 220 + Math.random() * 180));
+  }
+  const songInput = $('#f-song'), songList = $('#song-list'), songStatus = $('#song-status');
+  let songOpts = [], songActive = -1, songTimer = null, songReq = 0;
+  S.songPick = null;
+  function highlight(text, q) {
+    const i = norm(text).indexOf(norm(q.trim().split(/\s+/)[0] || ''));
+    if (!q.trim() || i < 0) return esc(text);
+    const n = (q.trim().split(/\s+/)[0]).length;
+    return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + n)) + '</mark>' + esc(text.slice(i + n));
+  }
+  function closeSongs() { songList.hidden = true; songInput.setAttribute('aria-expanded', 'false'); songInput.removeAttribute('aria-activedescendant'); songActive = -1; }
+  function setActive(i) {
+    songActive = i;
+    songList.querySelectorAll('[role=option]').forEach((o, j) => o.setAttribute('aria-selected', String(j === i)));
+    if (i >= 0) { const el = songList.querySelectorAll('[role=option]')[i]; songInput.setAttribute('aria-activedescendant', el.id); el.scrollIntoView({ block: 'nearest' }); }
+    else songInput.removeAttribute('aria-activedescendant');
+  }
+  function renderSongs(q, hits) {
+    const raw = q.trim();
+    songOpts = [...hits.map(t => ({ kind: 'track', t })), { kind: 'typed', raw }];
+    songList.innerHTML =
+      (hits.length ? '' : `<li class="song-msg" role="presentation">No match in the catalogue. That's fine, we'll pass it on as you typed it.</li>`) +
+      songOpts.map((o, i) => o.kind === 'track'
+        ? `<li class="song-opt" role="option" id="so-${i}" aria-selected="false" data-i="${i}">${artHTML(o.t)}<div><b>${highlight(o.t.title, q)}</b><span class="by">${esc(o.t.artist)}</span></div></li>`
+        : `<li class="song-opt typed" role="option" id="so-${i}" aria-selected="false" data-i="${i}"><span class="art typed-art" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 3.5l3 3L7 16H4v-3z"/></svg></span><div><b>Use “${esc(raw)}”</b><span class="by">Send it as you typed it</span></div></li>`
+      ).join('');
+    songList.hidden = false; songInput.setAttribute('aria-expanded', 'true');
+    songStatus.textContent = hits.length ? `${hits.length} song${hits.length > 1 ? 's' : ''} found. Use the arrow keys to choose.` : 'No songs found. You can send it as typed.';
+    setActive(-1);
+  }
+  function pickSong(o) {
+    if (o.kind === 'typed') { S.songPick = null; S.song = o.raw; closeSongs(); songStatus.textContent = `“${o.raw}” will be sent as typed.`; return; }
+    S.songPick = o.t; S.song = `${o.t.title} — ${o.t.artist}`;
+    closeSongs();
+    $('#song-combo').hidden = true; $('#song-picked').hidden = false;
+    $('#picked-art').outerHTML = artHTML(o.t, 'lg').replace('class="art lg"', 'class="art lg" id="picked-art"');
+    $('#picked-title').textContent = o.t.title; $('#picked-artist').textContent = o.t.artist;
+    $('#song-change').setAttribute('aria-label', `Change song request, currently ${o.t.title} by ${o.t.artist}`);
+    songStatus.textContent = `Selected ${o.t.title} by ${o.t.artist}.`;
+    $('#song-change').focus();
+  }
+  songInput.addEventListener('input', () => {
+    S.songPick = null; S.song = songInput.value.trim();
+    clearTimeout(songTimer);
+    const q = songInput.value;
+    if (q.trim().length < 2) { closeSongs(); return; }
+    songTimer = setTimeout(async () => {
+      const mine = ++songReq;
+      songList.hidden = false; songInput.setAttribute('aria-expanded', 'true');
+      if (!songList.children.length) songList.innerHTML = '<li class="song-msg" role="presentation">Searching…</li>';
+      const hits = await searchSongs(q);
+      if (mine === songReq && songInput.value === q) renderSongs(q, hits); // ignore stale responses
+    }, 300);
+  });
+  songInput.addEventListener('keydown', e => {
+    if (songList.hidden) return;
+    const n = songOpts.length;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((songActive + 1) % n); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(songActive <= 0 ? n - 1 : songActive - 1); }
+    else if (e.key === 'Enter' && songActive >= 0) { e.preventDefault(); pickSong(songOpts[songActive]); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeSongs(); }
+  });
+  songList.addEventListener('mousedown', e => e.preventDefault()); // keep focus in the input
+  songList.addEventListener('click', e => { const li = e.target.closest('[role=option]'); if (li) pickSong(songOpts[+li.dataset.i]); });
+  songInput.addEventListener('blur', () => setTimeout(closeSongs, 120));
+  $('#song-change').addEventListener('click', () => {
+    $('#song-picked').hidden = true; $('#song-combo').hidden = false;
+    songInput.value = S.songPick ? S.songPick.title : songInput.value; S.songPick = null; S.song = songInput.value;
+    songInput.focus(); songInput.select();
+  });
+
+  function show() {
+    const key = flow[idx];
+    stepsAll.forEach(s => s.hidden = s.dataset.step !== key);
+    $('#done').hidden = true; $('#nav').hidden = false; $('#rsvp-top').hidden = false;
+    $('#back').hidden = idx === 0;
+    const last = idx === flow.length - 1;
+    $('#next').textContent = S.attending === 'no' ? 'Send reply' : last && S.attending === 'yes' ? 'Send RSVP' : 'Continue';
+    if (key === 'guests') renderGuests();
+    if (key === 'diet') renderDiet();
+    renderProgress();
+  }
+
+  form.querySelectorAll('[data-attend]').forEach(b => b.addEventListener('click', () => {
+    S.attending = b.dataset.attend;
+    form.querySelectorAll('[data-attend]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    $('#decline-note').hidden = S.attending !== 'no';
+    $('#err-reply').hidden = true;
+    updateContact();
+    flow = flowFor(); show();
+  }));
+  $('#f-name').addEventListener('input', e => { S.name = e.target.value.trim(); });
+  $('#f-email').addEventListener('input', e => { S.email = e.target.value.trim(); });
+  $('#f-phone').addEventListener('input', e => { S.phone = e.target.value.trim(); });
+
+  function validate() {
+    const key = flow[idx];
+    if (key === 'reply') {
+      const e = $('#err-reply');
+      if (!S.name) { e.textContent = 'Please add your name so Tolu & Marco know who replied.'; e.hidden = false; $('#f-name').focus(); return false; }
+      if (!S.attending) { e.textContent = 'Choose whether you can come.'; e.hidden = false; form.querySelector('[data-attend]').focus(); return false; }
+      if (MODE === 'open') {
+        const ce = $('#err-contact');
+        if (S.email && !emailOk(S.email)) { ce.textContent = 'That email looks incomplete. Check it, or clear it and use your phone instead.'; ce.hidden = false; $('#f-email').focus(); return false; }
+        if (S.phone && !phoneOk(S.phone)) { ce.textContent = 'That phone number looks too short. Include your country code, like +234.'; ce.hidden = false; $('#f-phone').focus(); return false; }
+        if (S.attending === 'yes' && !S.email && !S.phone) { ce.textContent = 'Add an email or phone number so Tolu & Marco can reach you if plans change.'; ce.hidden = false; $('#f-email').focus(); return false; }
+        ce.hidden = true;
+      }
+    }
+    if (key === 'guests') {
+      const missing = S.guests.findIndex(g => !g.name.trim());
+      const e = $('#err-guests');
+      if (missing > -1) { e.textContent = `Add Guest ${missing + 1}'s name, or remove them.`; e.hidden = false; $('#g-name-' + missing).focus(); return false; }
+      e.hidden = true;
+    }
+    return true;
+  }
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    if (!validate()) return;
+    if (idx < flow.length - 1) { idx++; show(); form.querySelector('.step:not([hidden]) legend').scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' }); return; }
+    if (!S.songPick) S.song = $('#f-song').value.trim();
+    S.msg = $('#f-msg').value.trim(); S.decline = $('#f-decline').value.trim();
+    finish();
+  });
+  $('#back').addEventListener('click', () => { if (idx > 0) { idx--; show(); } });
+
+  function finish() {
+    stepsAll.forEach(s => s.hidden = true); $('#nav').hidden = true; $('#rsvp-top').hidden = true;
+    const done = $('#done'); done.hidden = false;
+    const rows = [];
+    if (S.attending === 'yes') {
+      const n = S.guests.length;
+      $('#done-title').textContent = n ? `You're on the list, party of ${n + 1}` : "You're on the list";
+      $('#done-sub').textContent = `See you on 12 June, ${S.name.split(' ')[0]}.`;
+      rows.push(['Coming', esc([S.name, ...S.guests.map(g => g.name + (g.type === 'child' ? ' (child)' : ''))].join(', '))]);
+      const diets = people().map(p => { const d = S.diet[p.key] || { tags: [] }; const all = [...d.tags, d.other].filter(Boolean); return all.length ? `${esc(p.name.split(' ')[0])}: ${esc(all.join(', '))}` : null; }).filter(Boolean);
+      rows.push(['Dietary', diets.length ? diets.join('<br>') : 'None']);
+      if (S.songPick) rows.push(['Song', `<span class="song-sum">${artHTML(S.songPick, 'sm')}<span>${esc(S.songPick.title)}<br><span style="color:var(--muted)">${esc(S.songPick.artist)}</span></span></span>`]);
+      else if (S.song) rows.push(['Song', `${esc(S.song)}<br><span style="color:var(--muted);font-size:13px">As typed</span>`]);
+      if (S.msg) rows.push(['Note', esc(S.msg)]);
+    } else {
+      $('#done-title').textContent = 'Thank you for letting us know';
+      $('#done-sub').textContent = 'Tolu & Marco will miss you. Your reply has been sent.';
+      if (S.decline) rows.push(['Note', esc(S.decline)]);
+    }
+    const reach = S.email || S.phone;
+    if (MODE === 'open' && reach) {
+      const ICO_MAIL = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M3 5.5l7 5.5 7-5.5"/></svg>';
+      const ICO_PHONE = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="2" width="9" height="16" rx="2"/><path d="M9 15h2"/></svg>';
+      const lines = [];
+      if (S.email) lines.push(`<span class="c-line">${ICO_MAIL}<span><span class="sr-only">Email: </span>${esc(S.email).replace('@', '@<wbr>')}</span></span>`);
+      if (S.phone) lines.push(`<span class="c-line">${ICO_PHONE}<span><span class="sr-only">Phone: </span>${esc(S.phone)}</span></span>`);
+      rows.push(['Contact', `<span style="display:grid;gap:6px">${lines.join('')}</span>`]);
+    }
+    const sum = $('#summary');
+    sum.innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+    sum.hidden = !rows.length;
+    $('#done-edit').textContent = MODE === 'personal'
+      ? 'Plans changed? Open this same link to update your reply.'
+      : S.email && S.phone ? "We've sent a link to your email and phone so you can update your reply any time."
+      : reach ? `We've sent a link to ${reach} so you can update your reply any time.` : '';
+    done.focus({ preventScroll: true });
+    done.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+  }
+  $('#edit').addEventListener('click', () => { idx = 0; flow = flowFor(); show(); $('#f-name').focus(); });
+
+  readLimit();
+  addEventListener('hashchange', () => { if (/^#plus-\d$/.test(location.hash)) { readLimit(); flow = flowFor(); idx = Math.min(idx, flow.length - 1); show(); } });
+  show();
+})();
+</script>

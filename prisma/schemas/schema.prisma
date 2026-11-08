@@ -1,0 +1,816 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated"
+  moduleFormat = "cjs"
+}
+
+generator dbml {
+  provider = "prisma-dbml-generator"
+  output   = "../generated/dbml"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+generator nestjsDto_Inputs {
+  provider                        = "prisma-generator-nestjs-dto"
+  output                          = "../generated/dto"
+  prismaClientImportPath          = ""
+  outputToNestJsResourceStructure = "true"
+  flatResourceStructure           = "false"
+  exportRelationModifierClasses   = "false"
+  reExport                        = "true"
+  generateFileTypes               = "dto"
+  createDtoPrefix                 = "Create"
+  updateDtoPrefix                 = "Update"
+  dtoSuffix                       = "Dto"
+  entityPrefix                    = ""
+  entitySuffix                    = ""
+  classValidation                 = "true"
+  classTransformer                = "true"
+  fileNamingStyle                 = "camel"
+  noDependencies                  = "false"
+  outputType                      = "class"
+  definiteAssignmentAssertion     = "true"
+  requiredResponseApiProperty     = "true"
+  prettier                        = "true"
+  wrapRelationsAsType             = "false"
+  showDefaultValues               = "true"
+}
+
+generator nestjsDto_Entities {
+  provider                        = "prisma-generator-nestjs-dto"
+  output                          = "../generated/entities"
+  prismaClientImportPath          = ""
+  outputToNestJsResourceStructure = "true"
+  flatResourceStructure           = "false"
+  reExport                        = "true"
+  generateFileTypes               = "entity"
+  definiteAssignmentAssertion     = "true"
+  classValidation                 = "false"
+  classTransformer                = "true"
+  fileNamingStyle                 = "camel"
+  noDependencies                  = "true"
+  outputType                      = "class"
+  prettier                        = "true"
+}
+
+// -----------------------------
+// USERS AND AUTH
+// -----------------------------
+enum UserRole {
+  USER
+  ADMIN
+
+  @@map("user_role")
+}
+
+enum AuthProvider {
+  apple
+  google
+  phone
+
+  @@map("auth_provider")
+}
+
+enum Platform {
+  ios
+  android
+  web
+
+  @@map("platform")
+}
+
+enum OtpPurpose {
+  signin
+  contributor
+  change_phone @map("change-phone")
+  find_rsvp    @map("find-rsvp")
+
+  @@map("otp_purpose")
+}
+
+enum OtpChannel {
+  whatsapp
+  sms
+
+  @@map("otp_channel")
+}
+
+model User {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String?
+  email     String?   @unique
+  /// E.164. Unique like email: one account per number.
+  phone     String?   @unique
+  role      UserRole  @default(USER)
+  /// IANA, from the device: quiet hours and the evening digest follow it.
+  timezone  String?
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  /// Set by DELETE /me. Details are kept, and signing in restores the account,
+  /// until the purge wipes them after the grace period.
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  /// When the purge wiped the details. The row stays for references and audit.
+  purgedAt  DateTime? @map("purged_at") @db.Timestamptz
+
+  identities        AuthIdentity[]
+  sessions          Session[]
+  pushTokens        PushToken[]
+  memberships       WeddingMember[]
+  weddingsCreated   Wedding[]
+  versionsPublished InvitationVersion[]
+
+  @@map("users")
+}
+
+model AuthIdentity {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @map("user_id") @db.Uuid
+  provider  AuthProvider
+  /// The provider's subject, or the E.164 number for phone.
+  subject   String
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, subject])
+  @@index([userId])
+  @@map("auth_identities")
+}
+
+model Session {
+  id                       String    @id @default(uuid()) @db.Uuid
+  userId                   String    @map("user_id") @db.Uuid
+  /// Random ID the app keeps for this install. A new sign-in replaces the old
+  /// session for the same device. Not a security check: the client sets it.
+  deviceId                 String?   @map("device_id") @db.Uuid
+  deviceName               String?   @map("device_name")
+  platform                 Platform
+  refreshTokenHash         String    @map("refresh_token_hash")
+  /// The hash this session rotated away from, to spot a replayed token.
+  previousRefreshTokenHash String?   @map("previous_refresh_token_hash")
+  rotatedAt                DateTime? @map("rotated_at") @db.Timestamptz
+  lastSeenAt               DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz
+  expiresAt                DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt                DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushTokens PushToken[]
+
+  @@index([userId, deviceId])
+  @@map("sessions")
+}
+
+/// An Expo push token, tied to the session that registered it: a signed-out or
+/// expired session gets no pushes.
+model PushToken {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  sessionId  String   @map("session_id") @db.Uuid
+  token      String   @unique
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  lastUsedAt DateTime @default(now()) @map("last_used_at") @db.Timestamptz
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_tokens")
+}
+
+model OtpChallenge {
+  id         String     @id @default(uuid()) @db.Uuid
+  phone      String
+  purpose    OtpPurpose
+  channel    OtpChannel
+  /// HMAC of the code, keyed with OTP_SECRET. A plain hash of 6 digits is reversible.
+  codeHash   String     @map("code_hash")
+  attempts   Int        @default(0)
+  expiresAt  DateTime   @map("expires_at") @db.Timestamptz
+  consumedAt DateTime?  @map("consumed_at") @db.Timestamptz
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([phone, purpose, createdAt])
+  @@index([createdAt])
+  @@map("otp_challenges")
+}
+
+// -----------------------------
+// WEDDINGS AND INVITATIONS
+// -----------------------------
+enum WeddingRole {
+  owner
+  cohost
+  planner
+  contributor
+
+  @@map("wedding_role")
+}
+
+enum NameStyle {
+  great_vibes
+  pinyon
+  fraunces
+
+  @@map("name_style")
+}
+
+enum Emblem {
+  monogram
+  rings
+  chapel
+  mosque
+  chuppah
+  mandap
+  calabash
+  knot
+
+  @@map("emblem")
+}
+
+enum Theme {
+  woven
+  indigo
+
+  @@map("theme")
+}
+
+enum Palette {
+  clay
+  forest
+
+  @@map("palette")
+}
+
+/// How long guest details are kept after the last event date.
+enum Retention {
+  three_months
+  six_months
+  one_year
+  keep
+
+  @@map("retention")
+}
+
+enum InvitationKind {
+  traditional
+  white
+  civil
+  nikah
+  reception
+  other
+
+  @@map("invitation_kind")
+}
+
+enum InvitationState {
+  draft
+  live
+
+  @@map("invitation_state")
+}
+
+enum InvitationAccess {
+  anyone
+  code
+
+  @@map("invitation_access")
+}
+
+model Wedding {
+  id            String    @id @default(uuid()) @db.Uuid
+  /// ona.app/{slug}. Old slugs live on in SlugAlias.
+  slug          String    @unique
+  /// In the order the couple set. Shared by every invitation.
+  nameA         String    @map("name_a")
+  nameB         String    @map("name_b")
+  nameStyle     NameStyle @default(great_vibes) @map("name_style")
+  emblem        Emblem    @default(monogram)
+  theme         Theme     @default(woven)
+  palette       Palette   @default(clay)
+  musicTrackId  String?   @map("music_track_id") @db.Uuid
+  /// ISO 4217. The default for gifts and aso-ebi.
+  currency      String    @default("NGN") @db.Char(3)
+  retention     Retention @default(six_months)
+  /// IANA zone new invitations start with.
+  timezone      String
+  createdById   String    @map("created_by_id") @db.Uuid
+  /// The on-device draft this wedding came from, so a retried POST /weddings
+  /// returns the same wedding instead of a second one.
+  clientDraftId String?   @map("client_draft_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  /// Set with the owner's account deletion; restored with it.
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
+  /// Left after the retention purge deletes the guests: counts per event and
+  /// the top songs, with nothing personal in it.
+  guestSummary  Json?     @map("guest_summary")
+
+  createdBy           User                 @relation(fields: [createdById], references: [id])
+  musicTrack          MusicTrack?          @relation(fields: [musicTrackId], references: [id], onDelete: SetNull)
+  members             WeddingMember[]
+  slugAliases         SlugAlias[]
+  invitations         Invitation[]
+  parties             Party[]
+  duplicateDismissals DuplicateDismissal[]
+  auditLogs           AuditLog[]
+  noticeLogs          NoticeLog[]
+
+  @@unique([createdById, clientDraftId])
+  @@map("weddings")
+}
+
+/// A slug the wedding used before, so links already shared keep working.
+model SlugAlias {
+  id        String   @id @default(uuid()) @db.Uuid
+  weddingId String   @map("wedding_id") @db.Uuid
+  slug      String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  wedding Wedding @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+
+  @@index([weddingId])
+  @@map("slug_aliases")
+}
+
+/// Hosts and helpers. A helper is invited with a link (/h/{token}) and joins by signing in.
+model WeddingMember {
+  id                   String      @id @default(uuid()) @db.Uuid
+  weddingId            String      @map("wedding_id") @db.Uuid
+  /// Null until an invited helper signs in, and again once they're removed.
+  userId               String?     @map("user_id") @db.Uuid
+  role                 WeddingRole
+  /// What the couple called them when inviting.
+  displayName          String?     @map("display_name")
+  /// The number the couple invited (E.164). A contributor must join with it.
+  phone                String?
+  /// sha256 of the invite link's token. Cleared once they join.
+  inviteTokenHash      String?     @unique @map("invite_token_hash")
+  /// Who sent the invite: "Tolu has asked you…" on the landing page.
+  invitedById          String?     @map("invited_by_id") @db.Uuid
+  /// Contributors: most parties they can add. Null for no limit.
+  quota                Int?
+  /// Contributors: the events they can add guests to.
+  allowedInvitationIds String[]    @default([]) @map("allowed_invitation_ids") @db.Uuid
+  /// Contributors: most plus-ones per guest they add. Null for the usual limit.
+  plusOneCap           Int?        @map("plus_one_cap")
+  /// Contributors: their guests wait for the couple's OK.
+  requiresApproval     Boolean     @default(false) @map("requires_approval")
+  invitedAt            DateTime    @default(now()) @map("invited_at") @db.Timestamptz
+  joinedAt             DateTime?   @map("joined_at") @db.Timestamptz
+  /// Removed by the couple. The row stays so their guests still say who added them.
+  removedAt            DateTime?   @map("removed_at") @db.Timestamptz
+  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  wedding              Wedding               @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+  user                 User?                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partiesAdded         Party[]
+  activities           Activity[]
+  notificationSettings NotificationSettings?
+  invitedBy            WeddingMember?        @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  invited              WeddingMember[]       @relation("InvitedBy")
+
+  @@unique([weddingId, userId])
+  @@index([userId])
+  @@map("wedding_members")
+}
+
+/// One event. Guests only ever see the published version.
+model Invitation {
+  id                 String           @id @default(uuid()) @db.Uuid
+  weddingId          String           @map("wedding_id") @db.Uuid
+  /// ona.app/{weddingSlug}/{slug}. Fixed once created.
+  slug               String
+  kind               InvitationKind
+  /// Required for `other`.
+  name               String?
+  date               DateTime?        @db.Date
+  /// Hides the date. Always false when there's a date.
+  noDateYet          Boolean          @default(false) @map("no_date_yet")
+  timezone           String
+  /// The couple's order of events.
+  position           Int
+  state              InvitationState  @default(draft)
+  /// InvitationContent, validated on every write.
+  draft              Json
+  /// Hash of what guests see at the last publish, compared with the current one
+  /// for "Live · unpublished changes".
+  publishedHash      String?          @map("published_hash")
+  publishedAt        DateTime?        @map("published_at") @db.Timestamptz
+  publishedVersionId String?          @unique @map("published_version_id") @db.Uuid
+  access             InvitationAccess @default(anyone)
+  /// Like ADIRE-GOLD-27. Shown to hosts, so stored as is.
+  accessCode         String?          @map("access_code")
+  /// Venue capacity, for the seats meter. Hosts only; guests never see it.
+  capacity           Int?
+  themeOverride      Theme?           @map("theme_override")
+  paletteOverride    Palette?         @map("palette_override")
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt          DateTime?        @map("deleted_at") @db.Timestamptz
+
+  wedding          Wedding             @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+  publishedVersion InvitationVersion?  @relation("PublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
+  versions         InvitationVersion[] @relation("Versions")
+  partyRecords     PartyInvitation[]
+  activities       Activity[]
+  openLinks        OpenLink[]
+
+  @@unique([weddingId, slug])
+  @@index([weddingId, position])
+  @@map("invitations")
+}
+
+/// What guests see, as published: the content plus the wedding and event details.
+model InvitationVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  invitationId  String   @map("invitation_id") @db.Uuid
+  content       Json
+  hash          String
+  publishedById String?  @map("published_by_id") @db.Uuid
+  publishedAt   DateTime @default(now()) @map("published_at") @db.Timestamptz
+
+  invitation  Invitation  @relation("Versions", fields: [invitationId], references: [id], onDelete: Cascade)
+  publishedBy User?       @relation(fields: [publishedById], references: [id], onDelete: SetNull)
+  liveFor     Invitation? @relation("PublishedVersion")
+
+  @@index([invitationId, publishedAt])
+  @@map("invitation_versions")
+}
+
+/// The licensed music library. No uploads in v1.
+model MusicTrack {
+  id          String   @id @default(uuid()) @db.Uuid
+  title       String
+  /// Shown after the title: "Solo piano".
+  version     String?
+  durationSec Int      @map("duration_sec")
+  sampleUrl   String   @map("sample_url")
+  opusUrl     String   @map("opus_url")
+  aacUrl      String   @map("aac_url")
+  license     String
+  active      Boolean  @default(true)
+  position    Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  weddings Wedding[]
+
+  @@map("music_tracks")
+}
+
+// -----------------------------
+// GUEST BOOK
+// -----------------------------
+
+enum PartySide {
+  bride
+  groom
+  both
+
+  @@map("party_side")
+}
+
+enum PartySource {
+  host
+  contributor
+  open_link
+  import
+
+  @@map("party_source")
+}
+
+/// A contributor's or open-link guest waiting for the couple's OK.
+enum PartyApproval {
+  none
+  pending
+  approved
+  declined
+
+  @@map("party_approval")
+}
+
+enum MemberType {
+  adult
+  child
+
+  @@map("member_type")
+}
+
+enum Diet {
+  vegetarian
+  vegan
+  halal
+  kosher
+  gluten_free
+  dairy_free
+  nut_allergy
+  shellfish_allergy
+  other
+
+  @@map("diet")
+}
+
+/// Declined is an answer, not an error.
+enum RsvpResponse {
+  none
+  attending
+  declined
+
+  @@map("rsvp_response")
+}
+
+enum ActivityKind {
+  added
+  edited
+  invited
+  uninvited
+  marked_sent
+  unmarked_sent
+  removed
+  restored
+  /// First time the guest opened their personal link. Logged once.
+  opened
+  /// Every later open updates this one row (a partial unique index keeps it single).
+  last_opened
+  replied
+  /// Another party was merged into this one (meta.fromPartyId).
+  merged
+  /// The couple said a possible duplicate isn't one (meta.otherPartyId).
+  duplicate_kept
+  /// The couple OK'd a contributor's guest or an open-link reply.
+  approved
+  /// The couple turned one down; the party is removed (and can be restored).
+  approval_declined
+
+  @@map("activity_kind")
+}
+
+/// The row in the guest book: a main guest plus a plus-one allowance.
+model Party {
+  id                    String        @id @default(uuid()) @db.Uuid
+  weddingId             String        @map("wedding_id") @db.Uuid
+  /// The greeting: "Mr & Mrs Adeyemi".
+  name                  String
+  /// E.164.
+  phone                 String?
+  /// Lowercased.
+  email                 String?
+  side                  PartySide     @default(both)
+  /// Plus-ones allowed. Never fewer than the named members after the main guest.
+  allowance             Int           @default(0)
+  source                PartySource   @default(host)
+  addedByMemberId       String?       @map("added_by_member_id") @db.Uuid
+  approval              PartyApproval @default(none)
+  /// Same phone or email as another party. Flagged for the couple, never merged.
+  possibleDuplicateOfId String?       @map("possible_duplicate_of_id") @db.Uuid
+  /// Names, phone digits and email folded for search (lowercase, no accents).
+  searchText            String        @map("search_text")
+  /// The bulk import this party came from, and its row, so a retried import
+  /// doesn't add the same guests twice.
+  importId              String?       @map("import_id") @db.Uuid
+  importRow             Int?          @map("import_row")
+  /// Millisecond precision, so it round-trips through a pagination cursor.
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Soft delete, for Undo. Purged later.
+  deletedAt             DateTime?     @map("deleted_at") @db.Timestamptz(3)
+
+  wedding             Wedding              @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+  addedBy             WeddingMember?       @relation(fields: [addedByMemberId], references: [id], onDelete: SetNull)
+  possibleDuplicateOf Party?               @relation("PossibleDuplicate", fields: [possibleDuplicateOfId], references: [id], onDelete: SetNull)
+  possibleDuplicates  Party[]              @relation("PossibleDuplicate")
+  members             Member[]
+  invitations         PartyInvitation[]
+  activities          Activity[]
+  dismissedAsA        DuplicateDismissal[] @relation("DismissedA")
+  dismissedAsB        DuplicateDismissal[] @relation("DismissedB")
+
+  @@unique([weddingId, importId, importRow])
+  @@index([weddingId, deletedAt, name])
+  @@index([weddingId, deletedAt, createdAt])
+  @@index([weddingId, phone])
+  @@index([weddingId, email])
+  @@map("parties")
+}
+
+/// A named person in a party. Position 0 is the main guest.
+model Member {
+  id        String     @id @default(uuid()) @db.Uuid
+  partyId   String     @map("party_id") @db.Uuid
+  position  Int
+  name      String
+  type      MemberType @default(adult)
+  diet      Diet[]     @default([])
+  dietNote  String?    @map("diet_note")
+  note      String?
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  party     Party      @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  attending Attendee[]
+
+  @@index([partyId, position])
+  @@map("members")
+}
+
+/// A party's record for one invitation: its personal link and its reply.
+model PartyInvitation {
+  id               String       @id @default(uuid()) @db.Uuid
+  partyId          String       @map("party_id") @db.Uuid
+  invitationId     String       @map("invitation_id") @db.Uuid
+  /// The personal link. Stored as is, so hosts can copy it.
+  token            String       @unique
+  response         RsvpResponse @default(none)
+  sentAt           DateTime?    @map("sent_at") @db.Timestamptz(3)
+  firstOpenedAt    DateTime?    @map("first_opened_at") @db.Timestamptz(3)
+  lastOpenedAt     DateTime?    @map("last_opened_at") @db.Timestamptz(3)
+  repliedAt        DateTime?    @map("replied_at") @db.Timestamptz(3)
+  /// { title?, artist?, artworkUrl?, isrc?, provider?, providerId?, rawText }
+  song             Json?
+  message          String?
+  pendingApproval  Boolean      @default(false) @map("pending_approval")
+  /// The open link this reply came through, for a guest who replied that way.
+  sourceOpenLinkId String?      @map("source_open_link_id") @db.Uuid
+  /// sha256 of the open-link guest's edit link (/r/{token}). Sent to them, never stored as is.
+  editTokenHash    String?      @unique @map("edit_token_hash")
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  party          Party      @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  invitation     Invitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  sourceOpenLink OpenLink?  @relation(fields: [sourceOpenLinkId], references: [id], onDelete: SetNull)
+  attendees      Attendee[]
+
+  @@unique([partyId, invitationId])
+  @@index([invitationId])
+  @@index([sourceOpenLinkId])
+  @@map("party_invitations")
+}
+
+/// One link shared to a group. Every invitation has a main one (the bare
+/// invitation URL, `defaultFor` set); others are reached with `?l={code}`.
+model OpenLink {
+  id               String    @id @default(uuid()) @db.Uuid
+  invitationId     String    @map("invitation_id") @db.Uuid
+  /// The invitation this is the main link for. Null for the extra links.
+  defaultFor       String?   @unique @map("default_for") @db.Uuid
+  /// "Church WhatsApp group".
+  label            String
+  /// In the URL as `?l=`. Long and random, like every guest-facing token.
+  code             String    @unique
+  /// Plus-ones each guest may bring. Null follows the invitation's default.
+  plusOnes         Int?      @map("plus_ones")
+  /// Most parties that can say they're coming through this link. Declines don't count.
+  partyLimit       Int?      @map("party_limit")
+  requiresApproval Boolean   @default(false) @map("requires_approval")
+  closeOnReplyBy   Boolean   @default(false) @map("close_on_reply_by")
+  accepting        Boolean   @default(true)
+  /// Page opens, counted once per device per day.
+  viewCount        Int       @default(0) @map("view_count")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  invitation Invitation        @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  replies    PartyInvitation[]
+
+  @@index([invitationId])
+  @@map("open_links")
+}
+
+/// Who's coming to this event.
+model Attendee {
+  partyInvitationId String @map("party_invitation_id") @db.Uuid
+  memberId          String @map("member_id") @db.Uuid
+
+  partyInvitation PartyInvitation @relation(fields: [partyInvitationId], references: [id], onDelete: Cascade)
+  member          Member          @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([partyInvitationId, memberId])
+  @@index([memberId])
+  @@map("attendees")
+}
+
+/// What happened to a party, and who did it. A null actor is the guest or the system.
+model Activity {
+  id            String       @id @default(uuid()) @db.Uuid
+  partyId       String       @map("party_id") @db.Uuid
+  invitationId  String?      @map("invitation_id") @db.Uuid
+  kind          ActivityKind
+  meta          Json         @default("{}")
+  actorMemberId String?      @map("actor_member_id") @db.Uuid
+  at            DateTime     @default(now()) @db.Timestamptz(3)
+
+  party      Party          @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  invitation Invitation?    @relation(fields: [invitationId], references: [id], onDelete: SetNull)
+  actor      WeddingMember? @relation(fields: [actorMemberId], references: [id], onDelete: SetNull)
+
+  @@index([partyId, at])
+  @@map("activities")
+}
+
+/// "Keep both": two parties the couple said aren't duplicates, so they're
+/// never flagged against each other again. Stored once per pair, lower id first.
+model DuplicateDismissal {
+  id         String   @id @default(uuid()) @db.Uuid
+  weddingId  String   @map("wedding_id") @db.Uuid
+  partyAId   String   @map("party_a_id") @db.Uuid
+  partyBId   String   @map("party_b_id") @db.Uuid
+  byMemberId String?  @map("by_member_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  wedding Wedding @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+  partyA  Party   @relation("DismissedA", fields: [partyAId], references: [id], onDelete: Cascade)
+  partyB  Party   @relation("DismissedB", fields: [partyBId], references: [id], onDelete: Cascade)
+
+  @@unique([partyAId, partyBId])
+  @@index([partyBId])
+  @@index([weddingId])
+  @@map("duplicate_dismissals")
+}
+
+// -----------------------------
+// AUDIT
+// -----------------------------
+
+/// Who did what to guest data at wedding level (invariant 9: exports hold phone numbers).
+enum AuditAction {
+  export
+  parties_merged
+  /// The retention purge emailed the guest list to the couple, then deleted it.
+  retention_purge
+  /// "Download everything" from the account.
+  account_export
+
+  @@map("audit_action")
+}
+
+model AuditLog {
+  id          String      @id @default(uuid()) @db.Uuid
+  /// Null for account-level actions (an account export).
+  weddingId   String?     @map("wedding_id") @db.Uuid
+  /// Kept as an id, not a relation, so the record outlives the account.
+  actorUserId String?     @map("actor_user_id") @db.Uuid
+  action      AuditAction
+  meta        Json        @default("{}")
+  at          DateTime    @default(now()) @db.Timestamptz(3)
+
+  wedding Wedding? @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+
+  @@index([weddingId, at])
+  @@index([actorUserId, at])
+  @@map("audit_logs")
+}
+
+// -----------------------------
+// NOTIFICATIONS
+// -----------------------------
+
+/// How often new replies reach a member (DESIGN §19.11).
+enum NotifyFrequency {
+  every
+  digest
+  milestones
+
+  @@map("notify_frequency")
+}
+
+/// One member's settings for one wedding. Missing means the defaults.
+model NotificationSettings {
+  id        String          @id @default(uuid()) @db.Uuid
+  memberId  String          @unique @map("member_id") @db.Uuid
+  frequency NotifyFrequency @default(every)
+  /// Guests waiting for the couple's OK (hosts); their own guests approved (contributors).
+  approvals Boolean         @default(true)
+  /// Guests added by helpers. Hosts only.
+  helpers   Boolean         @default(true)
+  /// Reply-by and guest-data reminders.
+  reminders Boolean         @default(true)
+  push      Boolean         @default(true)
+  email     Boolean         @default(false)
+  /// HH:mm, in the user's time zone. Everything waits until it ends.
+  quietFrom String?         @map("quiet_from")
+  quietTo   String?         @map("quiet_to")
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  member WeddingMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@map("notification_settings")
+}
+
+/// Once-only notices: a milestone, a reply-by reminder, a guest-data reminder.
+/// The unique key makes a retried job send nothing twice.
+model NoticeLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  weddingId String   @map("wedding_id") @db.Uuid
+  /// "milestone:{invitationId}:50", "reply-by:{invitationId}:3d", "retention:30d"…
+  key       String
+  sentAt    DateTime @default(now()) @map("sent_at") @db.Timestamptz
+
+  wedding Wedding @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+
+  @@unique([weddingId, key])
+  @@map("notice_logs")
+}

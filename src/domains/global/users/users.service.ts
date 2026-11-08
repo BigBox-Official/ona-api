@@ -1,0 +1,323 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { AuthProvider, OtpPurpose, Prisma } from '@prisma-generated/client';
+import { IdentityTokensService } from '@domains/global/auth/services/identity-tokens.service';
+import { OtpService } from '@domains/global/auth/services/otp.service';
+import { SessionsService } from '@domains/global/auth/services/sessions.service';
+import { DatabaseService } from '@shared/database/database.service';
+import { sanitizeToClass } from '@utils/functions/serialization';
+import { Constants } from '@utils/constants/constants';
+import { TimeHelpers } from '@utils/functions/time-utils';
+import type { AuthUser } from '@utils/types/auth-user.type';
+import type { ConnectIdentityDto } from './dto/connect-identity.dto';
+import type { UpdateMeDto } from './dto/update-me.dto';
+import { IdentityEntity } from './entities/identity.entity';
+import { SessionEntity } from './entities/session.entity';
+import { buildAccountExport } from './account-export';
+import { UserEntity } from './entities/user.entity';
+
+const isUniqueViolation = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError &&
+  error.code === 'P2002';
+
+const identityTaken = () =>
+  new ConflictException({
+    code: 'IDENTITY_TAKEN',
+    message:
+      "That's already connected to another Ona account. Sign in there to disconnect it first.",
+  });
+
+@Injectable()
+export class UsersService {
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly otp: OtpService,
+    private readonly identityTokens: IdentityTokensService,
+    private readonly sessions: SessionsService,
+  ) {}
+
+  async getMe(userId: string) {
+    const user = await this.db.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
+    return sanitizeToClass(UserEntity, user);
+  }
+
+  async updateMe(userId: string, { name, phone, code }: UpdateMeDto) {
+    // The code comes first, so nobody can learn whether a number is in use
+    // without proving they own it.
+    if (phone) {
+      await this.otp.verify(phone, OtpPurpose.change_phone, code as string);
+    }
+
+    try {
+      const user = await this.db.$transaction(async (tx) => {
+        if (phone) {
+          await tx.authIdentity.updateMany({
+            where: { userId, provider: AuthProvider.phone },
+            data: { subject: phone },
+          });
+        }
+        return tx.user.update({
+          where: { id: userId },
+          data: { name, phone },
+        });
+      });
+
+      return sanitizeToClass(UserEntity, user);
+    } catch (error) {
+      if (isUniqueViolation(error)) throw identityTaken();
+      throw error;
+    }
+  }
+
+  /**
+   * Signs out every device and marks the account deleted, with the weddings it
+   * owns: their invitations go offline straight away. Everything stays for the
+   * grace period, so signing in again restores it all; then
+   * `purgeDeletedAccounts` wipes it.
+   */
+  async deleteMe(userId: string): Promise<void> {
+    const deletedAt = new Date();
+    const sessionIds = await this.db.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data: { deletedAt } });
+      // A wedding with a co-host stays live: the co-host who joined first
+      // takes over, and this account becomes a co-host, so a restore brings
+      // its access back. The rest go offline, marked with this timestamp so a
+      // restore brings back exactly these.
+      const owned = await tx.weddingMember.findMany({
+        where: { userId, role: 'owner', wedding: { deletedAt: null } },
+        select: { id: true, weddingId: true },
+      });
+      for (const ownership of owned) {
+        const successor = await tx.weddingMember.findFirst({
+          where: {
+            weddingId: ownership.weddingId,
+            role: 'cohost',
+            joinedAt: { not: null },
+            removedAt: null,
+            user: { deletedAt: null },
+          },
+          orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }],
+        });
+        if (successor) {
+          await tx.weddingMember.update({
+            where: { id: ownership.id },
+            data: { role: 'cohost' },
+          });
+          await tx.weddingMember.update({
+            where: { id: successor.id },
+            data: { role: 'owner' },
+          });
+        } else {
+          await tx.wedding.update({
+            where: { id: ownership.weddingId },
+            data: { deletedAt },
+          });
+        }
+      }
+      return this.sessions.markRevoked({ userId }, tx);
+    });
+
+    await this.sessions.denylistSessions(sessionIds);
+  }
+
+  /**
+   * Wipes personal details and sign-in methods of accounts deleted more than the
+   * grace period ago, freeing their email and phone, and removes the weddings
+   * deleted with them, guest lists included. The user row stays, so audit
+   * records and other references still point somewhere. Runs daily from the
+   * milestone 7 job runner; until then nothing calls it.
+   */
+  async purgeDeletedAccounts(now = new Date()): Promise<number> {
+    const cutoff = new Date(
+      now.getTime() -
+        TimeHelpers.daysToMs(Constants.ACCOUNT_DELETION_GRACE_DAYS),
+    );
+
+    return this.db.$transaction(async (tx) => {
+      const purged = await tx.user.updateManyAndReturn({
+        where: { deletedAt: { lt: cutoff }, purgedAt: null },
+        data: { name: null, email: null, phone: null, purgedAt: now },
+        select: { id: true },
+      });
+      const ids = purged.map(({ id }) => id);
+      await tx.authIdentity.deleteMany({ where: { userId: { in: ids } } });
+      await tx.wedding.deleteMany({
+        where: {
+          deletedAt: { not: null },
+          members: { some: { userId: { in: ids }, role: 'owner' } },
+        },
+      });
+      // Weddings that carried on without them keep the row, so their guests
+      // still say who added them, but not the account.
+      await tx.weddingMember.updateMany({
+        where: { userId: { in: ids } },
+        data: { userId: null, removedAt: now },
+      });
+      return ids.length;
+    });
+  }
+
+  /** Everything the account holds, as one JSON file. Logged, since it holds guests' details. */
+  async exportAccount(userId: string) {
+    const data = await buildAccountExport(this.db, userId);
+    await this.db.auditLog.create({
+      data: {
+        actorUserId: userId,
+        action: 'account_export',
+        meta: { weddings: data.weddings.length },
+      },
+    });
+    return data;
+  }
+
+  async listIdentities(userId: string) {
+    const identities = await this.db.authIdentity.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return identities.map(({ subject, ...identity }) =>
+      sanitizeToClass(IdentityEntity, {
+        ...identity,
+        ...(identity.provider === AuthProvider.phone && { phone: subject }),
+      }),
+    );
+  }
+
+  async connectIdentity(
+    userId: string,
+    provider: AuthProvider,
+    dto: ConnectIdentityDto,
+  ) {
+    const { subject, email } = await this.verifyConnection(provider, dto);
+
+    const existing = await this.db.authIdentity.findUnique({
+      where: { provider_subject: { provider, subject } },
+    });
+    if (existing && existing.userId !== userId) throw identityTaken();
+
+    // One account per number, even when it's only on another account's profile.
+    if (provider === AuthProvider.phone) {
+      const holder = await this.db.user.findUnique({
+        where: { phone: subject },
+        select: { id: true },
+      });
+      if (holder && holder.id !== userId) throw identityTaken();
+    }
+
+    if (!existing) {
+      try {
+        await this.db.authIdentity.create({
+          data: { userId, provider, subject },
+        });
+      } catch (error) {
+        if (isUniqueViolation(error)) throw identityTaken();
+        throw error;
+      }
+    }
+
+    if (provider === AuthProvider.phone) {
+      await this.db.user.updateMany({
+        where: { id: userId, phone: null },
+        data: { phone: subject },
+      });
+    }
+
+    if (email) await this.fillEmail(userId, email);
+
+    return this.listIdentities(userId);
+  }
+
+  async removeIdentity(userId: string, identityId: string): Promise<void> {
+    await this.db.$transaction(async (tx) => {
+      // Locks the user so two parallel removals can't take away the last two.
+      await tx.$executeRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+
+      const identities = await tx.authIdentity.findMany({ where: { userId } });
+      if (!identities.some(({ id }) => id === identityId)) {
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: "We couldn't find that sign-in method.",
+        });
+      }
+      if (identities.length === 1) {
+        throw new ConflictException({
+          code: 'LAST_IDENTITY',
+          message:
+            'This is your only way to sign in. Connect another one before removing it.',
+        });
+      }
+
+      await tx.authIdentity.delete({ where: { id: identityId } });
+    });
+  }
+
+  async listSessions(user: AuthUser) {
+    const sessions = await this.db.session.findMany({
+      where: {
+        userId: user.id,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { lastSeenAt: 'desc' },
+    });
+
+    return sessions.map((session) =>
+      sanitizeToClass(SessionEntity, {
+        ...session,
+        current: session.id === user.sessionId,
+      }),
+    );
+  }
+
+  async revokeSession(userId: string, sessionId: string): Promise<void> {
+    if (!(await this.sessions.revokeForUser(userId, sessionId))) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: "We couldn't find that device.",
+      });
+    }
+  }
+
+  /**
+   * Gives an account with no email the verified one from a connected provider,
+   * unless another account already has it.
+   */
+  private async fillEmail(userId: string, email: string): Promise<void> {
+    try {
+      await this.db.user.updateMany({
+        where: { id: userId, email: null },
+        data: { email },
+      });
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+    }
+  }
+
+  private async verifyConnection(
+    provider: AuthProvider,
+    { identityToken, idToken, phone, code }: ConnectIdentityDto,
+  ): Promise<{ subject: string; email?: string }> {
+    if (provider === AuthProvider.apple && identityToken) {
+      return this.identityTokens.verify('apple', identityToken);
+    }
+    if (provider === AuthProvider.google && idToken) {
+      return this.identityTokens.verify('google', idToken);
+    }
+    if (provider === AuthProvider.phone && phone) {
+      await this.otp.verify(phone, OtpPurpose.change_phone, code as string);
+      return { subject: phone };
+    }
+
+    throw new BadRequestException({
+      code: 'VALIDATION_FAILED',
+      message: `Send the details for connecting ${provider}.`,
+    });
+  }
+}

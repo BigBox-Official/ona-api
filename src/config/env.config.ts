@@ -1,0 +1,39 @@
+import { registerAs } from '@nestjs/config';
+import { parseEnv } from './env.validation';
+
+const clientIds = (value?: string) =>
+  (value ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+
+export default registerAs('env', () => {
+  const env = parseEnv(process.env);
+
+  return {
+    environment: env.NODE_ENV,
+    production: env.NODE_ENV === 'production',
+    port: env.PORT,
+    publicBaseUrl: env.PUBLIC_BASE_URL,
+    appBaseUrl: env.APP_BASE_URL,
+    database: { url: env.DATABASE_URL },
+    redis: { url: env.REDIS_URL },
+    jobs: { mode: env.JOBS_MODE },
+    push: { expoAccessToken: env.EXPO_ACCESS_TOKEN },
+    auth: {
+      jwtAccessSecret: env.JWT_ACCESS_SECRET,
+      otpSecret: env.OTP_SECRET,
+      appleClientIds: clientIds(env.APPLE_CLIENT_IDS),
+      googleClientIds: clientIds(env.GOOGLE_CLIENT_IDS),
+    },
+    logs: {
+      dir: env.LOG_DIR,
+      retentionDays: env.LOG_RETENTION_DAYS,
+      toFile: env.NODE_ENV !== 'test',
+    },
+    observe: {
+      appKey: env.OBSERVE_APP_KEY,
+      appSecret: env.OBSERVE_APP_SECRET,
+    },
+  };
+});

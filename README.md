@@ -1,0 +1,32 @@
+# ona-api
+
+NestJS backend for **Ona**, a wedding invitation and guest management app. It holds the API and the server-rendered guest invite page.
+
+## Getting started
+
+Requires Node 22.12 or later, and Docker (Postgres and Redis).
+
+```bash
+npm ci
+cp .env.example .env
+docker compose up -d --wait
+npm run prisma:generate
+npx prisma migrate deploy
+npm run prisma:seed-dev   # placeholder music tracks
+npm run start:dev
+```
+
+The API runs on `http://localhost:3000`, with `/api/health` and Swagger at `/api-docs` (not in production).
+
+## Checks
+
+```bash
+npm run lint && npm run typecheck && npm run format:check
+npm test   # e2e, needs Postgres and Redis running
+```
+
+## Docs
+
+- `CLAUDE.md`: stack, layout, invariants and conventions
+- `docs/API-SPEC.md`: domain model and endpoints
+- `docs/BUILD-PLAN.md`: milestones and progress

@@ -1,0 +1,79 @@
+import { applyDecorators, HttpCode, HttpStatus, Type } from '@nestjs/common';
+import {
+  ApiExtraModels,
+  ApiOperation,
+  ApiResponse,
+  getSchemaPath,
+} from '@nestjs/swagger';
+import { RawResponse } from '@common/decorators/raw-response/raw-response.decorator';
+import { BaseResponseDto, PaginationMeta } from '@utils/models/response.model';
+
+type ApiDocOptions = {
+  summary?: string;
+  status?: number;
+  description?: string;
+  /** The class of the response's `data`, or of the whole body when `raw`. */
+  type?: Type<unknown>;
+  isArray?: boolean;
+  isPaginated?: boolean;
+  /**
+   * Sends the result without the global response wrapper, and documents it that
+   * way. Prefer this to a separate `@RawResponse()` on routes that use `ApiDoc`.
+   */
+  raw?: boolean;
+};
+
+/** Documents a route, including the global response wrapper around its result. */
+export function ApiDoc(options: ApiDocOptions) {
+  const status = options.status ?? HttpStatus.OK;
+  const description = options.description ?? 'Success';
+
+  const decorators: MethodDecorator[] = [
+    ApiOperation({ summary: options.summary ?? '' }),
+    HttpCode(status),
+  ];
+
+  if (options.raw) {
+    decorators.push(RawResponse());
+
+    if (options.type) {
+      decorators.push(
+        ApiResponse({
+          status,
+          description,
+          type: options.type,
+          isArray: options.isArray,
+        }),
+      );
+    }
+  } else if (options.type) {
+    const item = { $ref: getSchemaPath(options.type) };
+
+    decorators.push(
+      ApiExtraModels(
+        BaseResponseDto,
+        PaginationMeta,
+        options.type,
+      ) as MethodDecorator,
+      ApiResponse({
+        status,
+        description,
+        schema: {
+          allOf: [
+            { $ref: getSchemaPath(BaseResponseDto) },
+            {
+              properties: {
+                data: options.isArray ? { type: 'array', items: item } : item,
+                ...(options.isPaginated && {
+                  pagination: { $ref: getSchemaPath(PaginationMeta) },
+                }),
+              },
+            },
+          ],
+        },
+      }),
+    );
+  }
+
+  return applyDecorators(...decorators);
+}
