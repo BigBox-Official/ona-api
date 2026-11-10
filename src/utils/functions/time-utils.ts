@@ -28,4 +28,28 @@ export class TimeHelpers {
   static yearsToMs(value: number) {
     return value * TimeHelpers.YEAR;
   }
+
+  // Seconds, for Redis expiries, cookie Max-Age, Cache-Control and JWT expiresIn.
+  static minutesToSeconds(value: number) {
+    return TimeHelpers.minuteToMs(value) / TimeHelpers.SECOND;
+  }
+  static hoursToSeconds(value: number) {
+    return TimeHelpers.hoursToMs(value) / TimeHelpers.SECOND;
+  }
+  static daysToSeconds(value: number) {
+    return TimeHelpers.daysToMs(value) / TimeHelpers.SECOND;
+  }
+  static weeksToSeconds(value: number) {
+    return TimeHelpers.weeksToMs(value) / TimeHelpers.SECOND;
+  }
+  static monthsToSeconds(value: number) {
+    return TimeHelpers.monthsToMs(value) / TimeHelpers.SECOND;
+  }
+  static yearsToSeconds(value: number) {
+    return TimeHelpers.yearsToMs(value) / TimeHelpers.SECOND;
+  }
+  /** Not rounded: callers floor (a Unix timestamp) or ceil (a TTL). */
+  static msToSeconds(value: number) {
+    return value / TimeHelpers.SECOND;
+  }
 }

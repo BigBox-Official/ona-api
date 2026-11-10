@@ -10,16 +10,17 @@ import {
   takeUntil,
 } from 'rxjs';
 import { WeddingPolicy } from '@domains/public/weddings/utils/wedding-policy.service';
-import { LiveEventsService } from '@shared/live/live-events.service';
+import { RealtimeEventsService } from '@shared/realtime/realtime-events.service';
 import { RedisService } from '@shared/redis/redis.service';
 import { redisUnavailable } from '@shared/redis/redis-unavailable';
 import { SessionDenylist } from '@shared/redis/session-denylist.service';
 import { randomToken } from '@utils/functions/random-token';
 import type { AuthUser } from '@utils/types/auth-user.type';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
-const TICKET_TTL_SECONDS = 60;
+const TICKET_TTL_SECONDS = TimeHelpers.minutesToSeconds(1);
 /** Keeps proxies from closing a quiet connection, and rechecks the session. */
-export const HEARTBEAT_MS = 25_000;
+export const HEARTBEAT_MS = TimeHelpers.secondsToMs(25);
 
 export interface Ticket {
   userId: string;
@@ -39,22 +40,22 @@ const ticketRefused = () =>
   });
 
 /**
- * The dashboard's live channel. `EventSource` can't send an Authorization
+ * The dashboard's realtime channel (SSE). `EventSource` can't send an Authorization
  * header, so the app trades its access token for a single-use ticket that lasts
  * a minute, then connects with it. A session signed out mid-stream is cut off
  * at the next heartbeat.
  */
 @Injectable()
-export class LiveService {
+export class RealtimeService {
   constructor(
     private readonly policy: WeddingPolicy,
     private readonly redis: RedisService,
-    private readonly live: LiveEventsService,
+    private readonly realtime: RealtimeEventsService,
     private readonly denylist: SessionDenylist,
   ) {}
 
   async ticket(user: AuthUser, weddingId: string) {
-    await this.policy.wedding(user.id, weddingId, 'guests');
+    await this.policy.wedding(user.id, weddingId, 'guests', { read: true });
     const ticket = randomToken();
     const value: Ticket = {
       userId: user.id,
@@ -63,7 +64,7 @@ export class LiveService {
     };
     try {
       await this.redis.set(
-        `live:ticket:${ticket}`,
+        `realtime:ticket:${ticket}`,
         JSON.stringify(value),
         'EX',
         TICKET_TTL_SECONDS,
@@ -73,7 +74,9 @@ export class LiveService {
     }
     return {
       ticket,
-      expiresAt: new Date(Date.now() + TICKET_TTL_SECONDS * 1000),
+      expiresAt: new Date(
+        Date.now() + TimeHelpers.secondsToMs(TICKET_TTL_SECONDS),
+      ),
     };
   }
 
@@ -86,14 +89,14 @@ export class LiveService {
     if (!ticket || !/^[\w-]{16,64}$/.test(ticket)) throw ticketRefused();
     let raw: string | null;
     try {
-      raw = await this.redis.getdel(`live:ticket:${ticket}`);
+      raw = await this.redis.getdel(`realtime:ticket:${ticket}`);
     } catch {
       throw redisUnavailable();
     }
     const held = raw ? (JSON.parse(raw) as Ticket) : null;
     if (!held || held.weddingId !== weddingId) throw ticketRefused();
     if (await this.denylist.has(held.sessionId)) throw ticketRefused();
-    await this.policy.wedding(held.userId, weddingId, 'guests');
+    await this.policy.wedding(held.userId, weddingId, 'guests', { read: true });
     return held;
   }
 
@@ -107,7 +110,7 @@ export class LiveService {
       filter(Boolean),
     );
     return merge(
-      this.live
+      this.realtime
         .stream(held.weddingId)
         .pipe(map((event) => ({ type: event.type, data: event }))),
       heartbeat.pipe(map(() => ({ type: 'ping', data: {} }))),

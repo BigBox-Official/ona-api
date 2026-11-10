@@ -15,27 +15,30 @@ Rejected:
 - **Flutter.** It would mean Dart instead of TypeScript, no types shared with NestJS, and Flutter Web is too heavy for the guest page. Its strengths (pixel-identical rendering, heavy animation) aren't needed.
 - **Expo web for the host dashboard.** One codebase, but desktop tables are weaker; Niel chose Angular.
 - **Astro or Angular SSR for the invite.** Both are overkill for a single page; Angular would ship its runtime just to hydrate one form. Revisit if the invite becomes a multi-page wedding website.
+- **Next.js for the invite: under consideration (9 Nov 2026).** The page model is already JSON, so the invite can move to a separately hosted Next.js app. What it would bring: Open Graph image generation for the WhatsApp preview (DESIGN §19.16) and `next/font` self-hosting (settles the Google Fonts issue, apart from the names script's per-couple subset). The "Code to open" cookie would become a token returned by `unlock` if it's on another domain. Decide before launch.
 
 ## Rule: duplicate only the UI
 
 Two host clients (Expo and Angular) are fine as long as everything below the UI is shared, framework-free TypeScript.
 
-```
-apps/
-  api/          NestJS (API + invite page rendering module)
-  couple/       Expo (iOS, Android)
-  web/          Angular (host dashboard + builder)
-packages/
-  contract/     OpenAPI spec generated from NestJS + generated TS client and types
-  domain/       pure TS: RSVP status logic, filters and matching, headcount and seat maths,
-                CSV column presets, phone and paste parsing, validation messages, copy strings
-  tokens/       Style Dictionary source → CSS variables (web, invite) + TS theme (Expo), light + dark
-  invite/       invite template, CSS, TS entry (opening, music, RSVP); built with Vite
-```
+## Repos (polyrepo, decided 2026-11-06)
 
-- **Tooling:** pnpm workspaces plus Nx (Angular-native, works with Expo and Nest).
-- **`domain`** has no framework imports, so both clients and the API can use it. Unit-test it once.
-- **Tokens:** the light and dark sets from DESIGN.md §19.3 and §19.12 live here. The invitation's `--i-*` theme tokens are a separate group in the same package.
+Separate repos, chosen over a monorepo to keep stock Expo and stock Angular CLI setups (no Metro + pnpm symlink or Nx friction). Shared code is published as private packages.
+
+| Repo | Contains | Shares by |
+|---|---|---|
+| `ona-api` | NestJS API, `InviteRender` module, `invite/` (template, CSS, TS entry for opening, music and RSVP; built with Vite) | Publishing `openapi.json` on every release (CI artifact + `@ona/contract`) |
+| `ona-web` | Angular dashboard + builder | Generating its own TS client from `openapi.json` |
+| `ona-app` | Expo couple app (iOS, Android) | Generating its own TS client from `openapi.json` |
+| `ona-shared` | `@ona/tokens`, `@ona/domain` | GitHub Packages (private npm), versioned with Changesets |
+
+- **`@ona/domain`:** plain TS with no framework imports. RSVP status logic, filters and matching, headcount and seat counting, CSV column presets, phone and paste parsing, validation messages, copy strings. Used by both clients and the API. Unit-tested once. Keep it small and stable, because every change means a publish.
+- **`@ona/tokens`:** one Style Dictionary source, output as CSS variables (web, invite) and a TS theme (Expo), light + dark (DESIGN.md §19.3, §19.12). The invitation's `--i-*` theme tokens are a separate group in the same package.
+- **Keeping in sync:**
+  - Renovate auto-opens dependency bumps in `ona-web` and `ona-app`.
+  - The client builds fail on breaking API spec changes (check the spec's diff in CI).
+  - Semver: a breaking `domain` change means a major version bump.
+- **Cost accepted:** one feature can touch 3–4 repos (API → publish → regenerate clients). Revisit a monorepo if cross-repo PRs become the daily norm.
 
 ## Couple app (Expo)
 
@@ -56,7 +59,7 @@ packages/
 
 ## Guest invite page
 
-- **Route:** `GET /i/:weddingSlug/:invSlug` (open link) and `GET /i/:weddingSlug/p/:token` (personal link), rendered by an `InviteRender` module in NestJS, kept separate from the API controllers.
+- **Route:** `GET /i/:weddingSlug/:invSlug` (open link; `?l=` for a group's link), `GET /i/:weddingSlug/p/:token` (personal link), `/h/:token` (helper invite) and `/preview/:invitationId`. **Outside the `/api` prefix** (`setGlobalPrefix('api', { exclude })`, done 9 Nov 2026), because these URLs end up in WhatsApp messages and printed QR codes and can never change. Rendered by the `invite-render` module, kept apart from the API controllers; the same page model is served as JSON at `/api/v1/public/pages/*`.
 - **Per request:**
   - render the template (template literals or Eta)
   - add Open Graph and Twitter tags per guest (names, date, cover)
@@ -80,7 +83,8 @@ packages/
 
 | Item | Cost | Note |
 |---|---|---|
-| Two host UIs | Ongoing | Mitigated by `domain`, `contract` and `tokens`. Every feature is built twice at the UI layer only. |
+| Two host UIs | Ongoing | Mitigated by `@ona/domain`, the generated API clients and `@ona/tokens`. Every feature is built twice at the UI layer only. |
+| Polyrepo sync | Ongoing | Publish-then-bump for shared changes; Renovate + spec-diff CI keep clients honest. |
 | WebView preview (Expo) | 2–3 days | Draft token handoff, audio needs a tap inside the WebView, Android WebView quirks. |
 | Invite caching | 1–2 days | Purge on publish, short TTL for personal links, never cache previews. |
 | Drag reorder (Expo) | ~1 day | Handle-based so it doesn't fight scrolling. Angular CDK makes the web version cheap. |

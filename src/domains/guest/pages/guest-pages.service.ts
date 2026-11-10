@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { OpenLink } from '@prisma-generated/client';
 import { replyByPassed } from '@ona-domain/guest-reply';
+import { eventHasPassed } from '@ona-domain/wedding-dates';
+import { pageOg, type PageOg } from './page-og';
 import {
   GuestLinksService,
   type GuestInvitation,
@@ -17,6 +19,8 @@ import {
 
 export type InviteMode = 'personal' | 'open' | 'edit' | 'preview';
 export type PageKind = 'personal' | 'open' | 'preview';
+/** `ended` once the event's day has gone by: names, date and a thank-you, no RSVP. */
+export type PageState = 'live' | 'ended';
 
 /**
  * What a guest link shows, independent of how it's drawn: the server-rendered
@@ -26,6 +30,7 @@ export type PageKind = 'personal' | 'open' | 'preview';
 export interface GuestPage {
   kind: PageKind;
   mode: InviteMode;
+  state: PageState;
   invitationId: string;
   /** The published invitation (the draft, for a preview). */
   snapshot: GuestSnapshot;
@@ -39,6 +44,8 @@ export interface GuestPage {
   locked: boolean;
   /** Set when an open link isn't taking replies. */
   closedMessage: string | null;
+  /** The link preview: meta tag copy and what a preview image is drawn from. */
+  og: PageOg;
   /** What the page's script needs. Only routing fields when locked. */
   data: Record<string, unknown>;
   /** Where the music is served from, for the Content-Security-Policy. */
@@ -73,17 +80,27 @@ export class GuestPagesService {
     private readonly unlock: UnlockService,
   ) {}
 
-  /** The token decides; the wedding's link name in the URL must be its own. */
+  /**
+   * The token decides; the wedding's link name in the URL must be its own.
+   * After the retention purge no token is left, so any token under the
+   * wedding's link name shows its thank-you page, with no guest name.
+   */
   async personal(weddingSlug: string, token: string): Promise<PageResult> {
     const record = await this.links.personal(token);
-    if (!record) return null;
     const match = await this.links.weddingBySlug(weddingSlug);
-    if (
-      match.state === 'none' ||
-      match.weddingId !== record.invitation.weddingId
-    ) {
-      return null;
+    if (match.state === 'none') return null;
+    if (!record) {
+      const ended = await this.links.purgedWeddingInvitation(match.weddingId);
+      if (!ended) return null;
+      if (match.state === 'alias') return { movedTo: match.currentSlug };
+      return this.page({
+        mode: 'personal',
+        invitation: ended,
+        greeting: null,
+        allowance: 0,
+      });
     }
+    if (match.weddingId !== record.invitation.weddingId) return null;
     if (match.state === 'alias') {
       return { movedTo: match.currentSlug };
     }
@@ -169,16 +186,22 @@ export class GuestPagesService {
     const members = record?.party.members ?? [];
     const guestName = members[0]?.name ?? null;
     const locked = input.locked ?? false;
+    // A preview shows the draft as it would look live, whatever the date.
+    const ended = input.mode !== 'preview' && eventHasPassed(event);
+
+    if (ended) return this.endedPage(input, locked);
 
     const data = locked
       ? {
           mode: input.mode,
+          state: 'live',
           api: '/api',
           invitationId: invitation.id,
           locked: true,
         }
       : {
           mode: input.mode,
+          state: 'live',
           api: '/api',
           invitationId: invitation.id,
           locked: false,
@@ -226,16 +249,11 @@ export class GuestPagesService {
           thanks: content.thanks.message ?? null,
         };
 
-    const kind: PageKind =
-      input.mode === 'preview'
-        ? 'preview'
-        : input.mode === 'open'
-          ? 'open'
-          : 'personal';
     return {
       page: {
-        kind,
+        kind: kindOf(input.mode),
         mode: input.mode,
+        state: 'live',
         invitationId: invitation.id,
         snapshot,
         greeting: input.greeting,
@@ -243,6 +261,14 @@ export class GuestPagesService {
         allowance: input.allowance,
         locked,
         closedMessage: input.closedMessage ?? null,
+        og: pageOg({
+          snapshot,
+          greeting: input.greeting,
+          guestName,
+          allowance: input.allowance,
+          locked,
+          ended: false,
+        }),
         data,
         mediaOrigins: music
           ? [
@@ -254,6 +280,58 @@ export class GuestPagesService {
       },
     };
   }
+  /**
+   * The thank-you page after the event: no RSVP, no music, no script (so no
+   * opens are recorded). Behind a code that was never entered, it keeps to
+   * the names, as the code screen does.
+   */
+  private endedPage(input: PageInput, locked: boolean): PageResult {
+    const { invitation } = input;
+    const { snapshot } = invitation;
+    const { event, content } = snapshot;
+    return {
+      page: {
+        kind: kindOf(input.mode),
+        mode: input.mode,
+        state: 'ended',
+        invitationId: invitation.id,
+        snapshot,
+        greeting: input.greeting,
+        guestName: null,
+        allowance: 0,
+        locked,
+        closedMessage: null,
+        og: pageOg({
+          snapshot,
+          greeting: input.greeting,
+          guestName: input.record?.party.members[0]?.name ?? null,
+          allowance: input.allowance,
+          locked,
+          ended: true,
+        }),
+        data: {
+          mode: input.mode,
+          state: 'ended',
+          invitationId: invitation.id,
+          locked,
+          couple: coupleNames(invitation),
+          event: locked
+            ? null
+            : {
+                date: event.date,
+                timezone: event.timezone,
+                fullDate: event.date ? fullDate(event.date) : null,
+              },
+          thanks: locked ? null : (content.thanks.message ?? null),
+        },
+        mediaOrigins: [],
+      },
+    };
+  }
+}
+
+function kindOf(mode: InviteMode): PageKind {
+  return mode === 'preview' ? 'preview' : mode === 'open' ? 'open' : 'personal';
 }
 
 function originOf(url: string): string {

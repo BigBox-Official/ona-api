@@ -14,13 +14,16 @@ import { IsPublic } from '@common/decorators/api/is-public.decorator';
 import { CurrentUser } from '@common/decorators/current-user/current-user.decorator';
 import { ExposeSwagger } from '@common/decorators/expose-swagger/expose-swagger.decorator';
 import type { AuthUser } from '@utils/types/auth-user.type';
-import { LiveTicketGuard, type LiveRequest } from './live-ticket.guard';
-import { LiveService, type Ticket } from './live.service';
+import {
+  RealtimeTicketGuard,
+  type RealtimeRequest,
+} from './realtime-ticket.guard';
+import { RealtimeService, type Ticket } from './realtime.service';
 
 @ExposeSwagger()
-export class LiveTicketEntity {
+export class RealtimeTicketEntity {
   @ApiProperty({
-    description: 'Single use, for `GET /weddings/:id/live?ticket=`',
+    description: 'Single use, for `GET /weddings/:id/realtime?ticket=`',
   })
   ticket!: string;
 
@@ -30,34 +33,34 @@ export class LiveTicketEntity {
 
 @ApiTags('Dashboard')
 @Controller('weddings/:id')
-export class LiveController {
-  constructor(private readonly live: LiveService) {}
+export class RealtimeController {
+  constructor(private readonly realtime: RealtimeService) {}
 
-  @Post('live-ticket')
+  @Post('realtime-ticket')
   @ApiDoc({
-    summary: 'A one-minute ticket for the live channel',
+    summary: 'A one-minute ticket for the realtime channel',
     status: 200,
-    type: LiveTicketEntity,
+    type: RealtimeTicketEntity,
   })
   ticket(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) weddingId: string,
   ) {
-    return this.live.ticket(user, weddingId);
+    return this.realtime.ticket(user, weddingId);
   }
 
   /** Signed in by the ticket, since EventSource can't send headers. */
   @IsPublic()
   @SkipThrottle()
-  @UseGuards(LiveTicketGuard)
-  @Sse('live')
+  @UseGuards(RealtimeTicketGuard)
+  @Sse('realtime')
   @ApiDoc({
     summary: 'Live updates (server-sent events)',
     description:
       'Events: `rsvp.updated`, `party.opened`, `party.added`, `approval.pending`, and `ping` every 25 seconds. Ids and counts only; refetch what you show.',
     raw: true,
   })
-  stream(@Req() request: LiveRequest) {
-    return this.live.stream(request.liveTicket as Ticket);
+  stream(@Req() request: RealtimeRequest) {
+    return this.realtime.stream(request.realtimeTicket as Ticket);
   }
 }

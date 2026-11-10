@@ -54,7 +54,16 @@ export function toApiError(exception: unknown): {
   const response = exception.getResponse();
 
   if (isApiError(response)) {
-    const { code, message, field, blockers, removedReplies } = response;
+    const {
+      code,
+      message,
+      field,
+      blockers,
+      removedReplies,
+      canAddPhone,
+      sentTo,
+      retryAfter,
+    } = response;
     return {
       status,
       body: {
@@ -63,6 +72,9 @@ export function toApiError(exception: unknown): {
         ...(field && { field }),
         ...(Array.isArray(blockers) && { blockers }),
         ...(Array.isArray(removedReplies) && { removedReplies }),
+        ...(canAddPhone === true && { canAddPhone }),
+        ...(sentTo && typeof sentTo === 'object' && { sentTo }),
+        ...(typeof retryAfter === 'number' && { retryAfter }),
       },
     };
   }

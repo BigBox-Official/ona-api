@@ -126,7 +126,7 @@ describe('Hosts and helpers (e2e)', () => {
       }).expect(201);
       const { member, inviteUrl, message, whatsappUrl } = res.body.data as Body;
 
-      expect(inviteUrl).toMatch(/^http:\/\/localhost:3000\/api\/h\/[\w-]{24}$/);
+      expect(inviteUrl).toMatch(/^http:\/\/localhost:3000\/h\/[\w-]{24}$/);
       expect(message).toBe(
         `Hi Aunty Funmi! I've added you as a helper for our wedding guest list on Ona. Please add your guests for the Traditional and White wedding here: ${inviteUrl}`,
       );
@@ -244,7 +244,7 @@ describe('Hosts and helpers (e2e)', () => {
       // The link's preview card, then on to the web app.
       const page = await ctx
         .http()
-        .get(`/api/h/${token}`)
+        .get(`/h/${token}`)
         .set('user-agent', BROWSER)
         .expect(200);
       expect(page.text).toContain(
@@ -261,7 +261,7 @@ describe('Hosts and helpers (e2e)', () => {
         .expect(404);
       await ctx
         .http()
-        .get('/api/h/AAAAAAAAAAAAAAAAAAAAAAAA')
+        .get('/h/AAAAAAAAAAAAAAAAAAAAAAAA')
         .set('user-agent', BROWSER)
         .expect(404);
     });
@@ -283,6 +283,8 @@ describe('Hosts and helpers (e2e)', () => {
         message:
           'This invite is for the number ending 3333. Sign in with that number, or ask the couple to update it.',
       });
+      // They have a number, just not this one: nothing to add.
+      expect(mismatch.body).not.toHaveProperty('canAddPhone');
 
       const aunty = await signInWithPhone(ctx, AUNTY_PHONE);
       const joined = await join(token, aunty).expect(200);
@@ -298,6 +300,53 @@ describe('Hosts and helpers (e2e)', () => {
       expect(weddings.body.data).toMatchObject([
         { id: weddingId, role: 'contributor' },
       ]);
+    });
+
+    it('lets an account without a phone add the invited number, then join, with no second account', async () => {
+      const res = await invite({
+        role: 'contributor',
+        displayName: 'Aunty Funmi',
+        phone: AUNTY_PHONE,
+        allowedInvitationIds: [trad],
+      }).expect(201);
+      const token = tokenOf(res.body.data.inviteUrl);
+
+      // Signed up with Apple, so the account has no phone yet.
+      const identityToken = await ctx.apple.sign(
+        { sub: 'apple-aunty' },
+        { issuer: 'https://appleid.apple.com', audience: 'app.ona.ios' },
+      );
+      const signedIn = await ctx
+        .http()
+        .post('/api/v1/auth/apple')
+        .send({ identityToken, platform: 'ios' })
+        .expect(200);
+      const auth = { Authorization: `Bearer ${signedIn.body.data.access}` };
+      const apple = { auth } as SignedIn;
+
+      const mismatch = await join(token, apple).expect(403);
+      expect(mismatch.body).toMatchObject({
+        code: 'PHONE_MISMATCH',
+        message:
+          'This invite is for the number ending 3333. Add that number to your account to join.',
+        canAddPhone: true,
+      });
+
+      // The app runs the change-phone code flow, then tries again.
+      await ctx
+        .http()
+        .post('/api/v1/auth/phone/start')
+        .set(auth)
+        .send({ phone: AUNTY_PHONE, purpose: 'change-phone' })
+        .expect(204);
+      await ctx
+        .http()
+        .patch('/api/v1/me')
+        .set(auth)
+        .send({ phone: AUNTY_PHONE, code: ctx.messaging.lastCode(AUNTY_PHONE) })
+        .expect(200);
+      await join(token, apple).expect(200);
+      expect(await ctx.db.user.count({ where: { deletedAt: null } })).toBe(2);
     });
 
     it('lets co-hosts join with any sign-in, but not twice onto the same wedding', async () => {
@@ -501,7 +550,7 @@ describe('Hosts and helpers (e2e)', () => {
         .expect(403);
       await ctx
         .http()
-        .post(`/api/v1/weddings/${weddingId}/live-ticket`)
+        .post(`/api/v1/weddings/${weddingId}/realtime-ticket`)
         .set(aunty.auth)
         .expect(403);
     });
@@ -586,10 +635,7 @@ describe('Hosts and helpers (e2e)', () => {
       expect(party.invitations[0].status).toBe('needs-approval');
       const token = party.invitations[0].token as string;
       const page = () =>
-        ctx
-          .http()
-          .get(`/api/i/tolu-marco/p/${token}`)
-          .set('user-agent', BROWSER);
+        ctx.http().get(`/i/tolu-marco/p/${token}`).set('user-agent', BROWSER);
 
       await page().expect(404); // not invited yet
       const send = await ctx
@@ -670,6 +716,73 @@ describe('Hosts and helpers (e2e)', () => {
   });
 
   describe('managing helpers', () => {
+    it('shows a contributor their "My guests" header, and lets helpers leave', async () => {
+      const aunty = await helper('contributor', AUNTY_PHONE, {
+        quota: 5,
+        plusOneCap: 2,
+        requiresApproval: true,
+      });
+      const planner = await helper('planner', PLANNER_PHONE);
+      const party = await addParty(
+        { name: 'Mr & Mrs Bello', invitationIds: [trad] },
+        aunty.user,
+      );
+      const detail = (as: SignedIn) =>
+        ctx.http().get(`/api/v1/weddings/${weddingId}`).set(as.auth);
+
+      const mine = (await detail(aunty.user).expect(200)).body.data as Body;
+      expect(mine).toMatchObject({
+        nameA: 'Tolu',
+        nameB: 'Marco',
+        role: 'contributor',
+        myGuests: {
+          added: 1,
+          pendingApproval: 1,
+          quota: 5,
+          plusOneCap: 2,
+          requiresApproval: true,
+        },
+      });
+      expect(mine.invitations).toMatchObject([
+        { id: trad, kind: 'traditional', date: '2027-06-11' },
+      ]);
+      expect((await detail(owner).expect(200)).body.data.myGuests).toBeNull();
+
+      // "Stop helping with this wedding".
+      await ctx
+        .http()
+        .delete(`/api/v1/weddings/${weddingId}/members/me`)
+        .set(aunty.user.auth)
+        .expect(204);
+      await detail(aunty.user).expect(404);
+      const kept = await ctx
+        .http()
+        .get(`/api/v1/parties/${party.id}`)
+        .set(owner.auth)
+        .expect(200);
+      expect(kept.body.data.addedBy).toMatchObject({ name: 'Aunty Funmi' });
+
+      // The owner can't leave; anyone else can, even once the wedding is past.
+      const owners = await ctx
+        .http()
+        .delete(`/api/v1/weddings/${weddingId}/members/me`)
+        .set(owner.auth)
+        .expect(403);
+      expect(owners.body.message).toBe(
+        "You own this wedding, so you can't leave it.",
+      );
+      await ctx.db.invitation.updateMany({
+        where: { weddingId },
+        data: { date: new Date('2026-01-01T00:00:00Z') },
+      });
+      await ctx
+        .http()
+        .delete(`/api/v1/weddings/${weddingId}/members/me`)
+        .set(planner.user.auth)
+        .expect(204);
+      await detail(planner.user).expect(404);
+    });
+
     it('changes rules and roles, re-sends invites and removes helpers', async () => {
       const res = await invite({
         role: 'contributor',
@@ -812,6 +925,148 @@ describe('Hosts and helpers (e2e)', () => {
         .set(back.auth)
         .expect(200);
       expect(restored.body.data.role).toBe('cohost');
+    });
+
+    it('previews exactly what deleting the account does to each wedding', async () => {
+      // Tolu & Marco: a co-host (who joined first) and a later one.
+      const { user: cohost } = await helper('cohost', COHOST_PHONE);
+      const later = await helper('cohost', PLANNER_PHONE);
+      await ctx.db.weddingMember.update({
+        where: { id: later.memberId },
+        data: { displayName: 'Marco Romano' },
+      });
+      await addParty({ name: 'Bisi' });
+
+      // Ada & Obi: owned, no co-host, one guest, one invitation live.
+      const solo = await ctx
+        .http()
+        .post('/api/v1/weddings')
+        .set(owner.auth)
+        .send({
+          nameA: 'Ada',
+          nameB: 'Obi',
+          timezone: 'Africa/Lagos',
+          events: [
+            { kind: 'traditional', date: '2027-08-01' },
+            { kind: 'white', date: '2027-08-02' },
+          ],
+        })
+        .expect(201);
+      const soloId = solo.body.data.id as string;
+      const [soloTrad] = (solo.body.data.invitations as Body[]).map(
+        ({ id }) => id,
+      );
+      await ctx
+        .http()
+        .post(`/api/v1/weddings/${soloId}/parties`)
+        .set(owner.auth)
+        .send({ name: 'Kemi' })
+        .expect(201);
+      await ctx.db.invitation.update({
+        where: { id: soloTrad },
+        data: { state: 'live' },
+      });
+
+      // Kola & Femi: someone else's, where this account is a planner.
+      const other = await signInWithPhone(ctx, OTHER_PHONE);
+      const theirs = await ctx
+        .http()
+        .post('/api/v1/weddings')
+        .set(other.auth)
+        .send({
+          nameA: 'Kola',
+          nameB: 'Femi',
+          timezone: 'Africa/Lagos',
+          events: [{ kind: 'civil', date: '2027-09-01' }],
+        })
+        .expect(201);
+      await ctx.db.weddingMember.create({
+        data: {
+          weddingId: theirs.body.data.id,
+          userId: owner.userId,
+          role: 'planner',
+          joinedAt: new Date(),
+        },
+      });
+      // A wedding this account was removed from isn't listed.
+      const gone = await ctx
+        .http()
+        .post('/api/v1/weddings')
+        .set(other.auth)
+        .send({
+          nameA: 'Zara',
+          nameB: 'Yemi',
+          timezone: 'Africa/Lagos',
+          events: [{ kind: 'civil', date: '2027-10-01' }],
+        })
+        .expect(201);
+      await ctx.db.weddingMember.create({
+        data: {
+          weddingId: gone.body.data.id,
+          userId: owner.userId,
+          role: 'cohost',
+          joinedAt: new Date(),
+          removedAt: new Date(),
+        },
+      });
+
+      const preview = await ctx
+        .http()
+        .get('/api/v1/me/deletion-preview')
+        .set(owner.auth)
+        .expect(200);
+      expect(preview.body.data).toEqual([
+        {
+          weddingId: soloId,
+          nameA: 'Ada',
+          nameB: 'Obi',
+          role: 'owner',
+          outcome: 'offline',
+          invitations: 2,
+          liveInvitations: 1,
+          parties: 1,
+        },
+        {
+          weddingId,
+          nameA: 'Tolu',
+          nameB: 'Marco',
+          role: 'owner',
+          outcome: 'transfers',
+          successorName: 'The cohost',
+        },
+        {
+          weddingId: theirs.body.data.id,
+          nameA: 'Kola',
+          nameB: 'Femi',
+          role: 'planner',
+          outcome: 'leaves',
+        },
+      ]);
+
+      // And the deletion does what the preview said.
+      await ctx
+        .http()
+        .delete('/api/v1/me')
+        .set(owner.auth)
+        .send({ confirm: 'DELETE' })
+        .expect(204);
+      const handed = await ctx
+        .http()
+        .get(`/api/v1/weddings/${weddingId}`)
+        .set(cohost.auth)
+        .expect(200);
+      expect(handed.body.data.role).toBe('owner');
+      expect(
+        (await ctx.db.wedding.findUniqueOrThrow({ where: { id: soloId } }))
+          .deletedAt,
+      ).not.toBeNull();
+      expect(
+        (
+          await ctx.db.wedding.findUniqueOrThrow({
+            where: { id: theirs.body.data.id },
+          })
+        ).deletedAt,
+      ).toBeNull();
     });
 
     it('takes a wedding with no co-host offline, as before', async () => {

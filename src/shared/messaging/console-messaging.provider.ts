@@ -5,6 +5,7 @@ import {
   type EditLinkMessage,
   MessagingProvider,
   type OtpMessage,
+  type PhoneChannel,
 } from './messaging.provider';
 
 /** Development stub: prints the code instead of sending it. Refuses to run in production. */
@@ -29,7 +30,7 @@ export class ConsoleMessagingProvider extends MessagingProvider {
     return Promise.resolve();
   }
 
-  sendEditLink(_message: EditLinkMessage): Promise<void> {
+  sendEditLink(_message: EditLinkMessage): Promise<PhoneChannel> {
     if (this.config.env.production) {
       return Promise.reject(new Error('No messaging provider is configured.'));
     }
@@ -39,6 +40,6 @@ export class ConsoleMessagingProvider extends MessagingProvider {
       'Edit link not sent (stub).',
       ConsoleMessagingProvider.name,
     );
-    return Promise.resolve();
+    return Promise.resolve('whatsapp');
   }
 }

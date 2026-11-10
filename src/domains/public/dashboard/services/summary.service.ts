@@ -9,9 +9,10 @@ import { toDateOnly } from '@utils/functions/date-only';
 import { sanitizeToClass } from '@utils/functions/serialization';
 import { SummaryEntity } from '../entities/summary.entity';
 import { PENDING, scopeSql, SENT } from './dashboard-scope';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 const LATEST_REPLIES = 10;
-const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = TimeHelpers.daysToMs(1);
 
 interface CountRow {
   invitation_id: string;
@@ -35,7 +36,9 @@ export class SummaryService {
   ) {}
 
   async summary(userId: string, weddingId: string, invitationId?: string) {
-    const member = await this.policy.wedding(userId, weddingId, 'guests');
+    const member = await this.policy.wedding(userId, weddingId, 'guests', {
+      read: true,
+    });
     if (invitationId) {
       await liveInvitations(this.db, weddingId, [invitationId], 'invitation');
     }

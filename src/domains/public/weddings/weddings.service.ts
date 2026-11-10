@@ -2,6 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import {
   Prisma,
   type Wedding,
+  type WeddingMember,
   type WeddingRole,
 } from '@prisma-generated/client';
 import {
@@ -13,17 +14,34 @@ import {
   normalizeContent,
 } from '@domains/public/invitations/utils/invitation-content.helpers';
 import { toInvitationEntity } from '@domains/public/invitations/invitations.service';
+import { assertTrack } from '@domains/public/invitations/utils/invitation-look';
+import { PENDING } from '@domains/public/dashboard/services/dashboard-scope';
+import { foldForSearch } from '@ona-domain/guest-book';
 import { defaultContent } from '@ona-domain/invitation-content';
+import {
+  purgeDate,
+  weddingDates,
+  weddingState,
+  type WeddingState,
+} from '@ona-domain/wedding-dates';
 import { SLUG_MESSAGES, slugProblem } from '@ona-domain/slug';
 import { DatabaseService } from '@shared/database/database.service';
+import { PageCacheService } from '@shared/page-cache/page-cache.service';
 import { Constants } from '@utils/constants/constants';
-import { fromDateOnly } from '@utils/functions/date-only';
+import { fromDateOnly, toDateOnly } from '@utils/functions/date-only';
 import { sanitizeToClass } from '@utils/functions/serialization';
 import { validationFailed } from '@utils/functions/validation-failed';
 import type { CreateWeddingDto } from './dto/create-wedding.dto';
+import type { ListWeddingsDto } from './dto/list-weddings.dto';
 import type { UpdateWeddingDto } from './dto/update-wedding.dto';
-import { WeddingDetailEntity, WeddingEntity } from './entities/wedding.entity';
+import {
+  WeddingDetailEntity,
+  WeddingEntity,
+  WeddingListItemEntity,
+  type WeddingStatEntity,
+} from './entities/wedding.entity';
 import { SlugAvailabilityEntity } from './entities/slug-availability.entity';
+import { guestSummary } from './utils/guest-summary';
 import { WeddingPolicy } from './utils/wedding-policy.service';
 import { WeddingSlugsService } from './utils/wedding-slugs.service';
 
@@ -48,6 +66,7 @@ export class WeddingsService {
     private readonly db: DatabaseService,
     private readonly policy: WeddingPolicy,
     private readonly slugs: WeddingSlugsService,
+    private readonly pageCache: PageCacheService,
   ) {}
 
   /**
@@ -68,7 +87,7 @@ export class WeddingsService {
     const events = dto.events.map((event, i) =>
       resolveEvent({ ...NEW_EVENT, kind: event.kind }, event, `events.${i}.`),
     );
-    await this.assertTrack(dto.musicTrackId);
+    await assertTrack(this.db, dto.musicTrackId);
 
     const slugsTaken = new Set<string>();
     const invitations = events.map((event, position) => ({
@@ -83,6 +102,12 @@ export class WeddingsService {
       noDateYet: event.noDateYet,
       timezone: dto.timezone,
       position,
+      // The wizard's look goes on every invitation.
+      nameStyle: dto.nameStyle,
+      emblem: dto.emblem,
+      theme: dto.theme,
+      palette: dto.palette,
+      musicTrackId: dto.musicTrackId,
       draft: {
         ...defaultContent(event.kind),
         ...(position === 0 && dto.sections && normalizeContent(dto.sections)),
@@ -96,11 +121,6 @@ export class WeddingsService {
             slug: await this.slugs.suggest(dto.nameA, dto.nameB),
             nameA: dto.nameA,
             nameB: dto.nameB,
-            nameStyle: dto.nameStyle,
-            emblem: dto.emblem,
-            theme: dto.theme,
-            palette: dto.palette,
-            musicTrackId: dto.musicTrackId,
             currency: dto.currency,
             timezone: dto.timezone,
             createdById: userId,
@@ -122,20 +142,64 @@ export class WeddingsService {
     }
   }
 
-  async list(userId: string) {
+  /**
+   * The wedding switcher (DESIGN §19.14): upcoming weddings by their next event,
+   * then past ones, most recent first. Hidden ones only when asked for.
+   */
+  async list(userId: string, query: ListWeddingsDto = {}) {
     const memberships = await this.db.weddingMember.findMany({
       where: {
         userId,
         joinedAt: { not: null },
         removedAt: null,
         wedding: { deletedAt: null },
+        ...(!query.includeHidden && { hiddenAt: null }),
       },
-      include: { wedding: true },
-      orderBy: { wedding: { createdAt: 'desc' } },
+      include: {
+        wedding: {
+          include: {
+            invitations: {
+              where: { deletedAt: null },
+              select: { id: true, date: true, timezone: true },
+            },
+          },
+        },
+      },
     });
-    return memberships.map(({ wedding, role }) =>
-      toWeddingEntity(wedding, role),
+
+    const needle = query.search ? foldForSearch(query.search) : '';
+    const matching = memberships.filter(
+      ({ wedding }) =>
+        !needle ||
+        foldForSearch(`${wedding.nameA} ${wedding.nameB}`).includes(needle),
     );
+    const stats = await this.switcherStats(matching);
+    const now = new Date();
+
+    const items = matching.map((member) => {
+      const { wedding } = member;
+      const events = (invitations: typeof wedding.invitations) =>
+        invitations.map((i) => ({
+          date: toDateOnly(i.date),
+          timezone: i.timezone,
+        }));
+      // A contributor's dates are their own events'; past or not is the wedding's.
+      const visible =
+        member.role === 'contributor'
+          ? wedding.invitations.filter((i) =>
+              member.allowedInvitationIds.includes(i.id),
+            )
+          : wedding.invitations;
+      return sanitizeToClass(WeddingListItemEntity, {
+        ...wedding,
+        role: member.role,
+        ...weddingDates(events(visible), now),
+        state: weddingState(events(wedding.invitations), now),
+        hidden: member.hiddenAt !== null,
+        stat: stats.get(member.id),
+      });
+    });
+    return items.sort(switcherOrder);
   }
 
   async get(userId: string, weddingId: string) {
@@ -149,9 +213,14 @@ export class WeddingsService {
       userId,
       weddingId,
       retention === undefined ? 'edit' : 'manage',
+      // Keep (or not) is chosen after the wedding, when the reminders arrive,
+      // so retention alone still changes on a past wedding.
+      {
+        read:
+          slug === undefined &&
+          Object.values(changes).every((v) => v === undefined),
+      },
     );
-    if (changes.musicTrackId) await this.assertTrack(changes.musicTrackId);
-
     try {
       const wedding = await this.db.$transaction(async (tx) => {
         if (slug !== undefined) await this.changeSlug(tx, weddingId, slug);
@@ -160,11 +229,32 @@ export class WeddingsService {
           data: { ...changes, retention },
         });
       });
+      // Guest pages read the names and link name live.
+      if (slug !== undefined || changes.nameA || changes.nameB) {
+        await this.pageCache.purgeWedding(weddingId);
+      }
       return toWeddingEntity(wedding, member.role);
     } catch (error) {
       if (isUniqueViolation(error)) throw slugTaken();
       throw error;
     }
+  }
+
+  /**
+   * Hides the wedding from the caller's own list, or brings it back
+   * (DESIGN §19.17). Anyone on the wedding, past or not; it changes nothing for
+   * anyone else and removes no one.
+   */
+  async setHidden(
+    userId: string,
+    weddingId: string,
+    hidden: boolean,
+  ): Promise<void> {
+    const member = await this.policy.wedding(userId, weddingId, 'view');
+    await this.db.weddingMember.update({
+      where: { id: member.id },
+      data: { hiddenAt: hidden ? (member.hiddenAt ?? new Date()) : null },
+    });
   }
 
   async slugAvailability(slug: string) {
@@ -224,10 +314,10 @@ export class WeddingsService {
     const wedding = await this.db.wedding.findUniqueOrThrow({
       where: { id: weddingId },
       include: {
-        musicTrack: true,
         members: { where: { userId, removedAt: null }, take: 1 },
         invitations: {
           where: { deletedAt: null },
+          include: { musicTrack: true },
           orderBy: { position: 'asc' },
         },
       },
@@ -241,14 +331,129 @@ export class WeddingsService {
       ? invitations.filter((i) => member.allowedInvitationIds.includes(i.id))
       : invitations;
 
+    const events = invitations.map((i) => ({
+      date: toDateOnly(i.date),
+      timezone: i.timezone,
+    }));
+    const state = weddingState(events);
+
     return sanitizeToClass(WeddingDetailEntity, {
       ...rest,
-      guestSummary: contributor ? null : rest.guestSummary,
+      state,
+      // Nothing left to delete once the purge has run.
+      purgeAt: rest.guestSummary
+        ? null
+        : purgeDate(
+            events.map((e) => e.date),
+            rest.retention,
+          ),
+      guestSummary: await this.summaryFor(member, rest.guestSummary, state),
+      myGuests: contributor ? await this.myGuests(member) : null,
       role: member.role,
       invitations: visible.map((invitation) => {
         const entity = toInvitationEntity({ ...invitation, wedding: rest });
         if (contributor) entity.accessCode = null;
         return entity;
+      }),
+    });
+  }
+
+  /** Replies for hosts, guests added for contributors: one query each. */
+  private async switcherStats(
+    members: Pick<WeddingMember, 'id' | 'weddingId' | 'role' | 'quota'>[],
+  ): Promise<Map<string, WeddingStatEntity>> {
+    const hosts = members.filter((m) => m.role !== 'contributor');
+    const contributors = members.filter((m) => m.role === 'contributor');
+
+    const [replies, added] = await Promise.all([
+      hosts.length
+        ? this.db.$queryRaw<
+            { wedding_id: string; invited: number; replied: number }[]
+          >`
+          SELECT p.wedding_id,
+            count(DISTINCT p.id)::int AS invited,
+            count(DISTINCT p.id) FILTER (WHERE pi.response <> 'none' AND NOT ${PENDING})::int
+              AS replied
+          FROM parties p
+          JOIN party_invitations pi ON pi.party_id = p.id
+          JOIN invitations i ON i.id = pi.invitation_id AND i.deleted_at IS NULL
+          WHERE p.wedding_id = ANY(${hosts.map((m) => m.weddingId)}::uuid[])
+            AND p.deleted_at IS NULL
+          GROUP BY p.wedding_id`
+        : [],
+      contributors.length
+        ? this.db.party.groupBy({
+            by: ['addedByMemberId'],
+            where: {
+              addedByMemberId: { in: contributors.map((m) => m.id) },
+              deletedAt: null,
+            },
+            _count: { _all: true },
+          })
+        : [],
+    ]);
+
+    const byWedding = new Map(replies.map((r) => [r.wedding_id, r]));
+    const byMember = new Map(
+      added.map((r) => [r.addedByMemberId, r._count._all]),
+    );
+    return new Map(
+      members.map((m): [string, WeddingStatEntity] => {
+        if (m.role === 'contributor') {
+          return [m.id, { added: byMember.get(m.id) ?? 0, quota: m.quota }];
+        }
+        const row = byWedding.get(m.weddingId);
+        return [
+          m.id,
+          { replied: row?.replied ?? 0, invited: row?.invited ?? 0 },
+        ];
+      }),
+    );
+  }
+
+  /** A contributor's "My guests" header: how many they've added, and their rules. */
+  private async myGuests(member: WeddingMember) {
+    const [added, pendingApproval] = await Promise.all([
+      this.db.party.count({
+        where: { addedByMemberId: member.id, deletedAt: null },
+      }),
+      this.db.party.count({
+        where: {
+          addedByMemberId: member.id,
+          deletedAt: null,
+          approval: 'pending',
+        },
+      }),
+    ]);
+    return {
+      added,
+      pendingApproval,
+      quota: member.quota,
+      plusOneCap: member.plusOneCap,
+      requiresApproval: member.requiresApproval,
+    };
+  }
+
+  /**
+   * The past-wedding screen's counts (DESIGN §19.17), one shape either way:
+   * live while the guests are here, the stored summary after the retention
+   * purge. Hosts see the whole wedding; a contributor sees only their own
+   * guests, and nothing once they're gone.
+   */
+  private async summaryFor(
+    member: WeddingMember,
+    stored: Prisma.JsonValue | null,
+    state: WeddingState,
+  ) {
+    const contributor = member.role === 'contributor';
+    if (stored) return contributor ? null : stored;
+    if (state !== 'past') return null;
+    return guestSummary(this.db, member.weddingId, {
+      ...(contributor && {
+        contributor: {
+          memberId: member.id,
+          invitationIds: member.allowedInvitationIds,
+        },
       }),
     });
   }
@@ -260,20 +465,21 @@ export class WeddingsService {
       select: { id: true },
     });
   }
+}
 
-  private async assertTrack(musicTrackId?: string | null): Promise<void> {
-    if (!musicTrackId) return;
-    const track = await this.db.musicTrack.findFirst({
-      where: { id: musicTrackId, active: true },
-      select: { id: true },
-    });
-    if (!track) {
-      throw validationFailed(
-        'musicTrackId',
-        'Pick a track from the library, or choose no music.',
-      );
-    }
+/**
+ * Upcoming first, by the next event (a wedding whose events just went by sorts
+ * by its last one, so it stays at the top for its last week; one with no dates
+ * goes last). Then past weddings, the most recent first.
+ */
+function switcherOrder(a: WeddingListItemEntity, b: WeddingListItemEntity) {
+  if (a.state !== b.state) return a.state === 'upcoming' ? -1 : 1;
+  if (a.state === 'past') {
+    return (b.lastEventDate ?? '').localeCompare(a.lastEventDate ?? '');
   }
+  const key = (w: WeddingListItemEntity) =>
+    w.nextEventDate ?? w.lastEventDate ?? '9999-12-31';
+  return key(a).localeCompare(key(b));
 }
 
 function toWeddingEntity(wedding: Wedding, role: WeddingRole): WeddingEntity {

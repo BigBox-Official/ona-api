@@ -5,15 +5,16 @@ import { RedisService } from '@shared/redis/redis.service';
 import { redisUnavailable } from '@shared/redis/redis-unavailable';
 import { validationFailed } from '@utils/functions/validation-failed';
 import type { GuestInvitation } from './guest-links.service';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 const COOKIE_PREFIX = 'ona_unlock_';
-const COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+const COOKIE_MAX_AGE_SECONDS = TimeHelpers.daysToSeconds(30);
 /** Wrong codes allowed from one address per invitation in the window. */
 const MAX_FAILURES_PER_IP = 10;
 /** Wrong codes allowed per invitation from everyone, so a botnet can't walk the ~92,000 codes. */
 const MAX_FAILURES_PER_INVITATION = 300;
-const FAILURE_WINDOW_SECONDS = 15 * 60;
-const INVITATION_WINDOW_SECONDS = 60 * 60;
+const FAILURE_WINDOW_SECONDS = TimeHelpers.minutesToSeconds(15);
+const INVITATION_WINDOW_SECONDS = TimeHelpers.hoursToSeconds(1);
 
 /** "adire gold 27", "Adire-Gold-27" and "ADIREGOLD27" all match. */
 const normalizeCode = (code: string) =>

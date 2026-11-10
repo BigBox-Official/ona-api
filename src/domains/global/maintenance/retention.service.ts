@@ -1,11 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, type Retention } from '@prisma-generated/client';
 import { ExportsService } from '@domains/public/exports/exports.service';
-import { parseSongRequest, todayIn } from '@ona-domain/guest-reply';
-import {
-  eventLabel,
-  type InvitationKind,
-} from '@ona-domain/invitation-content';
+import { KeepsakesService } from '@domains/public/keepsakes/keepsakes.service';
+import { guestSummary } from '@domains/public/weddings/utils/guest-summary';
+import { todayIn } from '@ona-domain/guest-reply';
+import { purgeDate } from '@ona-domain/wedding-dates';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { EmailService } from '@shared/email/email.service';
@@ -19,12 +18,8 @@ import {
   settingsOf,
 } from '@domains/global/notifications/utils/recipients';
 import { fullDate } from '@domains/guest/invite-render/template/format';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
-const MONTHS: Record<Exclude<Retention, 'keep'>, number> = {
-  three_months: 3,
-  six_months: 6,
-  one_year: 12,
-};
 const REMINDER_DAYS = [30, 7] as const;
 /**
  * Days the purge waits for a failed email before deleting anyway. The couple
@@ -32,18 +27,7 @@ const REMINDER_DAYS = [30, 7] as const;
  * data much past the promised date isn't an option.
  */
 export const EMAIL_RETRY_DAYS = 7;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** YYYY-MM-DD plus whole months, the day clamped to the month's end. */
-export function addMonths(date: string, months: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  const first = new Date(Date.UTC(y, m - 1 + months, 1));
-  const lastDay = new Date(
-    Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
-  ).getUTCDate();
-  first.setUTCDate(Math.min(d, lastDay));
-  return first.toISOString().slice(0, 10);
-}
+const DAY_MS = TimeHelpers.daysToMs(1);
 
 const daysBetween = (from: string, to: string) =>
   Math.round(
@@ -62,6 +46,7 @@ export class RetentionService {
   constructor(
     private readonly db: DatabaseService,
     private readonly exports: ExportsService,
+    private readonly keepsakes: KeepsakesService,
     private readonly delivery: DeliveryService,
     private readonly notices: EventNoticesService,
     private readonly email: EmailService,
@@ -77,14 +62,12 @@ export class RetentionService {
     if (retention === 'keep') return null;
     const events = await this.db.invitation.findMany({
       where: { weddingId, deletedAt: null },
-      select: { date: true, noDateYet: true },
+      select: { date: true },
     });
-    if (!events.length || events.some((e) => !e.date)) return null;
-    const last = events
-      .map((e) => toDateOnly(e.date) as string)
-      .sort()
-      .at(-1) as string;
-    return addMonths(last, MONTHS[retention]);
+    return purgeDate(
+      events.map((e) => toDateOnly(e.date)),
+      retention,
+    );
   }
 
   async run(now = new Date()) {
@@ -185,7 +168,9 @@ export class RetentionService {
         {
           title: couple,
           body: `Your guest list will be deleted on ${fullDate(deleteOn)} (in ${left} day${left === 1 ? '' : 's'}). Download it now, or choose Keep in Privacy & data.`,
-          path: `/weddings/${weddingId}/export`,
+          weddingId,
+          // Home, where the deadline banner offers the download and Keep.
+          path: `/weddings/${weddingId}`,
         },
       );
     }
@@ -242,7 +227,9 @@ export class RetentionService {
       );
     }
 
-    const summary = await this.summary(weddingId);
+    const summary = await guestSummary(this.db, weddingId, {
+      deletedOn: new Date(),
+    });
     await this.db.$transaction([
       this.db.party.deleteMany({ where: { weddingId } }),
       this.db.wedding.update({
@@ -257,6 +244,8 @@ export class RetentionService {
         },
       }),
     ]);
+    // A keepsake holds the same names and notes: it goes with them.
+    await this.keepsakes.forgetWedding(weddingId);
 
     // Anyone who didn't get the file by email hears that the guests are gone.
     const missed = hosts.filter(
@@ -277,86 +266,10 @@ export class RetentionService {
         {
           title: couple,
           body: 'Your guest list was deleted as planned. We couldn’t email you a copy.',
+          weddingId,
           path: `/weddings/${weddingId}`,
         },
       );
     }
-  }
-
-  /**
-   * What's left after the guests go: counts per event and the top songs.
-   * Nothing in it identifies anyone.
-   */
-  private async summary(weddingId: string) {
-    const events = await this.db.$queryRaw<
-      {
-        invitation_id: string;
-        kind: string;
-        name: string | null;
-        invited: number;
-        attending: number;
-        declined: number;
-        adults: number;
-        children: number;
-      }[]
-    >`
-      SELECT i.id AS invitation_id, i.kind, i.name,
-        count(DISTINCT pi.id)::int AS invited,
-        count(DISTINCT pi.id) FILTER (WHERE pi.response = 'attending')::int AS attending,
-        count(DISTINCT pi.id) FILTER (WHERE pi.response = 'declined')::int AS declined,
-        count(a.member_id) FILTER (WHERE pi.response = 'attending' AND m.type = 'adult')::int AS adults,
-        count(a.member_id) FILTER (WHERE pi.response = 'attending' AND m.type = 'child')::int AS children
-      FROM invitations i
-      LEFT JOIN party_invitations pi ON pi.invitation_id = i.id
-      LEFT JOIN parties p ON p.id = pi.party_id AND p.deleted_at IS NULL
-      LEFT JOIN attendees a ON a.party_invitation_id = pi.id
-      LEFT JOIN members m ON m.id = a.member_id
-      WHERE i.wedding_id = ${weddingId}::uuid AND i.deleted_at IS NULL AND (pi.id IS NULL OR p.id IS NOT NULL)
-      GROUP BY i.id, i.kind, i.name, i.position
-      ORDER BY i.position`;
-
-    const records = await this.db.partyInvitation.findMany({
-      where: {
-        party: { weddingId, deletedAt: null },
-        response: 'attending',
-        song: { not: Prisma.DbNull },
-      },
-      select: { song: true },
-    });
-    const songs = new Map<
-      string,
-      { title: string; artist: string | null; requests: number }
-    >();
-    for (const { song } of records) {
-      const parsed = parseSongRequest(song);
-      if (!parsed) continue;
-      const key = parsed.providerId
-        ? `${parsed.provider}:${parsed.providerId}`
-        : parsed.rawText.toLowerCase();
-      const entry = songs.get(key) ?? {
-        title: parsed.title ?? parsed.rawText,
-        artist: parsed.artist ?? null,
-        requests: 0,
-      };
-      entry.requests++;
-      songs.set(key, entry);
-    }
-
-    return {
-      guestsDeletedOn: new Date().toISOString(),
-      events: events.map((e) => ({
-        invitationId: e.invitation_id,
-        label: eventLabel({ kind: e.kind as InvitationKind, name: e.name }),
-        partiesInvited: e.invited,
-        partiesAttending: e.attending,
-        partiesDeclined: e.declined,
-        peopleComing: e.adults + e.children,
-        adults: e.adults,
-        children: e.children,
-      })),
-      topSongs: [...songs.values()]
-        .sort((a, b) => b.requests - a.requests)
-        .slice(0, 10),
-    };
   }
 }

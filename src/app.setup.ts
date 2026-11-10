@@ -1,4 +1,4 @@
-import { VersioningType } from '@nestjs/common';
+import { type Type, VersioningType } from '@nestjs/common';
 import { HttpAdapterHost, Reflector } from '@nestjs/core';
 import type { NestNodeApplication } from '@nestjs/platform-node';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -10,13 +10,25 @@ import { TrimStringsPipe } from '@common/pipes/transforms/trim-string/trim-strin
 import { createValidationPipe } from '@common/pipes/validation/global-validation/global-validation.pipe';
 import { GlobalResponseInterceptor } from '@common/interceptors/global-response/global-response.interceptor';
 import { LoggerAuthContextInterceptor } from '@common/interceptors/logger-auth-context/logger-auth-context.interceptor';
+import { ADMIN_MODULES } from '@domains/admin/admin.module';
+import { ACCOUNT_MODULES, GLOBAL_MODULES } from '@domains/global/global.module';
+import { GuestModule } from '@domains/guest/guest.module';
+import { PUBLIC_MODULES } from '@domains/public/public.module';
 import { CustomConfigService } from '@shared/config/config.service';
 import { LoggerService } from '@shared/logger/logger.service';
 import { Constants } from '@utils/constants/constants';
 import { isAllowedOrigin } from '@utils/cors/allowedOrigins';
 
+export interface SetupOptions {
+  /** Modules whose routes also go in the app document: the e2e tests' probes. */
+  extraAppDocModules?: Type<unknown>[];
+}
+
 /** Everything that shapes HTTP behaviour, shared by `main.ts` and the e2e tests. */
-export function setupApp(app: NestNodeApplication): void {
+export function setupApp(
+  app: NestNodeApplication,
+  options: SetupOptions = {},
+): void {
   const adapterHost = app.get(HttpAdapterHost);
   const { production } = app.get(CustomConfigService).env;
 
@@ -24,7 +36,9 @@ export function setupApp(app: NestNodeApplication): void {
   // Known trade-off, to revisit after the last milestone: the adapter answers
   // paths outside this prefix itself, in plain text with the path echoed, and
   // misses our filter. Guest pages stay under it until then.
-  app.setGlobalPrefix('api');
+  app.setGlobalPrefix('api', {
+    exclude: ['i/*', 'r/*', 'h/*', 'preview/*', 'assets/*'],
+  });
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.enableCors({
     origin: (origin, callback) =>
@@ -49,30 +63,80 @@ export function setupApp(app: NestNodeApplication): void {
   );
   app.enableShutdownHooks();
 
-  if (!production) {
-    const config = new DocumentBuilder()
-      .setTitle('Ona API')
-      .setVersion('1.0')
-      .addBearerAuth(
-        {
-          type: 'http',
-          scheme: 'bearer',
-          bearerFormat: 'JWT',
-          description: 'Enter JWT token',
-        },
-        'access-token',
-      )
-      .addSecurityRequirements('access-token')
-      .build();
+  if (!production) setupApiDocs(app, options);
+}
 
-    SwaggerModule.setup(
-      'api-docs',
-      app,
-      SwaggerModule.createDocument(app, config),
-      {
-        jsonDocumentUrl: 'api-docs/swagger/api-json',
-        swaggerOptions: { persistAuthorization: true },
-      },
-    );
+interface ApiDocument {
+  path: string;
+  title: string;
+  description: string;
+  modules: Type<unknown>[];
+  /** Signed-in routes: adds the bearer scheme and requires it by default. */
+  signedIn: boolean;
+}
+
+/**
+ * One OpenAPI document per client, so each generates an SDK with only the
+ * routes it may call (the `of-backend` set-up): the couple's apps, the admin
+ * portal, and the guest invite (a separately hosted front end, say Next.js).
+ * Sign-in and account routes are in both signed-in documents. Not in production.
+ */
+export const API_DOCUMENTS: ApiDocument[] = [
+  {
+    path: 'api-docs',
+    title: 'Ona API',
+    description:
+      'For the couple’s apps (Expo and Angular): accounts, weddings, invitations, the guest book, the dashboard, hosts and helpers.',
+    modules: [...GLOBAL_MODULES, ...PUBLIC_MODULES],
+    signedIn: true,
+  },
+  {
+    path: 'admin-api-docs',
+    title: 'Ona Admin API',
+    description:
+      'For the admin portal: platform admin routes (ADMIN role), plus sign-in, the account and health. Guide: docs/ADMIN-API.md.',
+    modules: [...ADMIN_MODULES, ...ACCOUNT_MODULES],
+    signedIn: true,
+  },
+  {
+    path: 'guest-api-docs',
+    title: 'Ona Guest API',
+    description:
+      'For the guest invite: page data as JSON, replies, the opened beacon, unlocking a code and song search. No account; personal and edit links carry their own token. The server-rendered pages (/i/…) aren’t listed: they’re HTML.',
+    modules: [GuestModule],
+    signedIn: false,
+  },
+];
+
+function setupApiDocs(app: NestNodeApplication, options: SetupOptions): void {
+  for (const doc of API_DOCUMENTS) {
+    const builder = new DocumentBuilder()
+      .setTitle(doc.title)
+      .setDescription(doc.description)
+      .setVersion('1.0');
+    if (doc.signedIn) {
+      builder
+        .addBearerAuth(
+          {
+            type: 'http',
+            scheme: 'bearer',
+            bearerFormat: 'JWT',
+            description: 'Enter JWT token',
+          },
+          'access-token',
+        )
+        .addSecurityRequirements('access-token');
+    }
+    const extra =
+      doc.path === 'api-docs' ? (options.extraAppDocModules ?? []) : [];
+    // Only the listed modules' own controllers: no deep scan, since a module
+    // that imports another (guest → invitations) would pull its routes in.
+    const document = SwaggerModule.createDocument(app, builder.build(), {
+      include: [...doc.modules, ...extra],
+    });
+    SwaggerModule.setup(doc.path, app, document, {
+      jsonDocumentUrl: `${doc.path}/swagger/api-json`,
+      swaggerOptions: { persistAuthorization: true },
+    });
   }
 }

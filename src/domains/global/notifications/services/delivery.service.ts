@@ -18,6 +18,11 @@ export interface Message {
   body: string;
   /** Where the app opens: "/weddings/{id}/parties/{partyId}". */
   path: string;
+  /**
+   * The wedding it's about, so tapping it can switch wedding first. Null only
+   * for a message about several weddings (the digest).
+   */
+  weddingId: string | null;
 }
 
 interface DeliverData extends Message {
@@ -125,7 +130,10 @@ export class DeliveryService implements OnModuleInit {
         to: token,
         title: message.title,
         body: message.body,
-        data: { path: message.path },
+        data: {
+          path: message.path,
+          ...(message.weddingId && { weddingId: message.weddingId }),
+        },
       })),
     );
     const gone: string[] = [];

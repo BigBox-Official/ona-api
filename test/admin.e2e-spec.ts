@@ -1,0 +1,531 @@
+import {
+  clearDatabase,
+  createTestApp,
+  signInWithPhone,
+  type SignedIn,
+  type TestContext,
+} from './support/test-app';
+
+const ADMIN_PHONE = '+2348010000001';
+const OTHER_ADMIN_PHONE = '+2348010000002';
+const OWNER_PHONE = '+2348012345678';
+const USER_PHONE = '+2348087654321';
+const BROWSER =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15';
+
+type Body = Record<string, any>;
+
+const TRACK = {
+  title: 'A Thousand Years',
+  version: 'Solo piano',
+  durationSec: 214,
+  sampleUrl: 'https://cdn.example.com/music/thousand-years-sample.aac',
+  opusUrl: 'https://cdn.example.com/music/thousand-years.opus',
+  aacUrl: 'https://cdn.example.com/music/thousand-years.aac',
+  license: 'Licensed from Example Music, 2026–2028',
+};
+
+describe('Platform admin (e2e)', () => {
+  let ctx: TestContext;
+  let admin: SignedIn;
+  let owner: SignedIn;
+  let weddingId: string;
+  let trad: string;
+
+  /** Signs in, is made an admin, then signs in again so the token says so. */
+  async function signInAsAdmin(phone: string): Promise<SignedIn> {
+    const first = await signInWithPhone(ctx, phone);
+    await ctx.db.user.update({
+      where: { id: first.userId },
+      data: { role: 'ADMIN' },
+    });
+    return signInWithPhone(ctx, phone);
+  }
+
+  const get = (path: string, who: SignedIn = admin) =>
+    ctx.http().get(`/api/v1/admin${path}`).set(who.auth);
+
+  beforeEach(async () => {
+    ctx = await createTestApp();
+    await clearDatabase(ctx.db, ctx.redis);
+    admin = await signInAsAdmin(ADMIN_PHONE);
+    owner = await signInWithPhone(ctx, OWNER_PHONE);
+    const res = await ctx
+      .http()
+      .post('/api/v1/weddings')
+      .set(owner.auth)
+      .send({
+        nameA: 'Tolu',
+        nameB: 'Marco',
+        timezone: 'Africa/Lagos',
+        events: [{ kind: 'traditional', date: '2027-06-11' }],
+      })
+      .expect(201);
+    weddingId = res.body.data.id;
+    trad = res.body.data.invitations[0].id;
+    const draft = await ctx
+      .http()
+      .get(`/api/v1/invitations/${trad}/draft`)
+      .set(owner.auth)
+      .expect(200);
+    const content = draft.body.data.content as Body;
+    await ctx
+      .http()
+      .put(`/api/v1/invitations/${trad}/draft`)
+      .set(owner.auth)
+      .send({ ...content, where: { ...content.where, venue: 'Ọ̀rẹ́ Gardens' } })
+      .expect(200);
+    await ctx
+      .http()
+      .post(`/api/v1/invitations/${trad}/publish`)
+      .set(owner.auth)
+      .expect(200);
+  });
+
+  afterEach(async () => {
+    await ctx.app.close();
+  });
+
+  async function addGuest(party: Body = {}) {
+    const res = await ctx
+      .http()
+      .post(`/api/v1/weddings/${weddingId}/parties`)
+      .set(owner.auth)
+      .send({
+        name: 'Mr & Mrs Okafor',
+        phone: '+2348031234567',
+        email: 'amara@example.com',
+        allowance: 1,
+        members: [{ name: 'Amara Okafor' }, { name: 'Chidi Okafor' }],
+        invitationIds: [trad],
+        ...party,
+      })
+      .expect(201);
+    return res.body.data as Body;
+  }
+
+  async function adminLogs(operation: string) {
+    const res = await get(
+      `/audit-logs?action=admin&operation=${operation}`,
+    ).expect(200);
+    return res.body.data as Body[];
+  }
+
+  describe('access', () => {
+    it('is for platform admins only', async () => {
+      await ctx.http().get('/api/v1/admin/stats').expect(401);
+      const res = await get('/stats', owner).expect(403);
+      expect(res.body.code).toBe('FORBIDDEN');
+      await get('/stats').expect(200);
+    });
+
+    it('rechecks the role in the database, so a demotion applies at once', async () => {
+      const other = await signInAsAdmin(OTHER_ADMIN_PHONE);
+      await get('/stats', other).expect(200);
+      await ctx
+        .http()
+        .patch(`/api/v1/admin/users/${other.userId}/role`)
+        .set(admin.auth)
+        .send({ role: 'USER' })
+        .expect(200);
+      // Their token still says ADMIN for up to 15 minutes; the database doesn't.
+      await get('/stats', other).expect(403);
+    });
+
+    it('never lets an admin change, suspend or delete their own account', async () => {
+      const role = await ctx
+        .http()
+        .patch(`/api/v1/admin/users/${admin.userId}/role`)
+        .set(admin.auth)
+        .send({ role: 'USER' })
+        .expect(409);
+      expect(role.body.code).toBe('CANNOT_ACT_ON_SELF');
+      await ctx
+        .http()
+        .post(`/api/v1/admin/users/${admin.userId}/suspend`)
+        .set(admin.auth)
+        .send({ reason: 'Testing' })
+        .expect(409);
+      await ctx
+        .http()
+        .delete(`/api/v1/admin/users/${admin.userId}`)
+        .set(admin.auth)
+        .send({ confirm: 'DELETE' })
+        .expect(409);
+    });
+  });
+
+  it('counts the platform', async () => {
+    await addGuest();
+    const res = await get('/stats').expect(200);
+    const stats = res.body.data as Body;
+    expect(stats.users).toMatchObject({
+      total: 2,
+      active: 2,
+      admins: 1,
+      suspended: 0,
+      newLast7Days: 2,
+    });
+    expect(stats.weddings).toMatchObject({ total: 1, active: 1, suspended: 0 });
+    expect(stats.invitations).toEqual({ live: 1, draft: 0 });
+    expect(stats.guests).toMatchObject({ parties: 1, people: 2 });
+  });
+
+  describe('users', () => {
+    it('lists and searches accounts, newest first, a page at a time', async () => {
+      const user = await signInWithPhone(ctx, USER_PHONE);
+      const page1 = await get('/users?limit=2').expect(200);
+      expect(page1.body.pagination).toMatchObject({
+        total: 3,
+        limit: 2,
+        hasNextPage: true,
+      });
+      expect((page1.body.data as Body[]).map((u) => u.id)).toEqual([
+        user.userId,
+        owner.userId,
+      ]);
+      const page2 = await get(
+        `/users?limit=2&cursor=${page1.body.pagination.nextCursor}`,
+      ).expect(200);
+      expect((page2.body.data as Body[]).map((u) => u.id)).toEqual([
+        admin.userId,
+      ]);
+
+      // A phone number however it's typed.
+      const byPhone = await get('/users?search=0808 765 4321').expect(200);
+      expect((byPhone.body.data as Body[]).map((u) => u.id)).toEqual([
+        user.userId,
+      ]);
+      const admins = await get('/users?role=ADMIN').expect(200);
+      expect((admins.body.data as Body[]).map((u) => u.id)).toEqual([
+        admin.userId,
+      ]);
+    });
+
+    it('shows an account’s devices and weddings, never a credential', async () => {
+      const res = await get(`/users/${owner.userId}`).expect(200);
+      const user = res.body.data as Body;
+      expect(user).toMatchObject({
+        phone: OWNER_PHONE,
+        status: 'active',
+        providers: ['phone'],
+        weddings: 1,
+      });
+      expect(user.sessions).toHaveLength(1);
+      expect(user.memberships).toEqual([
+        expect.objectContaining({
+          weddingId,
+          nameA: 'Tolu',
+          role: 'owner',
+          weddingStatus: 'active',
+        }),
+      ]);
+      const raw = JSON.stringify(res.body);
+      expect(raw).not.toMatch(/refreshTokenHash|codeHash|token/i);
+    });
+
+    it('suspends an account: signed out everywhere, sign-in refused, until lifted', async () => {
+      const user = await signInWithPhone(ctx, USER_PHONE);
+      await ctx.http().get('/api/v1/me').set(user.auth).expect(200);
+
+      const res = await ctx
+        .http()
+        .post(`/api/v1/admin/users/${user.userId}/suspend`)
+        .set(admin.auth)
+        .send({ reason: 'Spam invitations' })
+        .expect(200);
+      expect(res.body.data).toMatchObject({
+        status: 'suspended',
+        suspendedReason: 'Spam invitations',
+        sessions: [],
+      });
+      await ctx.http().get('/api/v1/me').set(user.auth).expect(401);
+
+      await ctx
+        .http()
+        .post('/api/v1/auth/phone/start')
+        .send({ phone: USER_PHONE, purpose: 'signin' })
+        .expect(204);
+      const refused = await ctx
+        .http()
+        .post('/api/v1/auth/phone/verify')
+        .send({
+          phone: USER_PHONE,
+          code: ctx.messaging.lastCode(USER_PHONE),
+          purpose: 'signin',
+          platform: 'ios',
+        })
+        .expect(403);
+      expect(refused.body.code).toBe('ACCOUNT_SUSPENDED');
+
+      const [log] = await adminLogs('user.suspended');
+      expect(log).toMatchObject({
+        actorUserId: admin.userId,
+        meta: { userId: user.userId, reason: 'Spam invitations' },
+      });
+
+      await ctx
+        .http()
+        .delete(`/api/v1/admin/users/${user.userId}/suspend`)
+        .set(admin.auth)
+        .expect(200);
+      await signInWithPhone(ctx, USER_PHONE);
+    });
+
+    it('won’t suspend or delete another admin until they’re demoted', async () => {
+      const other = await signInAsAdmin(OTHER_ADMIN_PHONE);
+      const res = await ctx
+        .http()
+        .post(`/api/v1/admin/users/${other.userId}/suspend`)
+        .set(admin.auth)
+        .send({ reason: 'Left the team' })
+        .expect(409);
+      expect(res.body.code).toBe('TARGET_IS_ADMIN');
+      await ctx
+        .http()
+        .delete(`/api/v1/admin/users/${other.userId}`)
+        .set(admin.auth)
+        .send({ confirm: 'DELETE' })
+        .expect(409);
+    });
+
+    it('promotes an active account; the role reaches its token at the next sign-in or refresh', async () => {
+      const user = await signInWithPhone(ctx, USER_PHONE);
+      await ctx
+        .http()
+        .patch(`/api/v1/admin/users/${user.userId}/role`)
+        .set(admin.auth)
+        .send({ role: 'ADMIN' })
+        .expect(200);
+      await get('/stats', user).expect(403);
+      const again = await signInWithPhone(ctx, USER_PHONE);
+      await get('/stats', again).expect(200);
+      const [log] = await adminLogs('user.role_changed');
+      expect(log.meta).toMatchObject({ from: 'USER', to: 'ADMIN' });
+    });
+
+    it('signs an account out of every device', async () => {
+      const user = await signInWithPhone(ctx, USER_PHONE);
+      const res = await ctx
+        .http()
+        .post(`/api/v1/admin/users/${user.userId}/sign-out`)
+        .set(admin.auth)
+        .expect(200);
+      expect(res.body.data).toEqual({ count: 1 });
+      await ctx.http().get('/api/v1/me').set(user.auth).expect(401);
+    });
+
+    it('deletes an account the way DELETE /me does', async () => {
+      await ctx
+        .http()
+        .delete(`/api/v1/admin/users/${owner.userId}`)
+        .set(admin.auth)
+        .send({ confirm: 'DELETE' })
+        .expect(204);
+      const res = await get(`/users/${owner.userId}`).expect(200);
+      expect(res.body.data.status).toBe('deleted');
+      const wedding = await get(`/weddings/${weddingId}`).expect(200);
+      expect(wedding.body.data.status).toBe('offline');
+      await ctx.http().get('/i/tolu-marco/trad').expect(404);
+    });
+  });
+
+  describe('weddings', () => {
+    it('lists and shows weddings with their events and reply counts', async () => {
+      await addGuest();
+      const list = await get('/weddings?search=marco').expect(200);
+      expect(list.body.data).toEqual([
+        expect.objectContaining({
+          id: weddingId,
+          status: 'active',
+          state: 'upcoming',
+          nextEventDate: '2027-06-11',
+          owner: { userId: owner.userId, name: null },
+          invitationCount: 1,
+          liveInvitationCount: 1,
+          partyCount: 1,
+        }),
+      ]);
+
+      const res = await get(`/weddings/${weddingId}`).expect(200);
+      const detail = res.body.data as Body;
+      expect(detail.counts).toMatchObject({ parties: 1, people: 2 });
+      expect(detail.members).toEqual([
+        expect.objectContaining({ userId: owner.userId, role: 'owner' }),
+      ]);
+      expect(detail.invitations).toEqual([
+        expect.objectContaining({
+          id: trad,
+          state: 'live',
+          date: '2027-06-11',
+          url: expect.stringMatching(/\/i\/tolu-marco\/trad$/),
+          replies: { invited: 1, attending: 0, declined: 0, awaiting: 1 },
+        }),
+      ]);
+    });
+
+    it('shows the full guest list, logs the look, and leaves out link tokens', async () => {
+      const guest = await addGuest();
+      const res = await get(`/weddings/${weddingId}/parties`).expect(200);
+      const [party] = res.body.data as Body[];
+      expect(party).toMatchObject({
+        id: guest.id,
+        phone: '+2348031234567',
+        email: 'amara@example.com',
+        members: [
+          expect.objectContaining({ name: 'Amara Okafor', position: 0 }),
+          expect.objectContaining({ name: 'Chidi Okafor', position: 1 }),
+        ],
+        invitations: [
+          expect.objectContaining({
+            invitationId: trad,
+            response: 'none',
+            attending: 0,
+          }),
+        ],
+      });
+      expect(JSON.stringify(res.body)).not.toContain(
+        guest.invitations[0].token,
+      );
+
+      await get(`/weddings/${weddingId}/parties?search=chidi`).expect(200);
+      const logs = await adminLogs('wedding.guests_viewed');
+      expect(logs.map((log) => log.meta)).toEqual([
+        expect.objectContaining({ weddingId, parties: 1, searched: true }),
+        expect.objectContaining({ weddingId, parties: 1, searched: false }),
+      ]);
+      // The search term itself is never logged: it can be a guest's name.
+      expect(JSON.stringify(logs)).not.toContain('chidi');
+    });
+
+    it('suspends a wedding: guest links 404, hosts read-only, until lifted', async () => {
+      const guest = await addGuest();
+      const token = guest.invitations[0].token as string;
+      await ctx.http().get('/i/tolu-marco/trad').expect(200);
+
+      await ctx
+        .http()
+        .post(`/api/v1/admin/weddings/${weddingId}/suspend`)
+        .set(admin.auth)
+        .send({ reason: 'Phishing page' })
+        .expect(200);
+
+      await ctx.http().get('/i/tolu-marco/trad').expect(404);
+      await ctx.http().get(`/i/tolu-marco/p/${token}`).expect(404);
+      await ctx
+        .http()
+        .post('/api/v1/public/rsvp')
+        .set('user-agent', BROWSER)
+        .send({
+          token,
+          response: 'declined',
+          members: [{ name: 'Amara Okafor' }],
+        })
+        .expect(404);
+
+      const read = await ctx
+        .http()
+        .get(`/api/v1/weddings/${weddingId}`)
+        .set(owner.auth)
+        .expect(200);
+      expect(read.body.data.suspended).toBe(true);
+      const write = await ctx
+        .http()
+        .patch(`/api/v1/weddings/${weddingId}`)
+        .set(owner.auth)
+        .send({ nameA: 'Tolulope' })
+        .expect(403);
+      expect(write.body.code).toBe('WEDDING_SUSPENDED');
+
+      await ctx
+        .http()
+        .delete(`/api/v1/admin/weddings/${weddingId}/suspend`)
+        .set(admin.auth)
+        .expect(200);
+      await ctx.http().get('/i/tolu-marco/trad').expect(200);
+      const lifted = await ctx
+        .http()
+        .get(`/api/v1/weddings/${weddingId}`)
+        .set(owner.auth)
+        .expect(200);
+      expect(lifted.body.data.suspended).toBe(false);
+    });
+  });
+
+  describe('music', () => {
+    it('adds, turns off and deletes library tracks', async () => {
+      const created = await ctx
+        .http()
+        .post('/api/v1/admin/music')
+        .set(admin.auth)
+        .send(TRACK)
+        .expect(201);
+      const trackId = created.body.data.id as string;
+      expect(created.body.data).toMatchObject({
+        ...TRACK,
+        active: true,
+        invitationCount: 0,
+      });
+
+      const picker = await ctx.http().get('/api/v1/music').expect(200);
+      expect((picker.body.data as Body[]).map((t) => t.id)).toContain(trackId);
+
+      await ctx
+        .http()
+        .patch(`/api/v1/invitations/${trad}`)
+        .set(owner.auth)
+        .send({ musicTrackId: trackId })
+        .expect(200);
+      const inUse = await ctx
+        .http()
+        .delete(`/api/v1/admin/music/${trackId}`)
+        .set(admin.auth)
+        .expect(409);
+      expect(inUse.body.code).toBe('TRACK_IN_USE');
+
+      await ctx
+        .http()
+        .patch(`/api/v1/admin/music/${trackId}`)
+        .set(admin.auth)
+        .send({ active: false })
+        .expect(200);
+      const hidden = await ctx.http().get('/api/v1/music').expect(200);
+      expect((hidden.body.data as Body[]).map((t) => t.id)).not.toContain(
+        trackId,
+      );
+      const all = await get('/music').expect(200);
+      expect(all.body.data).toEqual([
+        expect.objectContaining({
+          id: trackId,
+          active: false,
+          invitationCount: 1,
+        }),
+      ]);
+
+      await ctx
+        .http()
+        .patch(`/api/v1/invitations/${trad}`)
+        .set(owner.auth)
+        .send({ musicTrackId: null })
+        .expect(200);
+      await ctx
+        .http()
+        .delete(`/api/v1/admin/music/${trackId}`)
+        .set(admin.auth)
+        .expect(204);
+      expect((await adminLogs('music.deleted'))[0].meta.title).toBe(
+        TRACK.title,
+      );
+    });
+
+    it('takes https links only', async () => {
+      const res = await ctx
+        .http()
+        .post('/api/v1/admin/music')
+        .set(admin.auth)
+        .send({ ...TRACK, opusUrl: 'http://cdn.example.com/a.opus' })
+        .expect(422);
+      expect(res.body.field).toBe('opusUrl');
+    });
+  });
+});

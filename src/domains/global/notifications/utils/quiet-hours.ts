@@ -1,3 +1,5 @@
+import { TimeHelpers } from '@utils/functions/time-utils';
+
 /** Minutes since local midnight in a zone. */
 export function localMinutes(timezone: string, now: Date): number {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -36,5 +38,5 @@ export function quietDelayMs(
       : current >= start || current < end;
   if (!inside) return 0;
   const minutesLeft = (end - current + 24 * 60) % (24 * 60);
-  return minutesLeft * 60_000;
+  return TimeHelpers.minuteToMs(minutesLeft);
 }

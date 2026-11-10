@@ -16,6 +16,16 @@ export function fullDate(date: string): string {
   }).format(utcDate(date));
 }
 
+/** "12 June 2027": the link preview's date. */
+export function longDate(date: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(utcDate(date));
+}
+
 /** "Sat 12 June 2027". */
 export function shortDate(date: string): string {
   return new Intl.DateTimeFormat('en-GB', {

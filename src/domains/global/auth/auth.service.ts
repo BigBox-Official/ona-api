@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -22,6 +23,13 @@ const PROVIDER_LABELS: Record<AuthProvider, string> = {
   google: 'Google',
   phone: 'your phone number',
 };
+
+export const accountSuspended = () =>
+  new ForbiddenException({
+    code: 'ACCOUNT_SUSPENDED',
+    message:
+      'This account has been suspended. Contact Ona support to find out more.',
+  });
 
 type SignedInUser = { user: User; restored: boolean };
 
@@ -157,6 +165,8 @@ export class AuthService {
         message: 'Sign in to continue.',
       });
     }
+    // Before a restore, so a suspended account deleted in the grace period stays as it is.
+    if (found.user.suspendedAt) throw accountSuspended();
     const { deletedAt } = found.user;
     if (!deletedAt) return { user: found.user, restored: false };
 

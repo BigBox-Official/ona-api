@@ -4,10 +4,10 @@ import { SONG_SEARCH, type SongMatch } from '@ona-domain/guest-reply';
 import { LoggerService } from '@shared/logger/logger.service';
 import { RedisService } from '@shared/redis/redis.service';
 import { type CatalogueSong, SongCatalogue } from './providers/song-provider';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
-const DAY_SECONDS = 24 * 60 * 60;
-const RESULTS_TTL = DAY_SECONDS;
-const ARTWORK_TTL = 7 * DAY_SECONDS;
+const RESULTS_TTL = TimeHelpers.daysToSeconds(1);
+const ARTWORK_TTL = TimeHelpers.weeksToSeconds(1);
 /** Calls to the provider per minute across all instances, under iTunes's ~20. */
 const PROVIDER_CALLS_PER_MINUTE = 18;
 /** Fetched to leave room for duplicates (the same song on several albums). */
@@ -155,12 +155,12 @@ export class SongsService {
 
   /** Shared across instances, so a busy evening can't get the server's address blocked. */
   private async withinBudget(): Promise<boolean> {
-    const minute = Math.floor(Date.now() / 60_000);
+    const minute = Math.floor(Date.now() / TimeHelpers.minuteToMs(1));
     const key = `songs:budget:${this.catalogue.name}:${minute}`;
     const [[, count]] = (await this.redis
       .multi()
       .incr(key)
-      .expire(key, 120)
+      .expire(key, TimeHelpers.minutesToSeconds(2))
       .exec()) as [[Error | null, number], unknown];
     return count <= PROVIDER_CALLS_PER_MINUTE;
   }
@@ -181,7 +181,7 @@ async function fetchImage(
   url: string,
 ): Promise<{ bytes: Buffer; type: string }> {
   const response = await fetch(url, {
-    signal: AbortSignal.timeout(3000),
+    signal: AbortSignal.timeout(TimeHelpers.secondsToMs(3)),
     redirect: 'error',
   });
   const type = response.headers.get('content-type')?.split(';')[0].trim() ?? '';

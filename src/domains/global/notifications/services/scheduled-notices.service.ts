@@ -18,13 +18,14 @@ import {
 } from '../utils/recipients';
 import { DeliveryService } from './delivery.service';
 import { EventNoticesService } from './event-notices.service';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 export const DIGEST_JOB = 'notify:digest';
 export const REPLY_BY_JOB = 'notify:reply-by';
 
 const DIGEST_HOUR = 19;
 const REMINDER_HOUR = 9;
-const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = TimeHelpers.daysToMs(1);
 
 const addDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS)
@@ -87,20 +88,25 @@ export class ScheduledNoticesService implements OnModuleInit {
         `digest:${userId}:${day}`,
         '1',
         'EX',
-        2 * 24 * 3600,
+        TimeHelpers.daysToSeconds(2),
         'NX',
       );
       if (first !== 'OK') continue;
 
       const lines: string[] = [];
+      const withNews: string[] = [];
       for (const member of mine) {
         const line = await this.weddingLine(member, since);
-        if (line)
+        if (line) {
           lines.push(
             `${member.wedding.nameA} & ${member.wedding.nameB}: ${line}`,
           );
+          withNews.push(member.weddingId);
+        }
       }
       if (!lines.length) continue;
+      // News from one wedding opens it; from several, the wedding list.
+      const [only] = withNews.length === 1 ? withNews : [null];
       const settings = settingsOf(mine[0]);
       await this.delivery.toUser(
         {
@@ -111,7 +117,12 @@ export class ScheduledNoticesService implements OnModuleInit {
           quietFrom: settings.quietFrom,
           quietTo: settings.quietTo,
         },
-        { title: 'Today’s replies', body: lines.join('\n'), path: '/' },
+        {
+          title: 'Today’s replies',
+          body: lines.join('\n'),
+          weddingId: only,
+          path: only ? `/weddings/${only}` : '/',
+        },
       );
     }
   }
@@ -222,6 +233,7 @@ export class ScheduledNoticesService implements OnModuleInit {
             which === 'today'
               ? `Replies for the ${event} are due today. ${parties}.`
               : `3 days to the reply-by date for the ${event}. ${parties}.`,
+          weddingId: invitation.weddingId,
           path: `/weddings/${invitation.weddingId}/parties?invitation=${invitation.id}&status=awaiting`,
         },
         wedding.timezone,

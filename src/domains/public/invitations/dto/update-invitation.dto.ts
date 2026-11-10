@@ -3,11 +3,18 @@ import {
   IsEnum,
   IsInt,
   IsOptional,
+  IsUUID,
   Max,
   Min,
   ValidateIf,
 } from 'class-validator';
-import { InvitationAccess, Palette, Theme } from '@prisma-generated/client';
+import {
+  Emblem,
+  InvitationAccess,
+  NameStyle,
+  Palette,
+  Theme,
+} from '@prisma-generated/client';
 import type { InvitationKind } from '@ona-domain/invitation-content';
 import {
   EventDateField,
@@ -40,16 +47,35 @@ export class UpdateInvitationDto {
   @IsEnum(InvitationAccess, { message: 'Choose anyone or code.' })
   access?: InvitationAccess;
 
-  /** Null goes back to the wedding's look. */
-  @ApiPropertyOptional({ enum: Theme, enumName: 'Theme', nullable: true })
+  // The look (DESIGN §19.13). Draft edits: guests see them after "Publish changes".
+
+  @ApiPropertyOptional({ enum: Theme, enumName: 'Theme' })
   @IsOptional()
   @IsEnum(Theme, { message: 'Pick one of the themes.' })
-  themeOverride?: Theme | null;
+  theme?: Theme;
 
-  @ApiPropertyOptional({ enum: Palette, enumName: 'Palette', nullable: true })
+  @ApiPropertyOptional({ enum: Palette, enumName: 'Palette' })
   @IsOptional()
   @IsEnum(Palette, { message: 'Pick one of the palettes.' })
-  paletteOverride?: Palette | null;
+  palette?: Palette;
+
+  @ApiPropertyOptional({ enum: NameStyle, enumName: 'NameStyle' })
+  @IsOptional()
+  @IsEnum(NameStyle, { message: 'Pick one of the name styles.' })
+  nameStyle?: NameStyle;
+
+  @ApiPropertyOptional({ enum: Emblem, enumName: 'Emblem' })
+  @IsOptional()
+  @IsEnum(Emblem, { message: 'Pick one of the emblems.' })
+  emblem?: Emblem;
+
+  /** From GET /music. Null for no music. */
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsUUID('all', {
+    message: 'Pick a track from the library, or choose no music.',
+  })
+  musicTrackId?: string | null;
 
   /** Venue capacity, for the seats meter. Null clears it. Never shown to guests. */
   @ApiPropertyOptional({ minimum: 1, maximum: 100000, nullable: true })

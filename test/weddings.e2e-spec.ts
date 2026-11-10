@@ -10,6 +10,7 @@ import {
   type SignedIn,
   type TestContext,
 } from './support/test-app';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 const OWNER_PHONE = '+2348012345678';
 const OTHER_PHONE = '+2348087654321';
@@ -91,17 +92,24 @@ describe('Weddings and invitations (e2e)', () => {
         slug: 'tolu-marco',
         nameA: 'Tolu',
         nameB: 'Marco',
+        currency: 'NGN',
+        retention: 'six_months',
+        timezone: 'Africa/Lagos',
+        role: 'owner',
+      });
+      // The look lives on each invitation; the wizard's goes on all of them.
+      expect(wedding).not.toHaveProperty('theme');
+      expect(wedding).not.toHaveProperty('musicTrackId');
+      const look = {
         nameStyle: 'great_vibes',
         emblem: 'monogram',
         theme: 'woven',
         palette: 'clay',
-        currency: 'NGN',
-        retention: 'six_months',
-        timezone: 'Africa/Lagos',
         musicTrackId: trackId,
-        role: 'owner',
-      });
+      };
       expect(wedding.invitations).toHaveLength(2);
+      expect(wedding.invitations[0]).toMatchObject(look);
+      expect(wedding.invitations[1]).toMatchObject(look);
       expect(wedding.invitations[0]).toMatchObject({
         slug: 'trad',
         kind: 'traditional',
@@ -310,6 +318,160 @@ describe('Weddings and invitations (e2e)', () => {
       expect(res.body.data[0]).toMatchObject({ id: mine.id, role: 'owner' });
     });
 
+    it('orders the wedding switcher: upcoming by next event, then past, with stats by role', async () => {
+      const day = (n: number) => {
+        const d = new Date();
+        d.setUTCDate(d.getUTCDate() + n);
+        return d.toISOString().slice(0, 10);
+      };
+      /** One date per invitation, in position order; null for no date. */
+      const withDates = async (wedding: Body, dates: (string | null)[]) => {
+        for (const [i, invitation] of (
+          wedding.invitations as Body[]
+        ).entries()) {
+          await ctx.db.invitation.update({
+            where: { id: invitation.id },
+            data: {
+              date: dates[i] ? new Date(`${dates[i]}T00:00:00Z`) : null,
+              noDateYet: !dates[i],
+            },
+          });
+        }
+        return wedding;
+      };
+      const named = (nameA: string, nameB: string) =>
+        createWedding(owner, { nameA, nameB });
+
+      const later = await withDates(await named('Tolu', 'Marco'), [
+        day(40),
+        day(60),
+      ]);
+      const soon = await withDates(await named('Ọlá', 'Ben'), [day(10), null]);
+      // Its event was 3 days ago: still upcoming for its last week.
+      const justDone = await withDates(await named('Ada', 'Chidi'), [
+        day(-3),
+        null,
+      ]);
+      const old = await withDates(await named('Kemi', 'Femi'), [
+        day(-30),
+        day(-29),
+      ]);
+      const older = await withDates(await named('Ngozi', 'Obi'), [
+        day(-90),
+        day(-89),
+      ]);
+      const undated = await withDates(await named('Zara', 'Ian'), [null, null]);
+
+      // Helping on someone else's wedding, with only its white wedding.
+      const other = await signInWithPhone(ctx, OTHER_PHONE);
+      const helping = await withDates(
+        await createWedding(other, { nameA: 'Bisi', nameB: 'Dayo' }),
+        [day(20), day(25)],
+      );
+      const white = helping.invitations[1].id;
+      await ctx.db.weddingMember.create({
+        data: {
+          weddingId: helping.id,
+          userId: owner.userId,
+          role: 'contributor',
+          joinedAt: new Date(),
+          quota: 5,
+          allowedInvitationIds: [white],
+        },
+      });
+      await ctx
+        .http()
+        .post(`/api/v1/weddings/${helping.id}/parties`)
+        .set(owner.auth)
+        .send({ name: 'Mr & Mrs Bello', invitationIds: [white] })
+        .expect(201);
+
+      // Two parties invited to the later wedding, one replied.
+      const trad = later.invitations[0].id;
+      for (const name of ['Okafor family', 'Mr & Mrs Eze']) {
+        await ctx
+          .http()
+          .post(`/api/v1/weddings/${later.id}/parties`)
+          .set(owner.auth)
+          .send({ name, invitationIds: [trad] })
+          .expect(201);
+      }
+      const [record] = await ctx.db.partyInvitation.findMany({
+        where: { invitationId: trad },
+      });
+      await ctx.db.partyInvitation.update({
+        where: { id: record.id },
+        data: { response: 'attending', repliedAt: new Date() },
+      });
+
+      await ctx.db.weddingMember.updateMany({
+        where: { weddingId: older.id, userId: owner.userId },
+        data: { hiddenAt: new Date() },
+      });
+
+      const list = async (query = '') =>
+        (
+          await ctx
+            .http()
+            .get(`/api/v1/weddings${query}`)
+            .set(owner.auth)
+            .expect(200)
+        ).body.data as Body[];
+
+      const weddings = await list();
+      expect(weddings.map((w) => w.id)).toEqual([
+        justDone.id,
+        soon.id,
+        helping.id,
+        later.id,
+        undated.id,
+        old.id,
+      ]);
+      const byId = Object.fromEntries(weddings.map((w) => [w.id, w]));
+      expect(byId[later.id]).toMatchObject({
+        role: 'owner',
+        state: 'upcoming',
+        nextEventDate: day(40),
+        lastEventDate: day(60),
+        hidden: false,
+        stat: { replied: 1, invited: 2 },
+      });
+      expect(byId[justDone.id]).toMatchObject({
+        state: 'upcoming',
+        nextEventDate: null,
+        lastEventDate: day(-3),
+      });
+      // A contributor's dates are their own events', and their stat is their guests.
+      expect(byId[helping.id]).toMatchObject({
+        role: 'contributor',
+        nextEventDate: day(25),
+        stat: { added: 1, quota: 5 },
+      });
+      expect(byId[helping.id].stat).not.toHaveProperty('replied');
+      expect(byId[old.id]).toMatchObject({
+        state: 'past',
+        stat: { replied: 0, invited: 0 },
+      });
+      expect(byId[undated.id]).toMatchObject({
+        state: 'upcoming',
+        nextEventDate: null,
+        lastEventDate: null,
+      });
+
+      const all = await list('?includeHidden=true');
+      expect(all.map((w) => w.id).slice(-2)).toEqual([old.id, older.id]);
+      expect(all.at(-1)).toMatchObject({ hidden: true, state: 'past' });
+
+      // Ignoring case and accents.
+      expect((await list('?search=ola')).map((w) => w.id)).toEqual([soon.id]);
+      expect(await list('?search=nobody')).toEqual([]);
+      await ctx
+        .http()
+        .get('/api/v1/weddings?includeHidden=maybe')
+        .set(owner.auth)
+        .expect(422);
+    });
+
     it("answers 404 for someone else's wedding and its invitations", async () => {
       const wedding = await createWedding();
       const other = await signInWithPhone(ctx, OTHER_PHONE);
@@ -347,6 +509,12 @@ describe('Weddings and invitations (e2e)', () => {
       await ctx
         .http()
         .patch(`/api/v1/weddings/${wedding.id}`)
+        .set(planner.auth)
+        .send({ nameA: 'Tolulope' })
+        .expect(200);
+      await ctx
+        .http()
+        .patch(`/api/v1/invitations/${trad.id}`)
         .set(planner.auth)
         .send({ nameStyle: 'fraunces' })
         .expect(200);
@@ -574,6 +742,125 @@ describe('Weddings and invitations (e2e)', () => {
       expect(again.accessCode).toBe(locked.accessCode);
     });
 
+    it("gives each invitation its own look, and a new one starts with the first one's", async () => {
+      const wedding = await createWedding(owner, {
+        emblem: 'rings',
+        musicTrackId: trackId,
+      });
+      const [trad, white] = wedding.invitations;
+
+      const changed = await ctx
+        .http()
+        .patch(`/api/v1/invitations/${white.id}`)
+        .set(owner.auth)
+        .send({
+          theme: 'indigo',
+          palette: 'forest',
+          nameStyle: 'pinyon',
+          musicTrackId: null,
+        })
+        .expect(200);
+      expect(changed.body.data).toMatchObject({
+        theme: 'indigo',
+        palette: 'forest',
+        nameStyle: 'pinyon',
+        emblem: 'rings',
+        musicTrackId: null,
+      });
+      const untouched = await ctx
+        .http()
+        .get(`/api/v1/invitations/${trad.id}`)
+        .set(owner.auth)
+        .expect(200);
+      expect(untouched.body.data).toMatchObject({
+        theme: 'woven',
+        palette: 'clay',
+        musicTrackId: trackId,
+      });
+
+      const added = await ctx
+        .http()
+        .post(`/api/v1/weddings/${wedding.id}/invitations`)
+        .set(owner.auth)
+        .send({ kind: 'reception', noDateYet: true })
+        .expect(201);
+      expect(added.body.data).toMatchObject({
+        theme: 'woven',
+        palette: 'clay',
+        nameStyle: 'great_vibes',
+        emblem: 'rings',
+        musicTrackId: trackId,
+      });
+
+      const badTrack = await ctx
+        .http()
+        .patch(`/api/v1/invitations/${trad.id}`)
+        .set(owner.auth)
+        .send({ musicTrackId: randomUUID() })
+        .expect(422);
+      expect(badTrack.body.field).toBe('musicTrackId');
+    });
+
+    it("copies one invitation's look to all the others in one go", async () => {
+      const wedding = await createWedding();
+      const [trad] = wedding.invitations;
+      await ctx
+        .http()
+        .post(`/api/v1/weddings/${wedding.id}/invitations`)
+        .set(owner.auth)
+        .send({ kind: 'reception', noDateYet: true })
+        .expect(201);
+      await ctx
+        .http()
+        .patch(`/api/v1/invitations/${trad.id}`)
+        .set(owner.auth)
+        .send({ theme: 'indigo', nameStyle: 'fraunces', emblem: 'chapel' })
+        .expect(200);
+
+      const applyLook = (body: Body, as = owner, weddingId = wedding.id) =>
+        ctx
+          .http()
+          .post(`/api/v1/weddings/${weddingId}/invitations/apply-look`)
+          .set(as.auth)
+          .send(body);
+
+      const res = await applyLook({
+        fromInvitationId: trad.id,
+        fields: ['theme', 'nameStyle'],
+      }).expect(200);
+      const invitations = res.body.data as Body[];
+      expect(invitations).toHaveLength(3);
+      for (const invitation of invitations) {
+        expect(invitation).toMatchObject({
+          theme: 'indigo',
+          nameStyle: 'fraunces',
+        });
+      }
+      // Only the fields asked for.
+      expect(invitations.map((i) => i.emblem)).toEqual([
+        'chapel',
+        'monogram',
+        'monogram',
+      ]);
+
+      const other = await createWedding();
+      const elsewhere = await applyLook(
+        { fromInvitationId: other.invitations[0].id, fields: ['theme'] },
+        owner,
+      ).expect(404);
+      expect(elsewhere.body.field).toBe('fromInvitationId');
+      await applyLook({ fromInvitationId: trad.id, fields: ['colour'] }).expect(
+        422,
+      );
+      await applyLook({ fromInvitationId: trad.id, fields: [] }).expect(422);
+
+      const contributor = await addMember(wedding.id, 'contributor');
+      await applyLook(
+        { fromInvitationId: trad.id, fields: ['theme'] },
+        contributor,
+      ).expect(403);
+    });
+
     it('soft-deletes an invitation, but never the last one', async () => {
       const wedding = await createWedding();
       const [trad, white] = wedding.invitations;
@@ -789,14 +1076,15 @@ describe('Weddings and invitations (e2e)', () => {
       const version = await ctx.db.invitationVersion.findFirstOrThrow();
       expect(version.publishedById).toBe(owner.userId);
       expect(version.content).toMatchObject({
-        nameA: 'Tolu',
-        nameB: 'Marco',
         nameStyle: 'great_vibes',
         theme: 'woven',
         music: { id: trackId, title: 'Ivory Morning' },
         event: { kind: 'traditional', date: '2027-06-11' },
         content: { where: { venue: 'Cathedral Church of Christ' } },
       });
+      // Names and currency are read live, so they aren't frozen in it.
+      expect(version.content).not.toHaveProperty('nameA');
+      expect(version.content).not.toHaveProperty('currency');
 
       // Publishing again with nothing changed keeps the same version.
       await publish(id).expect(200);
@@ -813,7 +1101,17 @@ describe('Weddings and invitations (e2e)', () => {
       await publish(id).expect(200);
       expect((await getDraft(id)).hasUnpublishedChanges).toBe(false);
 
-      // ...and so is a change to the shared names, until the next publish.
+      // ...and so is a change to this invitation's look...
+      await ctx
+        .http()
+        .patch(`/api/v1/invitations/${id}`)
+        .set(owner.auth)
+        .send({ theme: 'indigo' })
+        .expect(200);
+      expect((await getDraft(id)).hasUnpublishedChanges).toBe(true);
+      await publish(id).expect(200);
+
+      // ...but the couple's names show straight away, with nothing to publish.
       await ctx
         .http()
         .patch(`/api/v1/weddings/${wedding.id}`)
@@ -825,9 +1123,14 @@ describe('Weddings and invitations (e2e)', () => {
         .get(`/api/v1/weddings/${wedding.id}`)
         .set(owner.auth)
         .expect(200);
-      expect(detail.body.data.invitations[0].hasUnpublishedChanges).toBe(true);
-      // The draft that was never published isn't "live with changes".
-      expect(detail.body.data.invitations[1].hasUnpublishedChanges).toBe(false);
+      expect(detail.body.data.invitations[0].hasUnpublishedChanges).toBe(false);
+      // The look is no longer a wedding-level field.
+      await ctx
+        .http()
+        .patch(`/api/v1/weddings/${wedding.id}`)
+        .set(owner.auth)
+        .send({ theme: 'indigo' })
+        .expect(422);
 
       // Access applies at once, so it isn't a pending change.
       await publish(id).expect(200);
@@ -839,6 +1142,339 @@ describe('Weddings and invitations (e2e)', () => {
         .expect(200);
       expect(locked.body.data.hasUnpublishedChanges).toBe(false);
       expect(await ctx.db.invitationVersion.count()).toBe(3);
+    });
+  });
+
+  describe('past weddings', () => {
+    const daysAgo = (n: number) => {
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() - n);
+      return new Date(`${d.toISOString().slice(0, 10)}T00:00:00Z`);
+    };
+    /** Moves every event of the wedding to `n` days ago. */
+    const endedDaysAgo = (weddingId: string, n: number) =>
+      ctx.db.invitation.updateMany({
+        where: { weddingId },
+        data: { date: daysAgo(n), noDateYet: false },
+      });
+
+    const join = async (
+      weddingId: string,
+      phone: string,
+      role: 'cohost' | 'planner' | 'contributor',
+      rules: Record<string, unknown> = {},
+    ) => {
+      const user = await signInWithPhone(ctx, phone);
+      const member = await ctx.db.weddingMember.create({
+        data: {
+          weddingId,
+          userId: user.userId,
+          role,
+          joinedAt: new Date(),
+          ...rules,
+        },
+      });
+      return { ...user, memberId: member.id };
+    };
+
+    it('makes a past wedding read-only for every role, and keeps reads, exports, retention and hiding working', async () => {
+      const wedding = await createWedding();
+      const [trad, white] = wedding.invitations;
+      const cohost = await join(wedding.id, '+2348022220001', 'cohost');
+      const planner = await join(wedding.id, '+2348022220002', 'planner');
+      const contributor = await join(
+        wedding.id,
+        '+2348022220003',
+        'contributor',
+        { allowedInvitationIds: [trad.id], quota: 10 },
+      );
+
+      const addParty = async (as: SignedIn, name: string) =>
+        (
+          await ctx
+            .http()
+            .post(`/api/v1/weddings/${wedding.id}/parties`)
+            .set(as.auth)
+            .send({ name, invitationIds: [trad.id] })
+            .expect(201)
+        ).body.data as Body;
+      const hostsGuest = await addParty(owner, 'Okafor family');
+      const helpersGuest = await addParty(contributor, 'Mr & Mrs Bello');
+      await ctx.db.partyInvitation.updateMany({
+        where: { partyId: { in: [hostsGuest.id, helpersGuest.id] } },
+        data: { response: 'attending', repliedAt: new Date() },
+      });
+      const invite = await ctx
+        .http()
+        .post(`/api/v1/weddings/${wedding.id}/members`)
+        .set(owner.auth)
+        .send({ role: 'cohost', displayName: 'Kemi', phone: HELPER_PHONE })
+        .expect(201);
+      const inviteToken = (invite.body.data.inviteUrl as string)
+        .split('/')
+        .at(-1);
+
+      // Six days after: still upcoming, so still editable.
+      await endedDaysAgo(wedding.id, 6);
+      await ctx
+        .http()
+        .patch(`/api/v1/weddings/${wedding.id}`)
+        .set(owner.auth)
+        .send({ nameA: 'Tolulope' })
+        .expect(200);
+
+      await endedDaysAgo(wedding.id, 8);
+      const writes: [SignedIn, string, string, Body?][] = [
+        [owner, 'patch', `/api/v1/weddings/${wedding.id}`, { nameA: 'T' }],
+        [
+          owner,
+          'post',
+          `/api/v1/weddings/${wedding.id}/invitations`,
+          { kind: 'reception', noDateYet: true },
+        ],
+        [owner, 'patch', `/api/v1/invitations/${trad.id}`, { theme: 'indigo' }],
+        [owner, 'delete', `/api/v1/invitations/${white.id}`],
+        [
+          owner,
+          'patch',
+          `/api/v1/invitations/${trad.id}/draft/sections/thanks`,
+          { message: 'Thank you!' },
+        ],
+        [
+          owner,
+          'post',
+          `/api/v1/weddings/${wedding.id}/invitations/apply-look`,
+          { fromInvitationId: trad.id, fields: ['theme'] },
+        ],
+        [
+          owner,
+          'post',
+          `/api/v1/invitations/${trad.id}/open-links`,
+          { label: 'Church group' },
+        ],
+        [
+          owner,
+          'post',
+          `/api/v1/weddings/${wedding.id}/members`,
+          { role: 'planner', displayName: 'Ade', phone: '+2348033334444' },
+        ],
+        [owner, 'delete', `/api/v1/parties/${hostsGuest.id}`],
+        [
+          cohost,
+          'post',
+          `/api/v1/weddings/${wedding.id}/parties/bulk`,
+          {
+            action: 'mark-sent',
+            partyIds: [hostsGuest.id],
+            invitationId: trad.id,
+          },
+        ],
+        [
+          cohost,
+          'patch',
+          `/api/v1/parties/${hostsGuest.id}`,
+          { name: 'The Okafors' },
+        ],
+        [planner, 'post', `/api/v1/invitations/${trad.id}/publish`],
+        [
+          planner,
+          'post',
+          `/api/v1/weddings/${wedding.id}/parties`,
+          { name: 'Late addition' },
+        ],
+        [
+          contributor,
+          'post',
+          `/api/v1/weddings/${wedding.id}/parties`,
+          { name: 'Late addition', invitationIds: [trad.id] },
+        ],
+        [
+          contributor,
+          'patch',
+          `/api/v1/parties/${helpersGuest.id}`,
+          { name: 'The Bellos' },
+        ],
+        [
+          contributor,
+          'post',
+          `/api/v1/parties/${helpersGuest.id}/invitations/${trad.id}/sent`,
+        ],
+      ];
+      for (const [as, method, path, body] of writes) {
+        const req = (ctx.http() as any)[method](path).set(as.auth);
+        const res = await (body ? req.send(body) : req);
+        expect(res.status, `${method} ${path}`).toBe(409);
+        expect(res.body).toMatchObject({
+          code: 'WEDDING_ENDED',
+          message: "This wedding has ended, so it can't be changed.",
+        });
+      }
+      // A helper invited before can't join afterwards.
+      const late = await signInWithPhone(ctx, HELPER_PHONE);
+      await ctx
+        .http()
+        .post('/api/v1/members/join')
+        .set(late.auth)
+        .send({ token: inviteToken })
+        .expect(409);
+
+      // Reads keep working, exports included, until the purge.
+      for (const path of [
+        `/api/v1/weddings/${wedding.id}/invitations`,
+        `/api/v1/invitations/${trad.id}`,
+        `/api/v1/invitations/${trad.id}/draft`,
+        `/api/v1/invitations/${trad.id}/checklist`,
+        `/api/v1/invitations/${trad.id}/open-links`,
+        `/api/v1/weddings/${wedding.id}/parties`,
+        `/api/v1/parties/${hostsGuest.id}`,
+        `/api/v1/parties/${hostsGuest.id}/activity`,
+        `/api/v1/weddings/${wedding.id}/members`,
+        `/api/v1/weddings/${wedding.id}/summary`,
+        `/api/v1/weddings/${wedding.id}/lists/dietary`,
+        `/api/v1/weddings/${wedding.id}/duplicates`,
+        `/api/v1/weddings/${wedding.id}/export?preset=full`,
+      ]) {
+        const res = await ctx.http().get(path).set(owner.auth);
+        expect(res.status, path).toBe(200);
+      }
+      await ctx
+        .http()
+        .post(`/api/v1/weddings/${wedding.id}/realtime-ticket`)
+        .set(owner.auth)
+        .expect(200);
+      await ctx
+        .http()
+        .post(`/api/v1/invitations/${trad.id}/preview-token`)
+        .set(owner.auth)
+        .expect(201);
+
+      // Keep is chosen after the wedding; with anything else it's still a write.
+      await ctx
+        .http()
+        .patch(`/api/v1/weddings/${wedding.id}`)
+        .set(owner.auth)
+        .send({ retention: 'keep' })
+        .expect(200);
+      await ctx
+        .http()
+        .patch(`/api/v1/weddings/${wedding.id}`)
+        .set(owner.auth)
+        .send({ retention: 'one_year', nameB: 'M' })
+        .expect(409);
+
+      // Anyone can hide it from their own list, even now.
+      await ctx
+        .http()
+        .post(`/api/v1/weddings/${wedding.id}/hide`)
+        .set(contributor.auth)
+        .expect(204);
+      const contributorList = await ctx
+        .http()
+        .get('/api/v1/weddings')
+        .set(contributor.auth)
+        .expect(200);
+      expect(contributorList.body.data).toEqual([]);
+      const ownerList = await ctx
+        .http()
+        .get('/api/v1/weddings')
+        .set(owner.auth)
+        .expect(200);
+      expect(ownerList.body.data).toHaveLength(1); // only theirs
+      await ctx
+        .http()
+        .delete(`/api/v1/weddings/${wedding.id}/hide`)
+        .set(contributor.auth)
+        .expect(204);
+      expect(
+        (
+          await ctx
+            .http()
+            .get('/api/v1/weddings')
+            .set(contributor.auth)
+            .expect(200)
+        ).body.data[0],
+      ).toMatchObject({ id: wedding.id, hidden: false, state: 'past' });
+    });
+
+    it('shows each role the past wedding’s summary: hosts all of it, a contributor their own guests', async () => {
+      const wedding = await createWedding();
+      const [trad] = wedding.invitations;
+      const contributor = await join(
+        wedding.id,
+        '+2348022220003',
+        'contributor',
+        { allowedInvitationIds: [trad.id] },
+      );
+      for (const [as, name] of [
+        [owner, 'Okafor family'],
+        [owner, 'Mr & Mrs Eze'],
+        [contributor, 'Mr & Mrs Bello'],
+      ] as const) {
+        await ctx
+          .http()
+          .post(`/api/v1/weddings/${wedding.id}/parties`)
+          .set(as.auth)
+          .send({ name, invitationIds: [trad.id] })
+          .expect(201);
+      }
+      await ctx.db.partyInvitation.updateMany({
+        data: { response: 'attending', repliedAt: new Date() },
+      });
+      const detail = async (as: SignedIn) =>
+        (
+          await ctx
+            .http()
+            .get(`/api/v1/weddings/${wedding.id}`)
+            .set(as.auth)
+            .expect(200)
+        ).body.data as Body;
+
+      // Before it's past there's no summary.
+      expect((await detail(owner)).guestSummary).toBeNull();
+      expect((await detail(owner)).state).toBe('upcoming');
+
+      // An event still without a date keeps the wedding upcoming.
+      await ctx.db.invitation.update({
+        where: { id: trad.id },
+        data: { date: daysAgo(30) },
+      });
+      expect((await detail(owner)).state).toBe('upcoming');
+
+      await endedDaysAgo(wedding.id, 10);
+      const hosts = await detail(owner);
+      expect(hosts.state).toBe('past');
+      expect(hosts.guestSummary).toMatchObject({
+        guestsDeletedOn: null,
+        events: [
+          { invitationId: trad.id, partiesInvited: 3, partiesAttending: 3 },
+          { partiesInvited: 0 },
+        ],
+      });
+      const helper = await detail(contributor);
+      expect(helper.guestSummary).toMatchObject({
+        guestsDeletedOn: null,
+        events: [{ invitationId: trad.id, partiesInvited: 1 }],
+      });
+      expect(helper.guestSummary.events).toHaveLength(1);
+      // The wedding-wide Home is still hosts only.
+      await ctx
+        .http()
+        .get(`/api/v1/weddings/${wedding.id}/summary`)
+        .set(contributor.auth)
+        .expect(403);
+
+      // After the purge: the stored summary for hosts, nothing for the helper.
+      const stored = {
+        guestsDeletedOn: '2028-01-01T03:30:00.000Z',
+        events: [],
+        topSongs: [],
+      };
+      await ctx.db.wedding.update({
+        where: { id: wedding.id },
+        data: { guestSummary: stored },
+      });
+      expect((await detail(owner)).guestSummary).toEqual(stored);
+      expect((await detail(contributor)).guestSummary).toBeNull();
     });
   });
 
@@ -922,7 +1558,8 @@ describe('Weddings and invitations (e2e)', () => {
       await deleteMe(owner);
 
       const later = new Date(
-        Date.now() + (Constants.ACCOUNT_DELETION_GRACE_DAYS + 1) * 86_400_000,
+        Date.now() +
+          TimeHelpers.daysToMs(Constants.ACCOUNT_DELETION_GRACE_DAYS + 1),
       );
       await ctx.app.get(UsersService).purgeDeletedAccounts(later);
 

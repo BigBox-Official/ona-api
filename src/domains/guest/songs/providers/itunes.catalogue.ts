@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { type CatalogueSong, SongCatalogue } from './song-provider';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 const SEARCH_URL = 'https://itunes.apple.com/search';
 const LOOKUP_URL = 'https://itunes.apple.com/lookup';
-const TIMEOUT_MS = 3000;
+const TIMEOUT_MS = TimeHelpers.secondsToMs(3);
 /** The store whose catalogue is searched. The US store carries Afrobeats and amapiano well. */
 const COUNTRY = 'US';
 

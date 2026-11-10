@@ -17,6 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { ApiDoc } from '@common/decorators/api/api.decorator';
 import { CurrentUser } from '@common/decorators/current-user/current-user.decorator';
+import { ApplyLookDto } from './dto/apply-look.dto';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
 import {
   InvitationContentDto,
@@ -66,6 +67,22 @@ export class InvitationsController {
     @Body() dto: CreateInvitationDto,
   ) {
     return this.invitations.create(userId, weddingId, dto);
+  }
+
+  @Post('weddings/:id/invitations/apply-look')
+  @ApiDoc({
+    summary: "Copy one invitation's look to every other invitation",
+    description:
+      'One transaction, so one Undo can put it back. Live invitations show the change after "Publish changes".',
+    type: InvitationEntity,
+    isArray: true,
+  })
+  applyLook(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) weddingId: string,
+    @Body() dto: ApplyLookDto,
+  ) {
+    return this.invitations.applyLook(userId, weddingId, dto);
   }
 
   @Get('invitations/:id')

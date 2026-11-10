@@ -7,6 +7,7 @@ import { type Job, Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { CustomConfigService } from '@shared/config/config.service';
 import { LoggerService } from '@shared/logger/logger.service';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 export type JobHandler = (data: Record<string, unknown>) => Promise<void>;
 
@@ -76,7 +77,7 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
       delay: options.delay,
       jobId: options.jobId,
       attempts: ATTEMPTS,
-      backoff: { type: 'exponential', delay: 30_000 },
+      backoff: { type: 'exponential', delay: TimeHelpers.secondsToMs(30) },
       removeOnComplete: { count: 1000 },
       removeOnFail: { count: 5000 },
     });

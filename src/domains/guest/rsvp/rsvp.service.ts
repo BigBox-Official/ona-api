@@ -9,12 +9,14 @@ import { findDuplicate } from '@domains/public/parties/utils/party-queries';
 import { COUNTED_REPLY } from '@domains/public/open-links/utils/open-link-queries';
 import { partySearchText } from '@ona-domain/guest-book';
 import { replyByPassed, type SongRequest } from '@ona-domain/guest-reply';
+import { eventHasPassed } from '@ona-domain/wedding-dates';
 import { parseGuestPhone } from '@ona-domain/phone';
 import { CustomConfigService } from '@shared/config/config.service';
+import type { PhoneChannel } from '@shared/messaging/messaging.provider';
 import { DatabaseService } from '@shared/database/database.service';
 import { EmailService } from '@shared/email/email.service';
 import { NotifyService } from '@shared/jobs/notify.service';
-import { LiveEventsService } from '@shared/live/live-events.service';
+import { RealtimeEventsService } from '@shared/realtime/realtime-events.service';
 import { LoggerService } from '@shared/logger/logger.service';
 import { MessagingProvider } from '@shared/messaging/messaging.provider';
 import { RedisService } from '@shared/redis/redis.service';
@@ -38,6 +40,7 @@ import type {
   SongRequestDto,
 } from './dto/guest-reply.dto';
 import { GuestReplyEntity } from './entities/guest-reply.entity';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 /** Times the same reply's edit link is re-sent in an hour. Every message is billed. */
 const MAX_EDIT_LINK_RESENDS_PER_HOUR = 3;
@@ -66,6 +69,23 @@ interface ReplyInput {
 
 type Channel = 'phone' | 'email';
 
+/** Where an edit link went, by contact: WhatsApp or SMS for the phone. */
+interface SentEditLink {
+  phone?: PhoneChannel;
+  email?: 'email';
+}
+
+/** The last 4 digits, for "the number ending 4521". */
+export function phoneEnding(phone: string): string {
+  return phone.replace(/\D/g, '').slice(-4);
+}
+
+/** "k•••@example.com": enough to recognise, not enough to learn the address. */
+export function emailHint(email: string): string {
+  const [local, domain] = email.split('@');
+  return `${local.charAt(0)}•••@${domain}`;
+}
+
 /**
  * Guest replies. A personal link updates its party; a new open-link reply makes
  * a party of its own and sends the guest a link to change it later.
@@ -81,7 +101,7 @@ export class RsvpService {
     private readonly redis: RedisService,
     private readonly config: CustomConfigService,
     private readonly logger: LoggerService,
-    private readonly live: LiveEventsService,
+    private readonly realtime: RealtimeEventsService,
     private readonly notify: NotifyService,
   ) {}
 
@@ -119,6 +139,7 @@ export class RsvpService {
   private async personalReply(token: string, input: ReplyInput) {
     const record = await this.links.personal(token);
     if (!record) throw guestLinkNotFound();
+    assertEventNotOver(record.invitation);
     assertPartySize(input, record.party.allowance);
 
     await this.db.$transaction((tx) => this.writeReply(tx, record, input));
@@ -138,6 +159,7 @@ export class RsvpService {
   ) {
     const record = await this.links.edit(editToken);
     if (!record) throw guestLinkNotFound();
+    assertEventNotOver(record.invitation);
     assertPartySize(input, record.party.allowance);
 
     const contact = contactDto
@@ -199,6 +221,7 @@ export class RsvpService {
         message: 'Enter the code from your invitation first.',
       });
     }
+    assertEventNotOver(invitation);
     assertAccepting(link, invitation);
     const contact = toContact(contactDto ?? {});
     assertContact(input, contact, invitation);
@@ -266,26 +289,20 @@ export class RsvpService {
     });
 
     if ('existing' in outcome && outcome.existing) {
-      const sent = await this.resendEditLink(outcome.existing, invitation);
-      throw new ConflictException({
-        code: 'ALREADY_REPLIED',
-        message: sent
-          ? "You've already replied with these details. We've sent you a link to change your reply."
-          : "You've already replied with these details. Use the link we sent you to change your reply.",
-      });
+      throw await this.alreadyReplied(outcome.existing, contact, invitation);
     }
 
     if (!('recordId' in outcome) || !outcome.recordId) {
       throw guestLinkNotFound();
     }
-    this.live.publish(invitation.weddingId, {
+    this.realtime.publish(invitation.weddingId, {
       type: 'party.added',
       partyId: outcome.partyId,
       invitationId: invitation.id,
     });
     await this.announce(invitation, outcome.partyId, input, false);
     if (link.requiresApproval) {
-      this.live.publish(invitation.weddingId, {
+      this.realtime.publish(invitation.weddingId, {
         type: 'approval.pending',
         partyId: outcome.partyId,
         invitationId: invitation.id,
@@ -298,12 +315,13 @@ export class RsvpService {
     const entity = await this.replyEntity(outcome.recordId, {
       withContact: true,
     });
-    entity.editLinkSentTo = await this.sendEditLink(
+    const sent = await this.sendEditLink(
       contact,
       input.members[0].name,
       invitation,
       editToken,
     );
+    entity.editLinkSentTo = Object.keys(sent) as Channel[];
     return entity;
   }
 
@@ -315,7 +333,7 @@ export class RsvpService {
     changed: boolean,
   ) {
     const attending = input.response === 'attending' ? input.members.length : 0;
-    this.live.publish(invitation.weddingId, {
+    this.realtime.publish(invitation.weddingId, {
       type: 'rsvp.updated',
       partyId,
       invitationId: invitation.id,
@@ -464,18 +482,73 @@ export class RsvpService {
   }
 
   /** A new edit link for a reply that already exists, within the resend limit. */
+  /**
+   * The same contact replied before. Their reply isn't touched or shown; a
+   * fresh edit link goes to them instead (DESIGN §19.16). The response names
+   * only the contact that was typed, masked, and never the guest's other one.
+   * The person typing may not own the number, hence "This number has already
+   * replied" rather than "You've already replied".
+   */
+  private async alreadyReplied(
+    existing: { id: string; party: { name: string } & Contact },
+    typed: Contact,
+    invitation: GuestInvitation,
+  ) {
+    const matched: Channel =
+      typed.phone && existing.party.phone === typed.phone ? 'phone' : 'email';
+    const value = (matched === 'phone' ? typed.phone : typed.email) as string;
+    const where =
+      matched === 'phone'
+        ? `the number ending ${phoneEnding(value)}`
+        : emailHint(value);
+    const subject = matched === 'phone' ? 'This number' : 'This email';
+
+    const result = await this.resendEditLink(existing, invitation);
+    const channel = 'sent' in result ? result.sent[matched] : undefined;
+    if (channel) {
+      return new ConflictException({
+        code: 'ALREADY_REPLIED',
+        message: `${subject} has already replied. We've sent a link to change that reply to ${where}.`,
+        sentTo: {
+          channel,
+          ...(matched === 'phone'
+            ? { phoneEnding: phoneEnding(value) }
+            : { emailHint: emailHint(value) }),
+        },
+      });
+    }
+    return new ConflictException({
+      code: 'ALREADY_REPLIED',
+      message: `${subject} has already replied. Use the link we sent to ${where} to change that reply${
+        'retryAfter' in result ? ', or ask for a new one later' : ''
+      }.`,
+      ...('retryAfter' in result && { retryAfter: result.retryAfter }),
+    });
+  }
+
+  /**
+   * A fresh edit link to an earlier open-link guest, at most
+   * `MAX_EDIT_LINK_RESENDS_PER_HOUR`: every message is billed. Over the limit,
+   * says how long until the next one is allowed.
+   */
   private async resendEditLink(
     existing: { id: string; party: { name: string } & Contact },
     invitation: GuestInvitation,
-  ): Promise<boolean> {
+  ): Promise<
+    { sent: SentEditLink } | { retryAfter: number } | { failed: true }
+  > {
     const key = `editlink:resend:${existing.id}`;
     try {
       const count = await this.redis.incr(key);
-      if (count === 1) await this.redis.expire(key, 60 * 60);
-      if (count > MAX_EDIT_LINK_RESENDS_PER_HOUR) return false;
+      if (count === 1)
+        await this.redis.expire(key, TimeHelpers.hoursToSeconds(1));
+      if (count > MAX_EDIT_LINK_RESENDS_PER_HOUR) {
+        const ttl = await this.redis.ttl(key);
+        return { retryAfter: ttl > 0 ? ttl : TimeHelpers.hoursToSeconds(1) };
+      }
     } catch {
       // No counter, no limit: don't send what we can't count.
-      return false;
+      return { failed: true };
     }
 
     const editToken = randomToken();
@@ -489,7 +562,7 @@ export class RsvpService {
       invitation,
       editToken,
     );
-    return sent.length > 0;
+    return { sent };
   }
 
   /** Sends to every contact given. A failed send never loses the reply. */
@@ -498,20 +571,20 @@ export class RsvpService {
     guestName: string,
     invitation: GuestInvitation,
     editToken: string,
-  ): Promise<Channel[]> {
+  ): Promise<SentEditLink> {
     const url = editLinkUrl(this.config.env.publicBaseUrl, editToken);
     const names = coupleNames(invitation);
-    const sent: Channel[] = [];
+    const sent: SentEditLink = {};
 
     if (contact.phone) {
       try {
-        await this.messaging.sendEditLink({
+        const channel = await this.messaging.sendEditLink({
           phone: contact.phone,
           guestName,
           coupleNames: names,
           url,
         });
-        sent.push('phone');
+        sent.phone = channel;
       } catch (error) {
         this.logger.warn(
           `Edit link not sent by phone: ${(error as Error).message}`,
@@ -533,7 +606,7 @@ export class RsvpService {
             'Keep this link to yourself: anyone with it can change your reply.',
           ].join('\n'),
         });
-        sent.push('email');
+        sent.email = 'email';
       } catch (error) {
         this.logger.warn(
           `Edit link not sent by email: ${(error as Error).message}`,
@@ -599,6 +672,18 @@ function assertContact(
     'contact',
     `Add an email or phone number so ${coupleNames(invitation)} can reach you if plans change.`,
   );
+}
+
+/**
+ * Replies close once the event has gone by where it happens (DESIGN §19.17),
+ * on every kind of link. Uses the published date, the one guests see.
+ */
+function assertEventNotOver(invitation: GuestInvitation, now = new Date()) {
+  if (!eventHasPassed(invitation.snapshot.event, now)) return;
+  throw new ConflictException({
+    code: 'RSVP_CLOSED',
+    message: `This celebration has already happened, so replies are closed. Contact ${coupleNames(invitation)} if you need to.`,
+  });
 }
 
 function assertAccepting(link: OpenLink, invitation: GuestInvitation) {

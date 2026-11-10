@@ -39,6 +39,7 @@ export class OpenLinksService {
       userId,
       invitationId,
       'edit',
+      { read: true },
     );
     await ensureDefaultLink(this.db, invitationId);
     const links = await this.db.openLink.findMany({

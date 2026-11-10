@@ -1,10 +1,15 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma-generated/client';
 import { WeddingPolicy } from '@domains/public/weddings/utils/wedding-policy.service';
 import { defaultContent } from '@ona-domain/invitation-content';
 import { DatabaseService } from '@shared/database/database.service';
 import { fromDateOnly, toDateOnly } from '@utils/functions/date-only';
 import { sanitizeToClass } from '@utils/functions/serialization';
+import type { ApplyLookDto } from './dto/apply-look.dto';
 import type { CreateInvitationDto } from './dto/create-invitation.dto';
 import type { UpdateInvitationDto } from './dto/update-invitation.dto';
 import { InvitationEntity } from './entities/invitation.entity';
@@ -15,6 +20,7 @@ import {
   type InvitationWithWedding,
 } from './utils/guest-snapshot';
 import { invitationSlug } from './utils/invitation-content.helpers';
+import { assertTrack, LOOK_FIELDS, pickLook } from './utils/invitation-look';
 import { generateAccessCode } from './services/access-codes';
 
 export function toInvitationEntity(
@@ -35,7 +41,7 @@ export class InvitationsService {
   ) {}
 
   async list(userId: string, weddingId: string) {
-    await this.policy.wedding(userId, weddingId, 'edit');
+    await this.policy.wedding(userId, weddingId, 'edit', { read: true });
     const invitations = await this.db.invitation.findMany({
       where: { weddingId, deletedAt: null },
       include: WITH_WEDDING,
@@ -54,8 +60,20 @@ export class InvitationsService {
         SELECT timezone FROM weddings WHERE id = ${weddingId}::uuid FOR UPDATE`;
       const existing = await tx.invitation.findMany({
         where: { weddingId },
-        select: { slug: true, position: true },
+        select: {
+          slug: true,
+          position: true,
+          deletedAt: true,
+          theme: true,
+          palette: true,
+          nameStyle: true,
+          musicTrackId: true,
+          emblem: true,
+        },
+        orderBy: { position: 'asc' },
       });
+      // A new invitation starts with the look of the wedding's first one.
+      const first = existing.find((i) => !i.deletedAt);
 
       return tx.invitation.create({
         data: {
@@ -72,6 +90,7 @@ export class InvitationsService {
           timezone: dto.timezone ?? wedding.timezone,
           position: Math.max(-1, ...existing.map((i) => i.position)) + 1,
           draft: defaultContent(event.kind) as unknown as Prisma.InputJsonValue,
+          ...(first && pickLook(first)),
         },
         include: WITH_WEDDING,
       });
@@ -85,6 +104,7 @@ export class InvitationsService {
       userId,
       invitationId,
       'edit',
+      { read: true },
     );
     return toInvitationEntity(invitation);
   }
@@ -99,6 +119,7 @@ export class InvitationsService {
       { ...invitation, date: toDateOnly(invitation.date) },
       dto,
     );
+    await assertTrack(this.db, dto.musicTrackId);
 
     const updated = await this.db.invitation.update({
       where: { id: invitationId },
@@ -113,8 +134,11 @@ export class InvitationsService {
         ...(dto.access === 'code' &&
           !invitation.accessCode && { accessCode: generateAccessCode() }),
         capacity: dto.capacity,
-        themeOverride: dto.themeOverride,
-        paletteOverride: dto.paletteOverride,
+        theme: dto.theme,
+        palette: dto.palette,
+        nameStyle: dto.nameStyle,
+        emblem: dto.emblem,
+        musicTrackId: dto.musicTrackId,
       },
       include: WITH_WEDDING,
     });
@@ -133,6 +157,40 @@ export class InvitationsService {
       });
     }
     return entity;
+  }
+
+  /**
+   * "Use it for all N invitations": copies the chosen look fields from one
+   * invitation onto every other invitation of the wedding, all at once, so one
+   * Undo on the app can put them back. Like any look edit, live invitations
+   * show it after "Publish changes".
+   */
+  async applyLook(userId: string, weddingId: string, dto: ApplyLookDto) {
+    await this.policy.wedding(userId, weddingId, 'edit');
+
+    const invitations = await this.db.$transaction(async (tx) => {
+      const source = await tx.invitation.findFirst({
+        where: { id: dto.fromInvitationId, weddingId, deletedAt: null },
+      });
+      if (!source) {
+        throw new NotFoundException({
+          code: 'NOT_FOUND',
+          message: "We couldn't find that invitation on this wedding.",
+          field: 'fromInvitationId',
+        });
+      }
+      const fields = LOOK_FIELDS.filter((f) => dto.fields.includes(f));
+      await tx.invitation.updateMany({
+        where: { weddingId, deletedAt: null, id: { not: source.id } },
+        data: pickLook(source, fields),
+      });
+      return tx.invitation.findMany({
+        where: { weddingId, deletedAt: null },
+        include: WITH_WEDDING,
+        orderBy: { position: 'asc' },
+      });
+    });
+    return invitations.map(toInvitationEntity);
   }
 
   /**

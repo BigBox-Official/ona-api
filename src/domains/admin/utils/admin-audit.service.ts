@@ -1,0 +1,50 @@
+import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma-generated/client';
+import { DatabaseService } from '@shared/database/database.service';
+
+/** Everything an admin changes, and every look at a guest list. */
+export type AdminOperation =
+  | 'user.role_changed'
+  | 'user.suspended'
+  | 'user.unsuspended'
+  | 'user.signed_out'
+  | 'user.session_revoked'
+  | 'user.deleted'
+  | 'wedding.suspended'
+  | 'wedding.unsuspended'
+  | 'wedding.guests_viewed'
+  | 'music.created'
+  | 'music.updated'
+  | 'music.deleted';
+
+export interface AdminTarget {
+  userId?: string;
+  weddingId?: string;
+  trackId?: string;
+}
+
+/**
+ * Writes admin actions to the audit log (`action: admin`), with `meta.operation`
+ * and the target's id. Never guest names or search terms, like exports.
+ */
+@Injectable()
+export class AdminAuditService {
+  constructor(private readonly db: DatabaseService) {}
+
+  async log(
+    actorUserId: string,
+    operation: AdminOperation,
+    target: AdminTarget,
+    details: Record<string, Prisma.InputJsonValue | null> = {},
+    db: Pick<Prisma.TransactionClient, 'auditLog'> = this.db,
+  ): Promise<void> {
+    await db.auditLog.create({
+      data: {
+        actorUserId,
+        weddingId: target.weddingId,
+        action: 'admin',
+        meta: { operation, ...target, ...details },
+      },
+    });
+  }
+}

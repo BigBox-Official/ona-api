@@ -741,10 +741,10 @@ describe('Dashboard (e2e)', () => {
       // The losing links stop working; the merged-away party is gone and stays gone.
       const page = (path: string) =>
         ctx.http().get(path).set('user-agent', BROWSER);
-      await page(`/api/i/tolu-marco/p/${kept.tokenFor(trad)}`).expect(404);
-      await page(`/api/i/tolu-marco/p/${dupe.tokenFor(white)}`).expect(404);
-      await page(`/api/i/tolu-marco/p/${kept.tokenFor(reception)}`).expect(404);
-      await page(`/api/i/tolu-marco/p/${dupe.tokenFor(trad)}`).expect(200);
+      await page(`/i/tolu-marco/p/${kept.tokenFor(trad)}`).expect(404);
+      await page(`/i/tolu-marco/p/${dupe.tokenFor(white)}`).expect(404);
+      await page(`/i/tolu-marco/p/${kept.tokenFor(reception)}`).expect(404);
+      await page(`/i/tolu-marco/p/${dupe.tokenFor(trad)}`).expect(200);
       await ctx
         .http()
         .get(`/api/v1/parties/${dupe.party.id}`)
@@ -835,7 +835,7 @@ describe('Dashboard (e2e)', () => {
     });
   });
 
-  describe('live', () => {
+  describe('realtime', () => {
     let server: Server;
     let port: number;
 
@@ -853,7 +853,7 @@ describe('Dashboard (e2e)', () => {
       (
         await ctx
           .http()
-          .post(`/api/v1/weddings/${weddingId}/live-ticket`)
+          .post(`/api/v1/weddings/${weddingId}/realtime-ticket`)
           .set(owner.auth)
           .expect(200)
       ).body.data.ticket as string;
@@ -907,7 +907,7 @@ describe('Dashboard (e2e)', () => {
         members: [{ name: 'Amara Okafor' }],
       });
       const stream = await listen(
-        `/api/v1/weddings/${weddingId}/live?ticket=${await ticket()}`,
+        `/api/v1/weddings/${weddingId}/realtime?ticket=${await ticket()}`,
       );
       expect(stream.res.statusCode).toBe(200);
       expect(stream.res.headers['content-type']).toContain('text/event-stream');
@@ -938,26 +938,26 @@ describe('Dashboard (e2e)', () => {
     it('needs a fresh ticket for each connection, for that wedding', async () => {
       const one = await ticket();
       const first = await listen(
-        `/api/v1/weddings/${weddingId}/live?ticket=${one}`,
+        `/api/v1/weddings/${weddingId}/realtime?ticket=${one}`,
       );
       expect(first.res.statusCode).toBe(200);
       first.close();
       const reused = await listen(
-        `/api/v1/weddings/${weddingId}/live?ticket=${one}`,
+        `/api/v1/weddings/${weddingId}/realtime?ticket=${one}`,
       );
       expect(reused.res.statusCode).toBe(401);
       reused.close();
       const other = await listen(
-        `/api/v1/weddings/${randomUUID()}/live?ticket=${await ticket()}`,
+        `/api/v1/weddings/${randomUUID()}/realtime?ticket=${await ticket()}`,
       );
       expect(other.res.statusCode).toBe(401);
       other.close();
-      const none = await listen(`/api/v1/weddings/${weddingId}/live`);
+      const none = await listen(`/api/v1/weddings/${weddingId}/realtime`);
       expect(none.res.statusCode).toBe(401);
       none.close();
       await ctx
         .http()
-        .post(`/api/v1/weddings/${weddingId}/live-ticket`)
+        .post(`/api/v1/weddings/${weddingId}/realtime-ticket`)
         .expect(401);
     });
   });

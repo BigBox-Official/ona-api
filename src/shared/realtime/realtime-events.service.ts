@@ -4,21 +4,21 @@ import { Observable, Subject, filter, map } from 'rxjs';
 import { LoggerService } from '@shared/logger/logger.service';
 import { RedisService } from '@shared/redis/redis.service';
 
-/** What the dashboard hears about, live (API-SPEC §5, SSE). */
-export const LIVE_EVENTS = [
+/** What the dashboard hears about through the realtime channel (API-SPEC §5, SSE). */
+export const REALTIME_EVENTS = [
   'rsvp.updated',
   'party.opened',
   'party.added',
   'approval.pending',
 ] as const;
-export type LiveEventType = (typeof LIVE_EVENTS)[number];
+export type RealtimeEventType = (typeof REALTIME_EVENTS)[number];
 
 /**
  * Ids and counts only: the client refetches what it shows. Guest names and
  * contact details never go through the channel.
  */
-export interface LiveEvent {
-  type: LiveEventType;
+export interface RealtimeEvent {
+  type: RealtimeEventType;
   /** Absent for a bulk import, which sends one event with `count`. */
   partyId?: string;
   count?: number;
@@ -29,10 +29,10 @@ export interface LiveEvent {
 
 interface Envelope {
   weddingId: string;
-  event: LiveEvent;
+  event: RealtimeEvent;
 }
 
-const CHANNEL = 'ona:live';
+const CHANNEL = 'ona:realtime';
 
 /**
  * Wedding events across every API instance, through Redis pub/sub: a reply
@@ -40,7 +40,7 @@ const CHANNEL = 'ona:live';
  * never fails the request that caused it.
  */
 @Injectable()
-export class LiveEventsService implements OnModuleDestroy {
+export class RealtimeEventsService implements OnModuleDestroy {
   private subscriber: Redis | null = null;
   private readonly events = new Subject<Envelope>();
 
@@ -49,18 +49,18 @@ export class LiveEventsService implements OnModuleDestroy {
     private readonly logger: LoggerService,
   ) {}
 
-  publish(weddingId: string, event: LiveEvent): void {
+  publish(weddingId: string, event: RealtimeEvent): void {
     const message = JSON.stringify({ weddingId, event } satisfies Envelope);
     this.redis.publish(CHANNEL, message).catch((error: Error) => {
       this.logger.warn(
-        `Live event not published: ${error.message}`,
-        LiveEventsService.name,
+        `Realtime event not published: ${error.message}`,
+        RealtimeEventsService.name,
       );
     });
   }
 
   /** One wedding's events. The shared subscription starts on first use. */
-  stream(weddingId: string): Observable<LiveEvent> {
+  stream(weddingId: string): Observable<RealtimeEvent> {
     this.ensureSubscribed();
     return this.events.pipe(
       filter((envelope) => envelope.weddingId === weddingId),
@@ -82,8 +82,8 @@ export class LiveEventsService implements OnModuleDestroy {
     });
     subscriber.subscribe(CHANNEL).catch((error: Error) => {
       this.logger.warn(
-        `Live events unavailable: ${error.message}`,
-        LiveEventsService.name,
+        `Realtime events unavailable: ${error.message}`,
+        RealtimeEventsService.name,
       );
     });
   }

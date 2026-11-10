@@ -89,7 +89,10 @@ export class SongsController {
 
   @Get('artwork/:provider/:providerId')
   @Throttle({ default: { limit: 120, ttl: TimeHelpers.minuteToMs(1) } })
-  @Header('Cache-Control', 'public, max-age=604800, immutable')
+  @Header(
+    'Cache-Control',
+    `public, max-age=${TimeHelpers.weeksToSeconds(1)}, immutable`,
+  )
   @Header('X-Content-Type-Options', 'nosniff')
   @ApiDoc({ summary: "A song's artwork, served from our cache", raw: true })
   async artwork(@Param() { provider, providerId }: ArtworkParamsDto) {

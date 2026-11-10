@@ -5,7 +5,8 @@ import { toDateOnly } from '@utils/functions/date-only';
 import { stableStringify } from '@utils/functions/stable-json';
 
 export const WITH_WEDDING = {
-  wedding: { include: { musicTrack: true } },
+  wedding: true,
+  musicTrack: true,
 } satisfies Prisma.InvitationInclude;
 
 export type InvitationWithWedding = Prisma.InvitationGetPayload<{
@@ -13,23 +14,20 @@ export type InvitationWithWedding = Prisma.InvitationGetPayload<{
 }>;
 
 /**
- * Everything a guest sees, frozen at publish: the event, the content, and the
- * wedding's names, look and music. Wedding-level edits change every invitation's
- * snapshot, so they also wait for "Publish changes". Who can open it (access)
- * and the link names aren't in it: those apply straight away.
+ * What a guest sees of one invitation, frozen at publish: its look, music,
+ * event and content. The couple's names and currency aren't in it: guest pages
+ * read them live from the wedding (`withWeddingDetails`), so a name change
+ * shows without publishing. Who can open it (access) and the link names aren't
+ * in it either: those apply straight away.
  */
 export function guestSnapshot(invitation: InvitationWithWedding) {
-  const { wedding } = invitation;
-  const track = wedding.musicTrack;
+  const track = invitation.musicTrack;
 
   return {
-    nameA: wedding.nameA,
-    nameB: wedding.nameB,
-    nameStyle: wedding.nameStyle,
-    emblem: wedding.emblem,
-    theme: invitation.themeOverride ?? wedding.theme,
-    palette: invitation.paletteOverride ?? wedding.palette,
-    currency: wedding.currency,
+    nameStyle: invitation.nameStyle,
+    emblem: invitation.emblem,
+    theme: invitation.theme,
+    palette: invitation.palette,
     music: track
       ? {
           id: track.id,
@@ -51,9 +49,36 @@ export function guestSnapshot(invitation: InvitationWithWedding) {
   };
 }
 
-export type GuestSnapshot = ReturnType<typeof guestSnapshot>;
+export type PublishedSnapshot = ReturnType<typeof guestSnapshot>;
 
-export function snapshotHash(snapshot: GuestSnapshot): string {
+/** The wedding-level details every guest page reads live. */
+export interface WeddingDetails {
+  nameA: string;
+  nameB: string;
+  currency: string;
+}
+
+/** What a guest page renders: the published snapshot plus the live wedding details. */
+export type GuestSnapshot = PublishedSnapshot & WeddingDetails;
+
+/**
+ * Joins a stored snapshot with the wedding's current names and currency.
+ * Versions published before the names were read live also hold them, so the
+ * live values are spread last and always win.
+ */
+export function withWeddingDetails(
+  snapshot: PublishedSnapshot,
+  wedding: WeddingDetails,
+): GuestSnapshot {
+  return {
+    ...snapshot,
+    nameA: wedding.nameA,
+    nameB: wedding.nameB,
+    currency: wedding.currency,
+  };
+}
+
+export function snapshotHash(snapshot: PublishedSnapshot): string {
   return createHash('sha256').update(stableStringify(snapshot)).digest('hex');
 }
 

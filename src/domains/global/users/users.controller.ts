@@ -24,6 +24,7 @@ import { UpdateMeDto } from './dto/update-me.dto';
 import { IdentityEntity } from './entities/identity.entity';
 import { SessionEntity } from './entities/session.entity';
 import { UserEntity } from './entities/user.entity';
+import { DeletionPreviewWeddingEntity } from './entities/deletion-preview.entity';
 import { UsersService } from './users.service';
 
 @ApiTags('Account')
@@ -61,6 +62,18 @@ export class UsersController {
   })
   updateMe(@CurrentUser('id') userId: string, @Body() dto: UpdateMeDto) {
     return this.users.updateMe(userId, dto);
+  }
+
+  @Get('deletion-preview')
+  @ApiDoc({
+    summary: 'What deleting my account would do to each wedding',
+    description:
+      'For the confirmation screen: weddings going offline (with their invitation and guest counts), then those a co-host takes over (successorName), then those you help with. Uses the same rule as DELETE /me.',
+    type: DeletionPreviewWeddingEntity,
+    isArray: true,
+  })
+  deletionPreview(@CurrentUser('id') userId: string) {
+    return this.users.deletionPreview(userId);
   }
 
   @Delete()

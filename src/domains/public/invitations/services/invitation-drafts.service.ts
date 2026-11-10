@@ -14,6 +14,7 @@ import {
   type SectionKey,
 } from '@ona-domain/invitation-content';
 import { DatabaseService } from '@shared/database/database.service';
+import { PageCacheService } from '@shared/page-cache/page-cache.service';
 import { toDateOnly } from '@utils/functions/date-only';
 import { sanitizeToClass } from '@utils/functions/serialization';
 import { validationFailed } from '@utils/functions/validation-failed';
@@ -61,6 +62,7 @@ export class InvitationDraftsService {
     private readonly policy: WeddingPolicy,
     private readonly entitlements: EntitlementsService,
     private readonly previewTokens: PreviewTokensService,
+    private readonly pageCache: PageCacheService,
   ) {}
 
   async get(userId: string, invitationId: string) {
@@ -68,6 +70,7 @@ export class InvitationDraftsService {
       userId,
       invitationId,
       'edit',
+      { read: true },
     );
     return toDraftEntity(invitation);
   }
@@ -133,6 +136,7 @@ export class InvitationDraftsService {
       userId,
       invitationId,
       'edit',
+      { read: true },
     );
     const { blockers, warnings } = checklistOf(invitation);
     return sanitizeToClass(ChecklistEntity, {
@@ -204,11 +208,12 @@ export class InvitationDraftsService {
       });
     });
 
+    await this.pageCache.purgeInvitation(invitationId);
     return toInvitationEntity(published);
   }
 
   async previewToken(userId: string, invitationId: string) {
-    await this.policy.invitation(userId, invitationId, 'edit');
+    await this.policy.invitation(userId, invitationId, 'edit', { read: true });
     return sanitizeToClass(
       PreviewTokenEntity,
       await this.previewTokens.issue(invitationId),

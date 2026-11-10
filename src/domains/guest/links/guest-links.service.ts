@@ -1,25 +1,33 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import type { OpenLink, Prisma } from '@prisma-generated/client';
+import { Prisma, type OpenLink } from '@prisma-generated/client';
+import { eventHasPassed } from '@ona-domain/wedding-dates';
 import {
   guestSnapshot,
+  withWeddingDetails,
   WITH_WEDDING,
   type GuestSnapshot,
+  type PublishedSnapshot,
 } from '@domains/public/invitations/utils/guest-snapshot';
 import { PreviewTokensService } from '@domains/public/invitations/services/preview-tokens.service';
 import { ensureDefaultLink } from '@domains/public/open-links/utils/open-link-queries';
 import { DatabaseService } from '@shared/database/database.service';
 
-/** Invitations guests can see: published, and neither it nor the wedding deleted. */
+/**
+ * Invitations guests can see: published, neither it nor the wedding deleted,
+ * and the wedding not suspended by a platform admin.
+ */
 export const LIVE_INVITATION = {
   deletedAt: null,
   state: 'live',
   publishedVersionId: { not: null },
-  wedding: { deletedAt: null },
+  wedding: { deletedAt: null, suspendedAt: null },
 } satisfies Prisma.InvitationWhereInput;
 
 const GUEST_INVITATION = {
-  wedding: { select: { id: true, slug: true, nameA: true, nameB: true } },
+  wedding: {
+    select: { id: true, slug: true, nameA: true, nameB: true, currency: true },
+  },
   publishedVersion: { select: { content: true } },
 } satisfies Prisma.InvitationInclude;
 
@@ -72,8 +80,16 @@ function toGuestInvitation(row: InvitationRow): GuestInvitation {
     timezone: row.timezone,
     access: row.access,
     accessCode: row.accessCode,
-    wedding: row.wedding,
-    snapshot: row.publishedVersion?.content as unknown as GuestSnapshot,
+    wedding: {
+      id: row.wedding.id,
+      slug: row.wedding.slug,
+      nameA: row.wedding.nameA,
+      nameB: row.wedding.nameB,
+    },
+    snapshot: withWeddingDetails(
+      row.publishedVersion?.content as unknown as PublishedSnapshot,
+      row.wedding,
+    ),
   };
 }
 
@@ -139,10 +155,48 @@ export class GuestLinksService {
     return invitation && toGuestInvitation(invitation);
   }
 
+  /**
+   * After the retention purge, personal links have no party left to find. The
+   * wedding's last celebration that has gone by stands in for all of them, so
+   * an old link shows the thank-you page instead of a dead end. Null before
+   * the purge: a token that doesn't match is still a 404 then.
+   */
+  async purgedWeddingInvitation(
+    weddingId: string,
+  ): Promise<GuestInvitation | null> {
+    const purged = await this.db.wedding.count({
+      where: {
+        id: weddingId,
+        deletedAt: null,
+        suspendedAt: null,
+        guestSummary: { not: Prisma.DbNull },
+      },
+    });
+    if (!purged) return null;
+    const rows = await this.db.invitation.findMany({
+      where: { weddingId, ...LIVE_INVITATION },
+      include: GUEST_INVITATION,
+      orderBy: { position: 'asc' },
+    });
+    const passed = rows
+      .map(toGuestInvitation)
+      .filter((invitation) => eventHasPassed(invitation.snapshot.event));
+    // The latest date wins; on a tie, the couple's first in order.
+    return passed.reduce<GuestInvitation | null>(
+      (last, invitation) =>
+        !last ||
+        (invitation.snapshot.event.date as string) >
+          (last.snapshot.event.date as string)
+          ? invitation
+          : last,
+      null,
+    );
+  }
+
   /** Whether a slug is the wedding's link name now, one it used before, or neither. */
   async weddingBySlug(slug: string): Promise<WeddingSlugMatch> {
     const wedding = await this.db.wedding.findFirst({
-      where: { slug, deletedAt: null },
+      where: { slug, deletedAt: null, suspendedAt: null },
       select: { id: true },
     });
     if (wedding) return { state: 'current', weddingId: wedding.id };
@@ -150,10 +204,12 @@ export class GuestLinksService {
     const alias = await this.db.slugAlias.findUnique({
       where: { slug },
       select: {
-        wedding: { select: { id: true, slug: true, deletedAt: true } },
+        wedding: {
+          select: { id: true, slug: true, deletedAt: true, suspendedAt: true },
+        },
       },
     });
-    if (alias && !alias.wedding.deletedAt) {
+    if (alias && !alias.wedding.deletedAt && !alias.wedding.suspendedAt) {
       return {
         state: 'alias',
         weddingId: alias.wedding.id,
@@ -194,7 +250,10 @@ export class GuestLinksService {
         nameA: invitation.wedding.nameA,
         nameB: invitation.wedding.nameB,
       },
-      snapshot: guestSnapshot(invitation),
+      snapshot: withWeddingDetails(
+        guestSnapshot(invitation),
+        invitation.wedding,
+      ),
     };
   }
 

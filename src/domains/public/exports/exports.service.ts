@@ -56,7 +56,9 @@ export class ExportsService {
   ) {}
 
   async export(userId: string, weddingId: string, query: ExportQueryDto) {
-    const member = await this.policy.wedding(userId, weddingId, 'guests');
+    const member = await this.policy.wedding(userId, weddingId, 'guests', {
+      read: true,
+    });
     const wedding = await this.db.wedding.findUniqueOrThrow({
       where: { id: weddingId },
       select: { slug: true },

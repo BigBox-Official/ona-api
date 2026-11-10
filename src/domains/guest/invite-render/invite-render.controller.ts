@@ -37,7 +37,7 @@ const CACHE: Record<PageKind | 'status', string> = {
   // Holds the guest's name and reply: never in a shared cache, never stale.
   personal: 'private, no-store',
   // The same for everyone with the link. Purged on publish once a CDN is in front.
-  open: 'public, max-age=60',
+  open: `public, max-age=${TimeHelpers.minutesToSeconds(1)}`,
   preview: 'no-store',
   status: 'no-store',
 };
@@ -116,7 +116,7 @@ export class InviteRenderController {
     return this.send(
       res,
       () => this.pages.personal(weddingSlug, token),
-      (slug) => `/api/i/${slug}/p/${token}`,
+      (slug) => `/i/${slug}/p/${token}`,
     );
   }
 
@@ -134,7 +134,7 @@ export class InviteRenderController {
       res,
       () => this.pages.open(weddingSlug, invitationSlug, linkCode, cookies),
       (slug) =>
-        `/api/i/${slug}/${invitationSlug}${linkCode ? `?l=${encodeURIComponent(linkCode)}` : ''}`,
+        `/i/${slug}/${invitationSlug}${linkCode ? `?l=${encodeURIComponent(linkCode)}` : ''}`,
     );
   }
 
@@ -169,7 +169,7 @@ export class InviteRenderController {
     }
     res.writeHead(200, {
       'Content-Type': 'text/javascript; charset=utf-8',
-      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Cache-Control': `public, max-age=${TimeHelpers.yearsToSeconds(1)}, immutable`,
       'X-Content-Type-Options': 'nosniff',
       'Content-Length': bytes.length,
     });

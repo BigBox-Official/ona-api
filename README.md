@@ -16,7 +16,7 @@ npm run prisma:seed-dev   # placeholder music tracks
 npm run start:dev
 ```
 
-The API runs on `http://localhost:3000`, with `/api/health` and Swagger at `/api-docs` (not in production).
+The API runs on `http://localhost:3000`, with `/api/health` and Swagger (not in production) at `/api-docs` for the couple's apps, `/admin-api-docs` for the admin portal and `/guest-api-docs` for the guest invite.
 
 ## Checks
 

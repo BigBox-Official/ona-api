@@ -28,6 +28,7 @@ import {
   EditLinkMessage,
   MessagingProvider,
   OtpMessage,
+  PhoneChannel,
 } from '../../src/shared/messaging/messaging.provider';
 
 export class CapturingMessaging extends MessagingProvider {
@@ -35,13 +36,13 @@ export class CapturingMessaging extends MessagingProvider {
   editLinks: EditLinkMessage[] = [];
   failNext = false;
 
-  sendEditLink(message: EditLinkMessage): Promise<void> {
+  sendEditLink(message: EditLinkMessage): Promise<PhoneChannel> {
     if (this.failNext) {
       this.failNext = false;
       return Promise.reject(new Error('Provider down'));
     }
     this.editLinks.push(message);
-    return Promise.resolve();
+    return Promise.resolve('whatsapp');
   }
 
   /** The token in the last edit link sent to a phone. */

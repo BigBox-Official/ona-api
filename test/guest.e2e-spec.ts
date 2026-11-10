@@ -216,7 +216,7 @@ describe('Guest side (e2e)', () => {
   describe('invite pages', () => {
     it('renders a personal link for the guest, with preview tags and strict headers', async () => {
       const { token, party } = await addParty();
-      const res = await page(`/api/i/tolu-marco/p/${token}`).expect(200);
+      const res = await page(`/i/tolu-marco/p/${token}`).expect(200);
 
       expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
       expect(res.headers['cache-control']).toBe('private, no-store');
@@ -231,13 +231,13 @@ describe('Guest side (e2e)', () => {
         '<title>Tolu &amp; Marco · You&#39;re invited</title>',
       );
       expect(res.text).toContain(
-        'content="For Mr &amp; Mrs Okafor · Friday, 11 June 2027 · The Ọ̀rẹ́ Gardens"',
+        '<meta property="og:description" content="For Mr &amp; Mrs Okafor + 2 · Traditional, 11 June 2027"',
       );
       expect(res.text).toContain('Reserved for <b>Mr &amp; Mrs Okafor</b>');
       expect(res.text).toContain('+ up to 2 guests');
       expect(res.text).toContain('4:00 PM in Lagos (WAT)');
       expect(res.text).toMatch(
-        /<script type="module" src="\/api\/assets\/invite\/main-[\w-]+\.js">/,
+        /<script type="module" src="\/assets\/invite\/main-[\w-]+\.js">/,
       );
 
       const data = pageData(res.text);
@@ -260,8 +260,7 @@ describe('Guest side (e2e)', () => {
 
     it('shows only sections that are on and filled in, in order, and sorts the day by time', async () => {
       const { token } = await addParty();
-      const html = (await page(`/api/i/tolu-marco/p/${token}`).expect(200))
-        .text;
+      const html = (await page(`/i/tolu-marco/p/${token}`).expect(200)).text;
 
       expect(html).toContain('id="where-h"');
       expect(html).toContain('id="dress-h"');
@@ -292,8 +291,7 @@ describe('Guest side (e2e)', () => {
           { name: 'Telescope', icon: 'telescope' },
         ];
       });
-      const html = (await page(`/api/i/tolu-marco/p/${token}`).expect(200))
-        .text;
+      const html = (await page(`/i/tolu-marco/p/${token}`).expect(200)).text;
       const tile =
         /<span class="idea-ico"[^>]*>([\s\S]*?)<\/span>/.exec(html)?.[1] ?? '';
       expect(tile).toContain('M4 11h16v9H4z'); // the gift box
@@ -306,13 +304,13 @@ describe('Guest side (e2e)', () => {
       )?.token;
 
       const dead = [
-        '/api/i/tolu-marco/p/AAAAAAAAAAAAAAAAAAAAAAAA', // no such token
-        `/api/i/someone-else/p/${token}`, // not this wedding's link name
-        `/api/i/tolu-marco/p/${whiteToken}`, // not published yet
-        '/api/i/tolu-marco/white', // not published yet
-        '/api/i/tolu-marco/nope',
-        '/api/i/nobody/trad',
-        '/api/r/AAAAAAAAAAAAAAAAAAAAAAAA',
+        '/i/tolu-marco/p/AAAAAAAAAAAAAAAAAAAAAAAA', // no such token
+        `/i/someone-else/p/${token}`, // not this wedding's link name
+        `/i/tolu-marco/p/${whiteToken}`, // not published yet
+        '/i/tolu-marco/white', // not published yet
+        '/i/tolu-marco/nope',
+        '/i/nobody/trad',
+        '/r/AAAAAAAAAAAAAAAAAAAAAAAA',
       ];
       // Another wedding's link name with this wedding's token.
       const other = await ctx
@@ -326,7 +324,7 @@ describe('Guest side (e2e)', () => {
           events: [{ kind: 'civil', noDateYet: true }],
         })
         .expect(201);
-      dead.push(`/api/i/${other.body.data.slug}/p/${token}`);
+      dead.push(`/i/${other.body.data.slug}/p/${token}`);
 
       const bodies = new Set<string>();
       for (const path of dead) {
@@ -338,19 +336,19 @@ describe('Guest side (e2e)', () => {
       expect([...bodies][0]).toContain('This link isn&#39;t working');
 
       // A removed party's link stops working; restoring brings it back.
-      await page(`/api/i/tolu-marco/p/${token}`).expect(200);
+      await page(`/i/tolu-marco/p/${token}`).expect(200);
       await ctx
         .http()
         .delete(`/api/v1/parties/${party.id}`)
         .set(owner.auth)
         .expect(204);
-      await page(`/api/i/tolu-marco/p/${token}`).expect(404);
+      await page(`/i/tolu-marco/p/${token}`).expect(404);
       await ctx
         .http()
         .post(`/api/v1/parties/${party.id}/restore`)
         .set(owner.auth)
         .expect(200);
-      await page(`/api/i/tolu-marco/p/${token}`).expect(200);
+      await page(`/i/tolu-marco/p/${token}`).expect(200);
     });
 
     it('keeps links working after the link name changes, by redirecting', async () => {
@@ -362,17 +360,15 @@ describe('Guest side (e2e)', () => {
         .send({ slug: 'tolu-and-marco' })
         .expect(200);
 
-      const personal = await page(`/api/i/tolu-marco/p/${token}`).expect(301);
-      expect(personal.headers.location).toBe(
-        `/api/i/tolu-and-marco/p/${token}`,
-      );
-      const open = await page('/api/i/tolu-marco/trad?l=abc').expect(301);
-      expect(open.headers.location).toBe('/api/i/tolu-and-marco/trad?l=abc');
-      await page(`/api/i/tolu-and-marco/p/${token}`).expect(200);
+      const personal = await page(`/i/tolu-marco/p/${token}`).expect(301);
+      expect(personal.headers.location).toBe(`/i/tolu-and-marco/p/${token}`);
+      const open = await page('/i/tolu-marco/trad?l=abc').expect(301);
+      expect(open.headers.location).toBe('/i/tolu-and-marco/trad?l=abc');
+      await page(`/i/tolu-and-marco/p/${token}`).expect(200);
     });
 
     it('renders the open link, and specific links with their own plus-ones', async () => {
-      const bare = await page('/api/i/tolu-marco/trad').expect(200);
+      const bare = await page('/i/tolu-marco/trad').expect(200);
       expect(bare.headers['cache-control']).toBe('public, max-age=60');
       expect(bare.text).toContain("<b>You're invited</b>");
       expect(bare.text).toContain('You may bring 1 guest');
@@ -385,7 +381,7 @@ describe('Guest side (e2e)', () => {
       expect(data.token).toBeUndefined();
 
       // The main link is made once, however many times the page loads.
-      await page('/api/i/tolu-marco/trad').expect(200);
+      await page('/i/tolu-marco/trad').expect(200);
       expect(await ctx.db.openLink.count()).toBe(1);
       expect(data.openLinkCode).toBe(await defaultCode());
 
@@ -396,16 +392,14 @@ describe('Guest side (e2e)', () => {
         .send({ label: 'Church group', plusOnes: 0 })
         .expect(201);
       const group = await page(
-        `/api/i/tolu-marco/trad?l=${created.body.data.code}`,
+        `/i/tolu-marco/trad?l=${created.body.data.code}`,
       ).expect(200);
       expect(group.text).toContain('This invitation is for you only');
       expect(pageData(group.text).openLinkCode).toBe(created.body.data.code);
 
       // A code only works on its own invitation.
       await publishWith(white);
-      await page(`/api/i/tolu-marco/white?l=${created.body.data.code}`).expect(
-        404,
-      );
+      await page(`/i/tolu-marco/white?l=${created.body.data.code}`).expect(404);
 
       // A paused link still shows the invitation, without the form.
       await ctx
@@ -415,7 +409,7 @@ describe('Guest side (e2e)', () => {
         .send({ accepting: false })
         .expect(200);
       const paused = await page(
-        `/api/i/tolu-marco/trad?l=${created.body.data.code}`,
+        `/i/tolu-marco/trad?l=${created.body.data.code}`,
       ).expect(200);
       expect(paused.text).toContain('Replies are closed');
       expect(paused.text).not.toContain('id="rsvp-form"');
@@ -429,7 +423,7 @@ describe('Guest side (e2e)', () => {
         .expect(201);
       const token = issued.body.data.token as string;
 
-      const res = await page(`/api/preview/${white}?t=${token}`).expect(200);
+      const res = await page(`/preview/${white}?t=${token}`).expect(200);
       expect(res.headers['cache-control']).toBe('no-store');
       expect(res.headers['content-security-policy']).toContain(
         'frame-ancestors http://localhost:4200',
@@ -437,16 +431,14 @@ describe('Guest side (e2e)', () => {
       expect(res.text).toContain('Preview · Replies are off');
       expect(pageData(res.text).mode).toBe('preview');
 
-      await page(`/api/preview/${trad}?t=${token}`).expect(404); // issued for another invitation
-      await page(`/api/preview/${white}?t=nonsense`).expect(404);
-      await page(`/api/preview/${white}`).expect(404);
+      await page(`/preview/${trad}?t=${token}`).expect(404); // issued for another invitation
+      await page(`/preview/${white}?t=nonsense`).expect(404);
+      await page(`/preview/${white}`).expect(404);
     });
 
     it('serves the hashed bundle for a year, and nothing else', async () => {
-      const html = (await page('/api/i/tolu-marco/trad').expect(200)).text;
-      const src = /src="(\/api\/assets\/invite\/[^"]+)"/.exec(
-        html,
-      )?.[1] as string;
+      const html = (await page('/i/tolu-marco/trad').expect(200)).text;
+      const src = /src="(\/assets\/invite\/[^"]+)"/.exec(html)?.[1] as string;
       const res = await ctx.http().get(src).expect(200);
       expect(res.headers['content-type']).toBe(
         'text/javascript; charset=utf-8',
@@ -454,11 +446,8 @@ describe('Guest side (e2e)', () => {
       expect(res.headers['cache-control']).toBe(
         'public, max-age=31536000, immutable',
       );
-      await ctx
-        .http()
-        .get('/api/assets/invite/..%2F..%2Fpackage.json')
-        .expect(404);
-      await ctx.http().get('/api/assets/invite/.vite').expect(404);
+      await ctx.http().get('/assets/invite/..%2F..%2Fpackage.json').expect(404);
+      await ctx.http().get('/assets/invite/.vite').expect(404);
     });
 
     it('never gives an event a link name shorter than 3 characters', async () => {
@@ -482,12 +471,28 @@ describe('Guest side (e2e)', () => {
     it('gives a separate front end the same page the server renders', async () => {
       const { token } = await addParty();
       const res = await json(`/personal/tolu-marco/${token}`).expect(200);
-      const html = (await page(`/api/i/tolu-marco/p/${token}`).expect(200))
-        .text;
-      const { invitation, greeting, closedMessage, ...data } = res.body
+      const html = (await page(`/i/tolu-marco/p/${token}`).expect(200)).text;
+      const { invitation, greeting, closedMessage, og, ...data } = res.body
         .data as Body;
       expect(data).toEqual(pageData(html));
       expect(greeting).toBe('Mr & Mrs Okafor');
+      // The link preview, for a front end that draws its own card.
+      expect(og).toEqual({
+        title: "Tolu & Marco · You're invited",
+        description: 'For Mr & Mrs Okafor + 2 · Traditional, 11 June 2027',
+        nameA: 'Tolu',
+        nameB: 'Marco',
+        nameStyle: 'great_vibes',
+        emblem: 'monogram',
+        theme: 'woven',
+        palette: 'clay',
+        monogram: 'T&M',
+        eventName: 'Traditional',
+        date: '2027-06-11',
+        replyBy: '2027-05-01',
+        guestFirstName: 'Amara',
+        plusOnes: 2,
+      });
       expect(closedMessage).toBeNull();
       expect(invitation).toMatchObject({
         nameA: 'Tolu',
@@ -507,6 +512,82 @@ describe('Guest side (e2e)', () => {
         .expect(200);
       const moved = await json(`/personal/tolu-marco/${token}`).expect(200);
       expect(moved.body.data).toEqual({ movedTo: 'tolu-and-marco' });
+    });
+
+    it('describes an open link for its preview, and only names and date behind a code', async () => {
+      const open = await json('/open/tolu-marco/trad').expect(200);
+      expect(open.body.data.og).toMatchObject({
+        description: 'Traditional · 11 June 2027 · Reply by 1 May',
+        guestFirstName: null,
+        plusOnes: null,
+      });
+      const html = await page('/i/tolu-marco/trad').expect(200);
+      expect(html.text).toContain(
+        '<meta property="og:description" content="Traditional · 11 June 2027 · Reply by 1 May"',
+      );
+
+      await ctx
+        .http()
+        .patch(`/api/v1/invitations/${trad}`)
+        .set(owner.auth)
+        .send({ access: 'code' })
+        .expect(200);
+      const locked = await json('/open/tolu-marco/trad').expect(200);
+      expect(locked.body.data.og).toMatchObject({
+        title: "Tolu & Marco · You're invited",
+        // Names and date only (DESIGN §19.16).
+        description:
+          '11 June 2027 · Enter the code from your invitation to open it.',
+        eventName: null,
+        date: '2027-06-11',
+        replyBy: null,
+      });
+    });
+
+    it("shows each invitation's own look, and the couple's names live without publishing", async () => {
+      await ctx
+        .http()
+        .patch(`/api/v1/invitations/${white}`)
+        .set(owner.auth)
+        .send({ theme: 'indigo', palette: 'forest', nameStyle: 'pinyon' })
+        .expect(200);
+      await publishWith(white);
+
+      const tradPage = await json('/open/tolu-marco/trad').expect(200);
+      const whitePage = await json('/open/tolu-marco/white').expect(200);
+      expect(tradPage.body.data.invitation).toMatchObject({
+        theme: 'woven',
+        palette: 'clay',
+        nameStyle: 'great_vibes',
+      });
+      expect(whitePage.body.data.invitation).toMatchObject({
+        theme: 'indigo',
+        palette: 'forest',
+        nameStyle: 'pinyon',
+      });
+
+      // A version published before names were read live still holds them;
+      // the live ones win.
+      await editPublished(trad, (snapshot) => {
+        snapshot.nameB = 'Someone Else';
+      });
+      await ctx
+        .http()
+        .patch(`/api/v1/weddings/${weddingId}`)
+        .set(owner.auth)
+        .send({ nameB: 'Marcus' })
+        .expect(200);
+      for (const slug of ['trad', 'white']) {
+        const live = await json(`/open/tolu-marco/${slug}`).expect(200);
+        expect(live.body.data.invitation).toMatchObject({
+          nameA: 'Tolu',
+          nameB: 'Marcus',
+        });
+      }
+      const html = (await page('/i/tolu-marco/trad').expect(200)).text;
+      expect(html).toContain('Marcus');
+      expect(html).not.toContain('Someone Else');
+      expect(html).not.toContain('Marco<');
     });
 
     it('holds back a locked invitation’s content', async () => {
@@ -740,7 +821,7 @@ describe('Guest side (e2e)', () => {
       expect(last.meta).toMatchObject({ response: 'declined', changed: true });
 
       const data = pageData(
-        (await page(`/api/i/tolu-marco/p/${token}`).expect(200)).text,
+        (await page(`/i/tolu-marco/p/${token}`).expect(200)).text,
       );
       expect(data.reply).toMatchObject({
         response: 'declined',
@@ -766,6 +847,203 @@ describe('Guest side (e2e)', () => {
         response: 'declined',
         members: [{ name: 'A' }],
       }).expect(404);
+    });
+  });
+
+  describe('after the event', () => {
+    it('closes replies on every kind of link once the event has gone by', async () => {
+      const lagosDay = (offset: number) => {
+        const d = new Date(Date.now() + offset * 24 * 3600_000);
+        return new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Africa/Lagos',
+        }).format(d);
+      };
+      const { token } = await addParty();
+      const code = await defaultCode();
+      const coming = {
+        response: 'attending',
+        members: [{ name: 'Kemi Bello' }],
+        contact: { phone: GUEST_PHONE },
+      };
+
+      // On the day itself, replies are still open.
+      await editPublished(trad, (snapshot) => {
+        snapshot.event.date = lagosDay(0);
+      });
+      await rsvp({
+        token,
+        response: 'attending',
+        members: [{ name: 'Amara Okafor' }],
+      }).expect(200);
+      await rsvp({ openLinkCode: code, ...coming }).expect(200);
+      const editToken = ctx.messaging.lastEditToken(GUEST_PHONE);
+
+      await editPublished(trad, (snapshot) => {
+        snapshot.event.date = lagosDay(-1);
+      });
+      for (const link of [{ token }, { openLinkCode: code }, { editToken }]) {
+        const res = await rsvp({ ...link, ...coming }).expect(409);
+        expect(res.body).toMatchObject({
+          code: 'RSVP_CLOSED',
+          message:
+            'This celebration has already happened, so replies are closed. Contact Tolu & Marco if you need to.',
+        });
+      }
+    });
+  });
+
+  describe('after the event', () => {
+    const lagosDay = (offset: number) =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(
+        new Date(Date.now() + offset * 24 * 3600_000),
+      );
+    const thanksFor = (message: string) => (c: Body) => ({
+      ...c,
+      thanks: { message },
+    });
+    const setDate = (invitationId: string, date: string) =>
+      editPublished(invitationId, (snapshot) => {
+        snapshot.event.date = date;
+      });
+    const pageJson = (path: string) =>
+      ctx.http().get(`/api/v1/public/pages/${path}`).set('user-agent', BROWSER);
+
+    it('turns every guest link into the thank-you page, with no RSVP', async () => {
+      await publishWith(trad, thanksFor('Thank you for dancing with us.'));
+      const { token } = await addParty();
+      const code = await defaultCode();
+      await rsvp({
+        openLinkCode: code,
+        response: 'attending',
+        members: [{ name: 'Kemi Bello' }],
+        contact: { phone: GUEST_PHONE },
+      }).expect(200);
+      const editToken = ctx.messaging.lastEditToken(GUEST_PHONE);
+
+      // The day itself is still the invitation.
+      await setDate(trad, lagosDay(0));
+      const today = await page(`/i/tolu-marco/p/${token}`).expect(200);
+      expect(today.text).toContain('id="rsvp-form"');
+      expect(pageData(today.text).state).toBe('live');
+
+      await setDate(trad, lagosDay(-1));
+      for (const path of [
+        `/i/tolu-marco/p/${token}`,
+        '/i/tolu-marco/trad',
+        `/i/tolu-marco/trad?l=${code}`,
+        `/r/${editToken}`,
+      ]) {
+        const res = await page(path).expect(200);
+        expect(res.text).toContain('Thank you for dancing with us.');
+        expect(res.text).toContain('replies are closed');
+        expect(res.text).not.toContain('id="rsvp-form"');
+        expect(res.text).not.toContain('The Ọ̀rẹ́ Gardens');
+        expect(res.text).not.toContain('GTBank');
+        // No script: nothing records an open, nothing plays.
+        expect(res.text).not.toContain('<script');
+        expect(res.text).toContain('Tolu &amp; Marco · Thank you');
+      }
+      const personal = await page(`/i/tolu-marco/p/${token}`);
+      expect(personal.text).toContain('Mr &amp; Mrs Okafor');
+      expect(personal.headers['cache-control']).toBe('private, no-store');
+
+      const json = await pageJson(`personal/tolu-marco/${token}`).expect(200);
+      expect(json.body.data).toEqual({
+        mode: 'personal',
+        state: 'ended',
+        invitationId: trad,
+        locked: false,
+        couple: 'Tolu & Marco',
+        event: {
+          date: lagosDay(-1),
+          timezone: 'Africa/Lagos',
+          fullDate: expect.any(String),
+        },
+        thanks: 'Thank you for dancing with us.',
+        greeting: 'Mr & Mrs Okafor',
+        closedMessage: null,
+        og: expect.objectContaining({
+          title: 'Tolu & Marco · Thank you',
+          replyBy: null,
+          guestFirstName: 'Amara',
+          plusOnes: null,
+        }),
+        invitation: {
+          nameA: 'Tolu',
+          nameB: 'Marco',
+          nameStyle: 'great_vibes',
+          emblem: 'monogram',
+          theme: 'woven',
+          palette: 'clay',
+        },
+      });
+    });
+
+    it('keeps to the names behind a code nobody entered', async () => {
+      await publishWith(trad, thanksFor('Thank you for dancing with us.'));
+      const { token } = await addParty();
+      await ctx
+        .http()
+        .patch(`/api/v1/invitations/${trad}`)
+        .set(owner.auth)
+        .send({ access: 'code' })
+        .expect(200);
+      await setDate(trad, lagosDay(-1));
+
+      const open = await page('/i/tolu-marco/trad').expect(200);
+      expect(open.text).not.toContain('id="unlock-form"');
+      expect(open.text).not.toContain('Thank you for dancing with us.');
+      expect(open.text).toContain('Thank you for celebrating with us.');
+      const json = await pageJson('open/tolu-marco/trad').expect(200);
+      expect(json.body.data).toMatchObject({
+        state: 'ended',
+        locked: true,
+        event: null,
+        thanks: null,
+      });
+      // A personal link never needs the code.
+      const personal = await page(`/i/tolu-marco/p/${token}`).expect(200);
+      expect(personal.text).toContain('Thank you for dancing with us.');
+    });
+
+    it('after the purge, any personal link under the wedding’s name shows the last celebration’s thank-you', async () => {
+      await publishWith(white, thanksFor('Thank you for the white wedding.'));
+      const { token } = await addParty();
+      await setDate(trad, lagosDay(-200));
+      await setDate(white, lagosDay(-199));
+
+      // Before the purge, a token that matches nothing is still a dead link.
+      await page('/i/tolu-marco/p/AAAAAAAAAAAAAAAAAAAAAAAA').expect(404);
+
+      // What the retention purge leaves: no guests, a summary.
+      await ctx.db.party.deleteMany({ where: { weddingId } });
+      await ctx.db.wedding.update({
+        where: { id: weddingId },
+        data: { guestSummary: { guestsDeletedOn: new Date().toISOString() } },
+      });
+
+      for (const t of [token, 'AAAAAAAAAAAAAAAAAAAAAAAA']) {
+        const res = await page(`/i/tolu-marco/p/${t}`).expect(200);
+        expect(res.text).toContain('Thank you for the white wedding.');
+        expect(res.text).not.toContain('Mr &amp; Mrs Okafor');
+        expect(res.text).not.toContain('<script');
+      }
+      const json = await pageJson(`personal/tolu-marco/${token}`).expect(200);
+      expect(json.body.data).toMatchObject({
+        state: 'ended',
+        invitationId: white,
+        greeting: null,
+      });
+
+      // An old link name still redirects; an unknown one is still a 404.
+      await ctx.db.slugAlias.create({
+        data: { slug: 'tolu-and-marco', weddingId },
+      });
+      const moved = await page(`/i/tolu-and-marco/p/${token}`).expect(301);
+      expect(moved.headers.location).toBe(`/i/tolu-marco/p/${token}`);
+      await page(`/i/someone-else/p/${token}`).expect(404);
+      // Edit links carry no wedding name, so they stay dead.
+      await page('/r/AAAAAAAAAAAAAAAAAAAAAAAA').expect(404);
     });
   });
 
@@ -804,9 +1082,7 @@ describe('Guest side (e2e)', () => {
         guestName: 'Kemi Bello',
         coupleNames: 'Tolu & Marco',
       });
-      expect(message?.url).toMatch(
-        /^http:\/\/localhost:3000\/api\/r\/[\w-]{24}$/,
-      );
+      expect(message?.url).toMatch(/^http:\/\/localhost:3000\/r\/[\w-]{24}$/);
       expect(send).toHaveBeenCalledWith(
         expect.objectContaining({
           to: 'kemi@example.com',
@@ -843,21 +1119,26 @@ describe('Guest side (e2e)', () => {
         openLinkCode: code,
         response: 'attending',
         members: [{ name: 'Kemi Bello' }],
-        contact: { phone: GUEST_PHONE },
+        contact: { phone: GUEST_PHONE, email: 'kemi@example.com' },
       };
       await rsvp(first).expect(200);
       const oldToken = ctx.messaging.lastEditToken(GUEST_PHONE);
+      const byPhone = { ...first, contact: { phone: GUEST_PHONE } };
 
       // Someone with Kemi's number can't change her reply: the link goes to her.
+      // The person typing may not be Kemi, so: "this number", and only the
+      // number they typed, masked; never her email.
       const again = await rsvp({
-        ...first,
+        ...byPhone,
         response: 'declined',
         members: [{ name: 'Not Kemi' }],
       }).expect(409);
-      expect(again.body).toMatchObject({
+      expect(again.body).toEqual({
+        success: false,
+        statusCode: 409,
         code: 'ALREADY_REPLIED',
-        message:
-          "You've already replied with these details. We've sent you a link to change your reply.",
+        message: `This number has already replied. We've sent a link to change that reply to the number ending ${GUEST_PHONE.slice(-4)}.`,
+        sentTo: { channel: 'whatsapp', phoneEnding: GUEST_PHONE.slice(-4) },
       });
       expect(await ctx.db.party.count({ where: { source: 'open_link' } })).toBe(
         1,
@@ -869,17 +1150,31 @@ describe('Guest side (e2e)', () => {
 
       const newToken = ctx.messaging.lastEditToken(GUEST_PHONE);
       expect(newToken).not.toBe(oldToken);
-      await page(`/api/r/${oldToken}`).expect(404);
-      await page(`/api/r/${newToken}`).expect(200);
+      await page(`/r/${oldToken}`).expect(404);
+      await page(`/r/${newToken}`).expect(200);
+
+      // By email: the email, masked.
+      const byEmail = await rsvp({
+        ...first,
+        contact: { email: 'Kemi@Example.com' },
+      }).expect(409);
+      expect(byEmail.body).toMatchObject({
+        message:
+          "This email has already replied. We've sent a link to change that reply to k•••@example.com.",
+        sentTo: { channel: 'email', emailHint: 'k•••@example.com' },
+      });
 
       // Re-sends are limited: every message is billed.
-      await rsvp(first).expect(409);
-      await rsvp(first).expect(409);
+      await rsvp(byPhone).expect(409);
       const sent = ctx.messaging.editLinks.length;
-      const limited = await rsvp(first).expect(409);
-      expect(limited.body.message).toBe(
-        "You've already replied with these details. Use the link we sent you to change your reply.",
-      );
+      const limited = await rsvp(byPhone).expect(409);
+      expect(limited.body).toMatchObject({
+        message: `This number has already replied. Use the link we sent to the number ending ${GUEST_PHONE.slice(-4)} to change that reply, or ask for a new one later.`,
+        retryAfter: expect.any(Number),
+      });
+      expect(limited.body.retryAfter).toBeGreaterThan(3500);
+      expect(limited.body.retryAfter).toBeLessThanOrEqual(3600);
+      expect(limited.body).not.toHaveProperty('sentTo');
       expect(ctx.messaging.editLinks).toHaveLength(sent);
     });
 
@@ -893,7 +1188,7 @@ describe('Guest side (e2e)', () => {
       }).expect(200);
       const editToken = ctx.messaging.lastEditToken(GUEST_PHONE);
 
-      const html = (await page(`/api/r/${editToken}`).expect(200)).text;
+      const html = (await page(`/r/${editToken}`).expect(200)).text;
       expect(html).not.toContain(editToken); // the token stays in the address bar only
       expect(pageData(html)).toMatchObject({
         mode: 'edit',
@@ -1008,11 +1303,12 @@ describe('Guest side (e2e)', () => {
       const accessCode = updated.body.data.accessCode as string;
       const code = await defaultCode();
 
-      const locked = await page('/api/i/tolu-marco/trad').expect(200);
+      const locked = await page('/i/tolu-marco/trad').expect(200);
       expect(locked.text).toContain('id="unlock-form"');
       expect(locked.text).not.toContain('The Ọ̀rẹ́ Gardens'); // no content until unlocked
       expect(pageData(locked.text)).toEqual({
         mode: 'open',
+        state: 'live',
         api: '/api',
         invitationId: trad,
         locked: true,
@@ -1043,7 +1339,7 @@ describe('Guest side (e2e)', () => {
       )[0].split(';')[0];
       expect(right.headers['set-cookie'][0]).toContain('HttpOnly');
 
-      const open = await page('/api/i/tolu-marco/trad', { cookie }).expect(200);
+      const open = await page('/i/tolu-marco/trad', { cookie }).expect(200);
       expect(open.text).toContain('The Ọ̀rẹ́ Gardens');
       await rsvp(
         {
@@ -1064,7 +1360,7 @@ describe('Guest side (e2e)', () => {
         { cookie: `ona_unlock_${trad}=forged` },
       ).expect(403);
 
-      const personal = await page(`/api/i/tolu-marco/p/${token}`).expect(200);
+      const personal = await page(`/i/tolu-marco/p/${token}`).expect(200);
       expect(personal.text).toContain('The Ọ̀rẹ́ Gardens');
     });
 
@@ -1244,7 +1540,7 @@ describe('Guest side (e2e)', () => {
       expect(main).toMatchObject({
         isDefault: true,
         label: 'Invitation link',
-        url: 'http://localhost:3000/api/i/tolu-marco/trad',
+        url: 'http://localhost:3000/i/tolu-marco/trad',
         plusOnes: null,
         accepting: true,
       });
@@ -1256,7 +1552,7 @@ describe('Guest side (e2e)', () => {
         .send({ label: 'Church WhatsApp group', plusOnes: 2 })
         .expect(201);
       expect(created.body.data.url).toBe(
-        `http://localhost:3000/api/i/tolu-marco/trad?l=${created.body.data.code}`,
+        `http://localhost:3000/i/tolu-marco/trad?l=${created.body.data.code}`,
       );
       expect(created.body.data.code).toMatch(/^[\w-]{24}$/);
 
@@ -1284,9 +1580,7 @@ describe('Guest side (e2e)', () => {
         .set(owner.auth)
         .expect(204);
       expect(await openLinks()).toHaveLength(1);
-      await page(`/api/i/tolu-marco/trad?l=${created.body.data.code}`).expect(
-        404,
-      );
+      await page(`/i/tolu-marco/trad?l=${created.body.data.code}`).expect(404);
     });
 
     it('is for the couple and their planner only', async () => {

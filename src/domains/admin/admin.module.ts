@@ -1,20 +1,33 @@
 import { Module, Type } from '@nestjs/common';
 import { RouterModule } from '@nestjs/core';
+import { AuditLogsModule } from './audit-logs/audit-logs.module';
+import { AdminMusicModule } from './music/admin-music.module';
+import { StatsModule } from './stats/stats.module';
+import { AdminUsersModule } from './users/admin-users.module';
+import { AdminWeddingsModule } from './weddings/admin-weddings.module';
 
 /**
- * Platform admin. Feature modules (manage-users, manage-admins…) go here, and
- * every controller must extend a guarded base, so none are added before auth.
+ * Platform admin, under `/api/v1/admin`. Every controller extends
+ * `AdminBaseController`, which requires the ADMIN role and rechecks it in the
+ * database. Its own API document: `/admin-api-docs`. Developer guide:
+ * `docs/ADMIN-API.md`.
  */
-const modules: Type<unknown>[] = [];
+export const ADMIN_MODULES: Type<unknown>[] = [
+  StatsModule,
+  AdminUsersModule,
+  AdminWeddingsModule,
+  AdminMusicModule,
+  AuditLogsModule,
+];
 
 @Module({
   imports: [
-    ...modules,
+    ...ADMIN_MODULES,
     RouterModule.register([
       {
         path: 'admin',
         module: AdminModule,
-        children: modules.map((module) => ({ path: '', module })),
+        children: ADMIN_MODULES.map((module) => ({ path: '', module })),
       },
     ]),
   ],

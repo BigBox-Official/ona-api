@@ -19,6 +19,17 @@ import { IdentityEntity } from './entities/identity.entity';
 import { SessionEntity } from './entities/session.entity';
 import { buildAccountExport } from './account-export';
 import { UserEntity } from './entities/user.entity';
+import {
+  DeletionPreviewWeddingEntity,
+  type DeletionOutcome,
+} from './entities/deletion-preview.entity';
+import { findSuccessor } from './utils/wedding-successor';
+
+const OUTCOME_ORDER: Record<DeletionOutcome, number> = {
+  offline: 0,
+  transfers: 1,
+  leaves: 2,
+};
 
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -76,6 +87,68 @@ export class UsersService {
   }
 
   /**
+   * What `deleteMe` would do to each wedding, for the confirmation screen:
+   * weddings going offline first (with what goes with them), then the ones
+   * a co-host takes over, then the ones this account only helps with.
+   */
+  async deletionPreview(userId: string) {
+    const memberships = await this.db.weddingMember.findMany({
+      where: { userId, removedAt: null, wedding: { deletedAt: null } },
+      select: {
+        role: true,
+        wedding: { select: { id: true, nameA: true, nameB: true } },
+      },
+    });
+
+    const weddings = await Promise.all(
+      memberships.map(async ({ role, wedding }) => {
+        const base = {
+          weddingId: wedding.id,
+          nameA: wedding.nameA,
+          nameB: wedding.nameB,
+          role,
+        };
+        if (role !== 'owner') return { ...base, outcome: 'leaves' as const };
+
+        const successor = await findSuccessor(this.db, wedding.id);
+        if (successor) {
+          return {
+            ...base,
+            outcome: 'transfers' as const,
+            successorName:
+              successor.displayName ?? successor.user?.name ?? null,
+          };
+        }
+        const [invitations, liveInvitations, parties] = await Promise.all([
+          this.db.invitation.count({
+            where: { weddingId: wedding.id, deletedAt: null },
+          }),
+          this.db.invitation.count({
+            where: { weddingId: wedding.id, deletedAt: null, state: 'live' },
+          }),
+          this.db.party.count({
+            where: { weddingId: wedding.id, deletedAt: null },
+          }),
+        ]);
+        return {
+          ...base,
+          outcome: 'offline' as const,
+          invitations,
+          liveInvitations,
+          parties,
+        };
+      }),
+    );
+
+    weddings.sort(
+      (a, b) =>
+        OUTCOME_ORDER[a.outcome] - OUTCOME_ORDER[b.outcome] ||
+        `${a.nameA} ${a.nameB}`.localeCompare(`${b.nameA} ${b.nameB}`),
+    );
+    return sanitizeToClass(DeletionPreviewWeddingEntity, weddings);
+  }
+
+  /**
    * Signs out every device and marks the account deleted, with the weddings it
    * owns: their invitations go offline straight away. Everything stays for the
    * grace period, so signing in again restores it all; then
@@ -94,16 +167,7 @@ export class UsersService {
         select: { id: true, weddingId: true },
       });
       for (const ownership of owned) {
-        const successor = await tx.weddingMember.findFirst({
-          where: {
-            weddingId: ownership.weddingId,
-            role: 'cohost',
-            joinedAt: { not: null },
-            removedAt: null,
-            user: { deletedAt: null },
-          },
-          orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }],
-        });
+        const successor = await findSuccessor(tx, ownership.weddingId);
         if (successor) {
           await tx.weddingMember.update({
             where: { id: ownership.id },

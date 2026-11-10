@@ -46,12 +46,14 @@ import {
 export type InvitePageModel = Pick<
   GuestPage,
   | 'mode'
+  | 'state'
   | 'snapshot'
   | 'greeting'
   | 'guestName'
   | 'allowance'
   | 'locked'
   | 'closedMessage'
+  | 'og'
   | 'data'
 > & { assets: { css: string; script: string | null } };
 
@@ -813,25 +815,12 @@ function scripts(model: InvitePageModel) {
     ${model.assets.script ? html`<script type="module" src="${model.assets.script}"></script>` : ''}`;
 }
 
-export function describeInvitation(
-  model: Pick<InvitePageModel, 'snapshot' | 'greeting'>,
-) {
-  const { event, content } = model.snapshot;
-  const when = event.date ? fullDate(event.date) : 'Date to be announced';
-  const venue = visible(content, 'where') ? content.where.venue : undefined;
-  return [model.greeting && `For ${model.greeting}`, when, venue]
-    .filter(Boolean)
-    .join(' · ');
-}
-
 /** The full invitation. */
 export function invitePage(model: InvitePageModel): string {
   const { snapshot } = model;
-  const title = `${coupleOf(snapshot)} · You're invited`;
-  // Behind a code, the preview card says nothing the code protects.
-  const description = model.locked
-    ? 'Enter the code from your invitation to open it.'
-    : describeInvitation(model);
+  // Behind a code, the preview card says nothing the code protects (pageOg).
+  const { title, description } = model.og;
+  if (model.state === 'ended') return endedPage(model);
   if (model.locked) return lockedPage(model, title, description);
 
   const { content } = snapshot;
@@ -926,6 +915,47 @@ function lockedPage(
           </div>
         </main>
         ${scripts(model)}
+      </body>
+    </html>`.value
+  );
+}
+
+/**
+ * After the event: the names, the date and the couple's thank-you, with no
+ * RSVP and no script. Behind an unentered code, only the names, as the code
+ * screen would show.
+ */
+function endedPage(model: InvitePageModel): string {
+  const { snapshot } = model;
+  const date = !model.locked && snapshot.event.date;
+  const thanks =
+    (!model.locked && snapshot.content.thanks.message) ||
+    'Thank you for celebrating with us.';
+  const { title, description } = model.og;
+  const monogram = `${initial(snapshot.nameA)}&${initial(snapshot.nameB)}`;
+  return (
+    '<!doctype html>' +
+    html`<html ${rootAttributes(snapshot)}>
+      ${head(model, title, description)}
+      <body class="locked-body">
+        ${sharedDefs(monogram)}
+        <main class="unlock ended">
+          ${WEAVE_BAND}
+          <div class="unlock-card">
+            <svg class="emblem" viewBox="0 0 120 120" aria-hidden="true">
+              <use href="#em-${snapshot.emblem}" />
+            </svg>
+            <p class="eyebrow">With thanks</p>
+            ${namesHeading(snapshot)}
+            ${date ? html`<p class="date-line"><span>${fullDate(date)}</span></p>` : ''}
+            ${model.greeting ? html`<p class="ended-for">For <b>${model.greeting}</b></p>` : ''}
+            <p class="ended-thanks">${thanks}</p>
+            <p class="hint">
+              This celebration has passed, so replies are closed.
+            </p>
+            <p class="made">Invitation made with <b>Ọ̀nà</b></p>
+          </div>
+        </main>
       </body>
     </html>`.value
   );

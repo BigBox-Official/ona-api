@@ -1,9 +1,8 @@
 /**
- * The links guests open. Everything sits under `/api` until the prefix decision
- * is revisited (see CLAUDE.md). Personal and edit links carry a credential: keep
- * their paths in Observe's `UNTRACED_PATHS`.
+ * The links guests open. Guest pages sit outside the `/api` prefix (see
+ * `app.setup.ts`). Personal and edit links carry a credential: keep their paths
+ * in Observe's `UNTRACED_PATHS`.
  */
-const PAGE_PREFIX = '/api';
 
 /** The open link: the bare invitation URL, or a specific link with `?l=`. */
 export function openLinkUrl(
@@ -12,7 +11,7 @@ export function openLinkUrl(
   invitationSlug: string,
   code?: string,
 ): string {
-  const url = `${base}${PAGE_PREFIX}/i/${weddingSlug}/${invitationSlug}`;
+  const url = `${base}/i/${weddingSlug}/${invitationSlug}`;
   return code ? `${url}?l=${code}` : url;
 }
 
@@ -22,15 +21,15 @@ export function personalLinkUrl(
   weddingSlug: string,
   token: string,
 ): string {
-  return `${base}${PAGE_PREFIX}/i/${weddingSlug}/p/${token}`;
+  return `${base}/i/${weddingSlug}/p/${token}`;
 }
 
 /** Where an open-link guest changes their reply. */
 export function editLinkUrl(base: string, editToken: string): string {
-  return `${base}${PAGE_PREFIX}/r/${editToken}`;
+  return `${base}/r/${editToken}`;
 }
 
 /** A helper's invite: a preview page here, which forwards to the web app. */
 export function helperInviteUrl(base: string, token: string): string {
-  return `${base}${PAGE_PREFIX}/h/${token}`;
+  return `${base}/h/${token}`;
 }

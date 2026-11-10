@@ -31,6 +31,15 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # PDFs (the guest book keepsake): headless Chromium in its own container, so
+  # it stays out of the API image. Optional: `docker compose --profile pdf up -d`.
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    profiles: ['pdf']
+    ports:
+      - '${GOTENBERG_PORT:-3100}:3000'
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:

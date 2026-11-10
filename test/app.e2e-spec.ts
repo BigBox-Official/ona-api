@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   INestApplication,
+  Module,
   NotFoundException,
   Post,
   StreamableFile,
@@ -105,20 +106,22 @@ class ProbeController {
   }
 }
 
+@Module({ controllers: [ProbeController] })
+class ProbeModule {}
+
 describe('App (e2e)', () => {
   let app: INestApplication;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-      controllers: [ProbeController],
+      imports: [AppModule, ProbeModule],
     }).compile();
 
     const nodeApp = moduleRef.createNestApplication<NestNodeApplication>(
       new NodeAdapter(),
       { logger: false },
     );
-    setupApp(nodeApp);
+    setupApp(nodeApp, { extraAppDocModules: [ProbeModule] });
     nodeApp.useLogger(false);
     await nodeApp.init();
     app = nodeApp;
@@ -156,6 +159,51 @@ describe('App (e2e)', () => {
         'access-token',
       );
       expect(res.body.security).toEqual([{ 'access-token': [] }]);
+    });
+
+    it('keeps one document per client, each with only its own routes', async () => {
+      const paths = async (doc: string) =>
+        Object.keys(
+          (await http().get(`/${doc}/swagger/api-json`).expect(200)).body
+            .paths as object,
+        );
+      const appPaths = await paths('api-docs');
+      const adminPaths = await paths('admin-api-docs');
+      const guestPaths = await paths('guest-api-docs');
+      const has = (list: string[], prefix: string) =>
+        list.some((path) => path.startsWith(prefix));
+
+      // The couple's apps: their routes and the account, nothing else.
+      expect(appPaths).toContain('/api/v1/weddings');
+      expect(appPaths).toContain('/api/v1/auth/refresh');
+      expect(has(appPaths, '/api/v1/admin')).toBe(false);
+      expect(has(appPaths, '/api/v1/public/rsvp')).toBe(false);
+      expect(has(appPaths, '/api/v1/public/pages')).toBe(false);
+      // A helper's invite landing is the web app's (helpers sign up there).
+      expect(appPaths).toContain('/api/v1/public/helpers/{token}');
+
+      // The admin portal: admin routes and the account, no couple's routes.
+      expect(adminPaths).toContain('/api/v1/admin/stats');
+      expect(adminPaths).toContain('/api/v1/auth/refresh');
+      expect(adminPaths).not.toContain('/api/v1/weddings');
+      expect(adminPaths).not.toContain('/api/v1/me/push-tokens');
+
+      // The guest invite: guest routes only, and no sign-in anywhere.
+      expect(guestPaths).toContain('/api/v1/public/rsvp');
+      expect(guestPaths).toContain('/api/v1/songs/search');
+      expect(has(guestPaths, '/api/v1/auth')).toBe(false);
+      expect(has(guestPaths, '/api/v1/weddings')).toBe(false);
+      expect(has(guestPaths, '/api/v1/invitations')).toBe(false);
+      const guest = await http()
+        .get('/guest-api-docs/swagger/api-json')
+        .expect(200);
+      expect(guest.body.security).toBeUndefined();
+      expect(guest.body.components.securitySchemes).toBeUndefined();
+    });
+
+    it('serves the admin and guest Swagger UIs', async () => {
+      await http().get('/admin-api-docs/').expect(200);
+      await http().get('/guest-api-docs/').expect(200);
     });
 
     it('builds the request schema from the DTO', async () => {
@@ -316,12 +364,27 @@ describe('App (e2e)', () => {
   });
 
   describe('admin', () => {
-    it('exposes no routes before auth exists', async () => {
-      await http().get('/api/v1/admin').expect(404);
-      const res = await http().get('/api-docs/swagger/api-json').expect(200);
-      expect(
-        Object.keys(res.body.paths).filter((path) => path.includes('admin')),
-      ).toEqual([]);
+    it('puts every admin route behind AdminBaseController', async () => {
+      const res = await http()
+        .get('/admin-api-docs/swagger/api-json')
+        .expect(200);
+      const paths = res.body.paths as Record<
+        string,
+        Record<string, { tags?: string[]; security?: unknown[] }>
+      >;
+      const adminPaths = Object.keys(paths).filter((path) =>
+        path.includes('/admin'),
+      );
+      expect(adminPaths.length).toBeGreaterThan(0);
+      for (const path of adminPaths) {
+        expect(path.startsWith('/api/v1/admin/')).toBe(true);
+        // The tag and bearer auth come from the base class, with its guards.
+        for (const operation of Object.values(paths[path])) {
+          expect(operation.tags).toEqual(['Admin']);
+          expect(operation.security).toEqual([{ 'access-token': [] }]);
+        }
+      }
+      await http().get('/api/v1/admin/stats').expect(401);
     });
   });
 
@@ -334,6 +397,9 @@ describe('App (e2e)', () => {
         '/api/r/edit-token',
         '/api/h/helper-token',
         '/api/preview/inv-id?t=preview-token',
+        '/r/edit-token',
+        '/h/helper-token',
+        '/preview/inv-id?t=preview-token',
         '/api/v1/public/rsvp/edit-token',
         '/api/v1/public/pages/personal/tolu-marco/x7Kq9vB2mN4pR8sT1wY5zA3c',
         '/api/v1/public/pages/edit/edit-token',
@@ -345,6 +411,8 @@ describe('App (e2e)', () => {
       for (const path of [
         '/api/i/tolu-marco/trad',
         '/api/i/tolu-marco/trad?l=church',
+        '/i/tolu-marco/trad',
+        '/i/tolu-marco/trad?l=church',
         '/api/v1/weddings/w/parties',
         '/api/v1/public/opened',
         '/api/v1/public/pages/open/tolu-marco/trad',

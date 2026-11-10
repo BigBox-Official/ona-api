@@ -6,6 +6,7 @@ import { AdminBaseController } from '../src/domains/admin/admin-base.controller'
 import { UsersService } from '../src/domains/global/users/users.service';
 import { Constants } from '../src/utils/constants/constants';
 import { clearDatabase, createTestApp, TestContext } from './support/test-app';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 const PHONE = '+2348012345678';
 const OTHER_PHONE = '+2348087654321';
@@ -223,7 +224,7 @@ describe('Auth (e2e)', () => {
     it('deletes old challenges, which hold phone numbers', async () => {
       await startCode(OTHER_PHONE);
       await ctx.db.otpChallenge.updateMany({
-        data: { createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) },
+        data: { createdAt: new Date(Date.now() - TimeHelpers.hoursToMs(25)) },
       });
       await startCode();
       const left = await ctx.db.otpChallenge.findMany();
@@ -479,7 +480,7 @@ describe('Auth (e2e)', () => {
         expect((await google()).status).toBe(409);
 
         await ctx.db.user.updateMany({
-          data: { deletedAt: new Date(Date.now() - 31 * 86_400_000) },
+          data: { deletedAt: new Date(Date.now() - TimeHelpers.daysToMs(31)) },
         });
         await ctx.app.get(UsersService).purgeDeletedAccounts();
         expect((await google()).status).toBe(200);
@@ -677,7 +678,7 @@ describe('Auth (e2e)', () => {
         .send({ refresh })
         .expect(200);
       await ctx.db.session.updateMany({
-        data: { rotatedAt: new Date(Date.now() - 60_000) },
+        data: { rotatedAt: new Date(Date.now() - TimeHelpers.minuteToMs(1)) },
       });
       await ctx
         .http()
@@ -773,7 +774,10 @@ describe('Auth (e2e)', () => {
       ctx.db.session.updateMany({
         data: {
           rotatedAt: new Date(
-            Date.now() - (Constants.REFRESH_REUSE_GRACE_SECONDS + 1) * 1000,
+            Date.now() -
+              TimeHelpers.secondsToMs(
+                Constants.REFRESH_REUSE_GRACE_SECONDS + 1,
+              ),
           ),
         },
       });
@@ -971,7 +975,8 @@ describe('Auth (e2e)', () => {
         .set(bearer(access))
         .send({ confirm: 'DELETE' })
         .expect(204);
-    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+    const daysAgo = (days: number) =>
+      new Date(Date.now() - TimeHelpers.daysToMs(days));
     const purge = () => ctx.app.get(UsersService).purgeDeletedAccounts();
 
     it('signs out everywhere but keeps details for the grace period', async () => {

@@ -1,7 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
 import { AppModule, ObserveInstrument } from './app.module';
-import { setupApp } from './app.setup';
+import { API_DOCUMENTS, setupApp } from './app.setup';
 import { CustomConfigService } from '@shared/config/config.service';
 import { LoggerService } from '@shared/logger/logger.service';
 
@@ -21,7 +21,12 @@ async function bootstrap() {
   const logger = app.get(LoggerService);
   logger.log(`Application running on: http://localhost:${port}`, 'Bootstrap');
   if (!production) {
-    logger.log(`API docs: http://localhost:${port}/api-docs`, 'Bootstrap');
+    for (const doc of API_DOCUMENTS) {
+      logger.log(
+        `${doc.title} docs: http://localhost:${port}/${doc.path}`,
+        'Bootstrap',
+      );
+    }
   }
 }
 void bootstrap();

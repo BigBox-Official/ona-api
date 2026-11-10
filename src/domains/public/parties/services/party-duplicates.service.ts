@@ -40,7 +40,9 @@ export class PartyDuplicatesService {
   ) {}
 
   async list(userId: string, weddingId: string) {
-    const member = await this.policy.wedding(userId, weddingId, 'guests');
+    const member = await this.policy.wedding(userId, weddingId, 'guests', {
+      read: true,
+    });
     const flagged = await this.db.party.findMany({
       where: {
         ...partyScope(member),

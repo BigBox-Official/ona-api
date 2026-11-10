@@ -78,6 +78,20 @@ export class MembersController {
     return this.members.update(userId, id, dto);
   }
 
+  @Delete('weddings/:id/members/me')
+  @ApiDoc({
+    summary: 'Stop helping with this wedding',
+    description:
+      'Anyone but the owner. Access ends at once; guests you added keep "added by". Works on past weddings too.',
+    status: 204,
+  })
+  leave(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) weddingId: string,
+  ) {
+    return this.members.leave(userId, weddingId);
+  }
+
   @Delete('members/:id')
   @ApiDoc({ summary: 'Remove a host or helper', status: 204 })
   remove(

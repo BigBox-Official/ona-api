@@ -20,6 +20,8 @@ export default registerAs('env', () => {
     redis: { url: env.REDIS_URL },
     jobs: { mode: env.JOBS_MODE },
     push: { expoAccessToken: env.EXPO_ACCESS_TOKEN },
+    storage: { dir: env.FILE_STORAGE_DIR },
+    pdf: { gotenbergUrl: env.GOTENBERG_URL },
     auth: {
       jwtAccessSecret: env.JWT_ACCESS_SECRET,
       otpSecret: env.OTP_SECRET,

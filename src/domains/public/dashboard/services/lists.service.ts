@@ -30,7 +30,9 @@ export class ListsService {
 
   /** The member and the events in scope: one, or every live one. */
   async scope(userId: string, weddingId: string, invitationId?: string) {
-    const member = await this.policy.wedding(userId, weddingId, 'guests');
+    const member = await this.policy.wedding(userId, weddingId, 'guests', {
+      read: true,
+    });
     const invitations = invitationId
       ? await liveInvitations(this.db, weddingId, [invitationId], 'invitation')
       : await this.db.invitation.findMany({

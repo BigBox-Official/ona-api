@@ -15,6 +15,6 @@ import { PreviewTokensService } from './services/preview-tokens.service';
     EntitlementsService,
     PreviewTokensService,
   ],
-  exports: [PreviewTokensService],
+  exports: [PreviewTokensService, EntitlementsService],
 })
 export class InvitationsModule {}

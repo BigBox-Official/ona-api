@@ -1,20 +1,27 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { ApiDoc } from '@common/decorators/api/api.decorator';
 import { CurrentUser } from '@common/decorators/current-user/current-user.decorator';
 import { CreateWeddingDto } from './dto/create-wedding.dto';
+import { ListWeddingsDto } from './dto/list-weddings.dto';
 import { SlugParamsDto } from './dto/slug-params.dto';
 import { UpdateWeddingDto } from './dto/update-wedding.dto';
 import { SlugAvailabilityEntity } from './entities/slug-availability.entity';
-import { WeddingDetailEntity, WeddingEntity } from './entities/wedding.entity';
+import {
+  WeddingDetailEntity,
+  WeddingEntity,
+  WeddingListItemEntity,
+} from './entities/wedding.entity';
 import { WeddingsService } from './weddings.service';
 
 @ApiTags('Weddings')
@@ -35,9 +42,43 @@ export class WeddingsController {
   }
 
   @Get('weddings')
-  @ApiDoc({ summary: 'List my weddings', type: WeddingEntity, isArray: true })
-  list(@CurrentUser('id') userId: string) {
-    return this.weddings.list(userId);
+  @ApiDoc({
+    summary: 'List my weddings, for the wedding switcher',
+    description:
+      'Upcoming by next event, then past ones, most recent first. Hidden weddings only with includeHidden=true.',
+    type: WeddingListItemEntity,
+    isArray: true,
+  })
+  list(@CurrentUser('id') userId: string, @Query() query: ListWeddingsDto) {
+    return this.weddings.list(userId, query);
+  }
+
+  @Post('weddings/:id/hide')
+  @ApiDoc({
+    summary: 'Hide a wedding from my list',
+    description:
+      'Only your own list; it removes no one. GET /weddings?includeHidden=true still shows it.',
+    status: 204,
+    raw: true,
+  })
+  hide(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.weddings.setHidden(userId, id, true);
+  }
+
+  @Delete('weddings/:id/hide')
+  @ApiDoc({
+    summary: 'Show a hidden wedding in my list again',
+    status: 204,
+    raw: true,
+  })
+  unhide(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.weddings.setHidden(userId, id, false);
   }
 
   @Get('weddings/:id')

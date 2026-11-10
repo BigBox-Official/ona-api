@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { CustomConfigService } from '@shared/config/config.service';
 import { Constants } from '@utils/constants/constants';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 const AUDIENCE = 'ona-preview';
 
@@ -38,7 +39,7 @@ export class PreviewTokensService {
       expiresIn: Constants.PREVIEW_TOKEN_TTL_SECONDS,
     });
     const expiresAt = new Date(
-      Date.now() + Constants.PREVIEW_TOKEN_TTL_SECONDS * 1000,
+      Date.now() + TimeHelpers.secondsToMs(Constants.PREVIEW_TOKEN_TTL_SECONDS),
     );
     return { token, expiresAt };
   }

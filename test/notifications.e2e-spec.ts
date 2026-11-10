@@ -10,6 +10,7 @@ import {
   type SignedIn,
   type TestContext,
 } from './support/test-app';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 const OWNER_PHONE = '+2348012345678';
 const PLANNER_PHONE = '+2348011112222';
@@ -17,7 +18,7 @@ const AUNTY_PHONE = '+2348011113333';
 const STRANGER_PHONE = '+2348087654321';
 const BROWSER =
   'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36';
-const DAY = 24 * 60 * 60 * 1000;
+const DAY = TimeHelpers.daysToMs(1);
 
 type Body = Record<string, any>;
 
@@ -292,7 +293,8 @@ describe('Notifications and jobs (e2e)', () => {
       expect(pushesTo(pushToken(1)).at(-1)).toMatchObject({
         title: 'Tolu & Marco',
         body: 'Okafor family is coming to the Traditional · party of 2',
-        data: { path: `/weddings/${weddingId}/parties/${hosts.id}` },
+        // The wedding too, so tapping it can switch wedding first.
+        data: { path: `/weddings/${weddingId}/parties/${hosts.id}`, weddingId },
       });
       expect(email).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -319,8 +321,14 @@ describe('Notifications and jobs (e2e)', () => {
       const now = new Date();
       await settings({
         timezone: 'Africa/Lagos',
-        quietFrom: hhmm(new Date(now.getTime() - 60 * 60_000), 'Africa/Lagos'),
-        quietTo: hhmm(new Date(now.getTime() + 60 * 60_000), 'Africa/Lagos'),
+        quietFrom: hhmm(
+          new Date(now.getTime() - TimeHelpers.hoursToMs(1)),
+          'Africa/Lagos',
+        ),
+        quietTo: hhmm(
+          new Date(now.getTime() + TimeHelpers.hoursToMs(1)),
+          'Africa/Lagos',
+        ),
       });
       const party = await addParty({
         name: 'Okafor',
@@ -330,8 +338,8 @@ describe('Notifications and jobs (e2e)', () => {
 
       expect(pushesTo(pushToken(1))).toHaveLength(0);
       const held = ctx.jobs.delayed.find((j) => j.name === 'notify:deliver');
-      expect(held?.delay).toBeGreaterThan(55 * 60_000);
-      expect(held?.delay).toBeLessThanOrEqual(61 * 60_000);
+      expect(held?.delay).toBeGreaterThan(TimeHelpers.minuteToMs(55));
+      expect(held?.delay).toBeLessThanOrEqual(TimeHelpers.minuteToMs(61));
     });
 
     it('sends milestones once each, to hosts who chose them', async () => {
@@ -438,7 +446,9 @@ describe('Notifications and jobs (e2e)', () => {
       const sevenPmLagos = new Date();
       sevenPmLagos.setUTCHours(18, 10, 0, 0); // 19:10 in Lagos
       await ctx.jobs.run('notify:digest', {
-        now: new Date(sevenPmLagos.getTime() - 3 * 60 * 60_000).toISOString(),
+        now: new Date(
+          sevenPmLagos.getTime() - TimeHelpers.hoursToMs(3),
+        ).toISOString(),
       });
       expect(pushesTo(pushToken(1))).toHaveLength(0); // 16:10: not yet
 
@@ -451,6 +461,8 @@ describe('Notifications and jobs (e2e)', () => {
         'Ada & Ben: 1 coming',
         'Tolu & Marco: 1 coming, 1 can’t make it',
       ]);
+      // About several weddings: it opens the list, with no wedding to switch to.
+      expect(digests[0].data).toEqual({ path: '/' });
     });
 
     it('reminds hosts three days before the reply-by date, and on the day, once each', async () => {
@@ -503,7 +515,18 @@ describe('Notifications and jobs (e2e)', () => {
       });
     });
 
+    const purgeAt = async () =>
+      (
+        await ctx
+          .http()
+          .get(`/api/v1/weddings/${weddingId}`)
+          .set(owner.auth)
+          .expect(200)
+      ).body.data.purgeAt as string | null;
+
     it('reminds the couple 30 and 7 days before, then emails the list and deletes the guests', async () => {
+      // The Home banner's date: the last event plus three months.
+      expect(await purgeAt()).toBe('2027-09-12');
       const email = vi.spyOn(ctx.app.get(EmailService), 'send');
       await ctx.jobs.run('maintenance:retention', at('2027-08-01'));
       expect(pushesTo(pushToken(1))).toHaveLength(0);
@@ -513,6 +536,11 @@ describe('Notifications and jobs (e2e)', () => {
       expect(pushesTo(pushToken(1)).map((m) => m.body)).toEqual([
         'Your guest list will be deleted on Sunday, 12 September 2027 (in 29 days). Download it now, or choose Keep in Privacy & data.',
       ]);
+      // Tapping it opens that wedding's Home, where the banner is.
+      expect(pushesTo(pushToken(1))[0].data).toEqual({
+        path: `/weddings/${weddingId}`,
+        weddingId,
+      });
       // Reminders go by email too, whatever the switches: this can't be undone.
       expect(email).toHaveBeenCalledWith(
         expect.objectContaining({ to: 'tolu@example.com' }),
@@ -566,6 +594,8 @@ describe('Notifications and jobs (e2e)', () => {
       expect(JSON.stringify(wedding.body.data.guestSummary)).not.toMatch(
         /Okafor|234/,
       );
+      // Nothing left to delete.
+      expect(wedding.body.data.purgeAt).toBeNull();
     });
 
     it('tries again tomorrow if the email fails, and deletes nothing until it works', async () => {
@@ -608,6 +638,7 @@ describe('Notifications and jobs (e2e)', () => {
         .set(owner.auth)
         .send({ retention: 'keep' })
         .expect(200);
+      expect(await purgeAt()).toBeNull();
       await ctx.jobs.run('maintenance:retention', at('2030-01-01'));
       expect(await ctx.db.party.count()).toBe(1);
 
@@ -623,6 +654,7 @@ describe('Notifications and jobs (e2e)', () => {
         .set(owner.auth)
         .send({ noDateYet: true })
         .expect(200);
+      expect(await purgeAt()).toBeNull();
       await ctx.jobs.run('maintenance:retention', at('2030-01-01'));
       expect(await ctx.db.party.count()).toBe(1);
       expect(pushesTo(pushToken(1))).toHaveLength(0);

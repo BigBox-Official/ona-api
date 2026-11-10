@@ -26,7 +26,7 @@ export class GuestPagesController {
   @ApiDoc({
     summary: 'A personal link’s page',
     description:
-      'If the wedding’s link name changed, answers `{ movedTo }` with the current one.',
+      'If the wedding’s link name changed, answers `{ movedTo }` with the current one. After the retention purge, any token under the wedding’s link name answers its `ended` page with no guest name.',
   })
   async personal(
     @Param('weddingSlug') weddingSlug: string,
@@ -40,7 +40,7 @@ export class GuestPagesController {
   @ApiDoc({
     summary: 'An open link’s page',
     description:
-      'Without the unlock cookie, an invitation with "Code to open" answers `locked: true` and no content.',
+      'Without the unlock cookie, an invitation with "Code to open" answers `locked: true` and no content. After the event, every guest page answers `state: \'ended\'`: names, date and the thank-you only.',
   })
   async open(
     @Param('weddingSlug') weddingSlug: string,
@@ -83,19 +83,25 @@ function toJson(result: PageResult) {
   if (!result) throw guestLinkNotFound();
   if ('movedTo' in result) return { movedTo: result.movedTo };
   const { page } = result;
+  const look = {
+    nameA: page.snapshot.nameA,
+    nameB: page.snapshot.nameB,
+    nameStyle: page.snapshot.nameStyle,
+    theme: page.snapshot.theme,
+    palette: page.snapshot.palette,
+  };
   return {
     ...page.data,
     greeting: page.greeting,
     closedMessage: page.closedMessage,
-    // Nothing the code protects until it's unlocked.
-    invitation: page.locked
-      ? {
-          nameA: page.snapshot.nameA,
-          nameB: page.snapshot.nameB,
-          nameStyle: page.snapshot.nameStyle,
-          theme: page.snapshot.theme,
-          palette: page.snapshot.palette,
-        }
-      : page.snapshot,
+    og: page.og,
+    // Nothing the code protects until it's unlocked; after the event, only
+    // what the thank-you page shows (its date and message are in the data).
+    invitation:
+      page.state === 'ended'
+        ? { ...look, emblem: page.snapshot.emblem }
+        : page.locked
+          ? look
+          : page.snapshot,
   };
 }

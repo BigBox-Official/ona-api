@@ -12,11 +12,12 @@ const UNTRACED_PATHS =
   /^\/(?:api\/)?(?:health(?:[/?]|$)|i\/[^/?#]+\/p(?:[/?#]|$)|(?:r|h|preview)\/|v1\/public\/(?:rsvp|helpers|pages\/(?:personal|edit|preview))\/)/;
 
 /**
- * `?l=` (open link code), `?t=` (preview token), `?ticket=` (live channel) and
- * `?search=` (guest search: names,
- * phone numbers) values in a traced URL.
+ * `?l=` (open link code), `?t=` (preview token), `?ticket=` (realtime channel),
+ * `?search=` (guest search: names, phone numbers) and `?signature=` (a file
+ * download link, such as a keepsake PDF) values in a traced URL.
  */
-const SENSITIVE_QUERY_VALUES = /(?<=[?&](?:l|t|search|ticket)=)[^&#]*/g;
+const SENSITIVE_QUERY_VALUES =
+  /(?<=[?&](?:l|t|search|ticket|signature)=)[^&#]*/g;
 
 export function isUntracedPath(url: string): boolean {
   return UNTRACED_PATHS.test(url);

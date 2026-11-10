@@ -17,13 +17,18 @@ export class InvitationEntity extends PickType(InvitationDto, [
   'access',
   'accessCode',
   'capacity',
-  'themeOverride',
-  'paletteOverride',
+  'theme',
+  'palette',
+  'nameStyle',
+  'emblem',
   'createdAt',
   'updatedAt',
 ]) {
   @ApiProperty()
   weddingId!: string;
+
+  @ApiProperty({ type: 'string', nullable: true })
+  musicTrackId!: string | null;
 
   @ApiProperty({ type: 'string', format: 'date', nullable: true })
   date!: string | null;

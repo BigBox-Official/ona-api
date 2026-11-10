@@ -77,6 +77,27 @@ export class Env {
   @IsString()
   GOOGLE_CLIENT_IDS?: string;
 
+  /**
+   * Where files are kept until a real storage provider (Cloudflare R2 or
+   * Supabase Storage) is added: keepsake PDFs, for a day at most. Development
+   * and tests only; production won't start with local storage.
+   */
+  @IsString()
+  @MinLength(1)
+  FILE_STORAGE_DIR: string = 'storage';
+
+  /**
+   * Gotenberg (headless Chromium as its own container) for PDFs, e.g.
+   * http://localhost:3100. Unset, development and tests use a stub that makes
+   * placeholder PDFs; production won't start without it.
+   */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @Matches(/^https?:\/\/[^/]+$/, {
+    message: 'Set it to an origin like http://gotenberg:3000, with no path.',
+  })
+  GOTENBERG_URL?: string;
+
   @IsString()
   @MinLength(1)
   LOG_DIR: string = 'logs';

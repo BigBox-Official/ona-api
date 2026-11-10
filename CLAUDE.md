@@ -20,6 +20,7 @@ Owner: Niel, a senior frontend engineer (Angular, React, NestJS) with a UX backg
   - §19.10: bulk import
   - §19.11: account, retention and notifications
 - `docs/STACK.md`: stack decisions (polyrepo, Expo + Angular clients, invite rendered here).
+- `docs/ADMIN-API.md`: the admin API, written for whoever builds the admin portal. Keep it current when admin routes change.
 - `docs/ona-backlog.md`: parked ideas and build notes. Don't build backlog items unless asked.
 - `docs/reference/ona-guest-invite.html`: the **locked** guest invitation prototype. The invite page ports from this.
 
@@ -31,6 +32,8 @@ Owner: Niel, a senior frontend engineer (Angular, React, NestJS) with a UX backg
 - Logs: console plus dated files in `LOG_DIR`, masked by `redact()`, deleted after `LOG_RETENTION_DAYS` (default 14). Never log guest details or email addresses.
 - Observability: NestJS Observe, off unless `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` are set.
 - Jobs: BullMQ on the same Redis, through `JobsService` (`src/shared/jobs`): services register named handlers and cron schedules; `NotifyService` queues notification events. `JOBS_MODE=inline` (tests) runs jobs in the caller and schedules nothing. Push through `PushProvider` (Expo in production, a stub elsewhere).
+- Files: `FileStorage` (`src/shared/storage`): local disk (`FILE_STORAGE_DIR`) with signed download links until Cloudflare R2 or Supabase Storage is added; production refuses to start without it. Anything holding guest data is deleted by its owner's own expiry and never outlives the retention purge.
+- PDFs: `PdfRenderer` (`src/shared/pdf`): Gotenberg (headless Chromium in its own container) when `GOTENBERG_URL` is set, otherwise a stub that makes blank pages (tests read `StubPdfRenderer.lastHtml`). Production requires Gotenberg.
 - Invite page: server-rendered HTML from the `invite-render` module, plus a small Vite-built TS bundle in `invite/`.
 
 ## Layout
@@ -41,13 +44,15 @@ src/
                    phone/paste parsing, CSV presets, shared types. Will be extracted to @ona/domain.
   config/          env schema and config factories
   common/          decorators, filters, guards, interceptors, pipes: <kind>/<name>/<name>.<kind>.ts
-  shared/          global infrastructure modules: config, database, logger, messaging, email, redis, live, jobs, push
+  shared/          global infrastructure modules: config, database, logger, messaging, email, redis, realtime, jobs, push,
+                   storage, pdf
   utils/           constants, enums, types, functions
   domains/
-    admin/         platform admin. Every controller extends a guarded base, so none exist before auth.
-    global/        cross-cutting: health, auth, users, notifications
+    admin/         platform admin (`/api/v1/admin`): stats, users, weddings, music, audit-logs. Every controller
+                   extends `AdminBaseController` (ADMIN role, rechecked in the database by `AdminGuard`).
+    global/        cross-cutting: health, auth, users, notifications, maintenance, files (local downloads)
     public/        signed-in product features: weddings, invitations, music, parties, open-links, songs,
-                   exports, live, members
+                   exports, realtime (the dashboard's SSE channel), members, keepsakes
     guest/         token-based, no account: links (resolving tokens, unlock cookie), rsvp (RSVP, opened beacon,
                    unlock), pages (the page model, also served as JSON), invite-render (HTML, kept apart from
                    API controllers), songs (search behind the SongCatalogue interface).
@@ -60,7 +65,7 @@ Feature folders hold `dto/`, `entities/`, `<name>.module.ts`, `.controller.ts`, 
 1. **The party is the row.** A party = a main guest + a plus-one allowance, with named members. RSVP status is stored **per party per invitation**.
 2. **Opened is only ever recorded from the client beacon** after the page renders, never from the server `GET` (WhatsApp's link-preview crawler would mark everyone Opened). Never count host or preview views. First open is logged once; later opens update **one** "last opened" activity row.
 3. **Tokens are long and random** (≥128-bit, base64url). Never sequential IDs in guest-facing URLs.
-4. **Contributors only ever see parties they added**, on invitations they're allowed, within their quota. Enforce in the query layer, not just in guards.
+4. **Contributors only ever see parties they added**, on invitations they're allowed, within their quota. Enforce in the query layer, not just in guards. Never add anything that tells a contributor whether a number or name is on the couple's list (their contacts picker marks only their own guests).
 5. **Never auto-merge duplicates.** Families share phone numbers. Flag for review.
 6. **Nothing is public until Publish.** Guests see the published snapshot; edits go to the draft until "Publish changes".
 7. **Declined is an answer, not an error.** Keep that in copy and API naming (no `failed` / `rejected` for declines).
@@ -70,14 +75,16 @@ Feature folders hold `dto/`, `entities/`, `<name>.module.ts`, `.controller.ts`, 
 11. **Guest credentials and details never reach telemetry.** Observe stores URL paths as sent. Any new route with a token in its path goes in `UNTRACED_PATHS`, and any new token query parameter in `SENSITIVE_QUERY_VALUES` (both in `src/config/observe.config.ts`). Request bodies are never captured.
 
 ## Conventions
-- REST under `/api/v1`: global prefix `api` plus URI versioning. Every route, guest pages included, sits under `/api` for now; revisit after the last milestone. Known trade-off: the adapter answers paths outside the prefix in plain text and echoes the path, which can hold a guest token. Unversioned routes (health, guest pages) use `VERSION_NEUTRAL`. Plural nouns, cursor pagination (`?cursor=&limit=`), filters as query params.
+- REST under `/api/v1`: global prefix `api` plus URI versioning. Guest pages (`i/*`, `r/*`, `h/*`, `preview/*`, `assets/*`) are excluded from the prefix in `app.setup.ts`, so guest links read `ona.app/i/...`; their JSON API stays under `/api/v1/public`. Known trade-off: a path that matches neither the prefix nor those exclusions (a mistyped link) gets the adapter's plain-text 404, which echoes the path. Unversioned routes (health, guest pages) use `VERSION_NEUTRAL`. Plural nouns, cursor pagination (`?cursor=&limit=`), filters as query params.
+- API docs: one OpenAPI document per client (`API_DOCUMENTS` in `app.setup.ts`), each built from a module list, so each client generates an SDK with only its routes: `/api-docs` (the couple's apps: `GLOBAL_MODULES` + `PUBLIC_MODULES`), `/admin-api-docs` (`ADMIN_MODULES` + `ACCOUNT_MODULES`), `/guest-api-docs` (`GuestModule`, no bearer scheme). A new feature module must be added to its domain's list to appear. JSON at `/<doc>/swagger/api-json`.
 - Success responses are wrapped by `GlobalResponseInterceptor`: `{ success, statusCode, message, path, timestamp, data, pagination? }`. For HTML, SSE and anything else that must not be wrapped, use `@ApiDoc({ raw: true })`, which also documents it correctly, or `@RawResponse()` on routes without `ApiDoc`; file downloads via `StreamableFile` pass through.
 - Errors: `{ success: false, statusCode, code, message, field? }`. `message` is human copy that says what to do ("Include your country code, like +234."), matching the app's voice.
 - Request bodies are capped by `DEFAULT_BODY_LIMIT` (100 KB). If a few routes need more, add them to `LARGE_BODY_ROUTES` in `large-body.middleware.ts` (body parsing runs before routing, so it can't be set on a controller); they must be guarded and cap their own row count. If a lot of the app needs more, raise `DEFAULT_BODY_LIMIT` instead.
 - Wedding access: services call `WeddingPolicy` (`wedding()`, `invitation()` or `party()`) before touching wedding data, and every party query starts from `partyScope(member)` (contributor rules: `parties/utils/contributor-rules.ts`); it returns 404 to non-members and checks the role table in `src/ona-domain/permissions.ts`. Guests see the published snapshot (`guestSnapshot`); anything new a guest sees goes in it, so it waits for publish.
-- Auth: every route needs sign-in unless marked `@Public()` or `@OptionalAuth()`. The guard trusts the access token's claims (`sub`, `sid`, `role` only, never personal details) and checks the Redis denylist, with no database call; anything that ends a session must go through `SessionsService` so it's denylisted. A role change reaches the token at the next refresh (up to 15 minutes). `@Roles('ADMIN')` is for platform admins only; wedding roles go through `WeddingPolicy`. New response shapes use `PickType` from generated DTOs and `sanitizeToClass`, so secrets can't leak.
+- Auth: every route needs sign-in unless marked `@Public()` or `@OptionalAuth()`. The guard trusts the access token's claims (`sub`, `sid`, `role` only, never personal details) and checks the Redis denylist, with no database call; anything that ends a session must go through `SessionsService` so it's denylisted. A role change reaches the token at the next refresh (up to 15 minutes). `@Roles('ADMIN')` is for platform admins only (admin controllers extend `AdminBaseController`, which adds it with `AdminGuard`); wedding roles go through `WeddingPolicy`. Admin responses never include credentials, and admin changes and guest-data reads go through `AdminAuditService`. Suspended accounts can't sign in or refresh; suspended weddings are out of `LIVE_INVITATION` and read-only in `WeddingPolicy`. New response shapes use `PickType` from generated DTOs and `sanitizeToClass`, so secrets can't leak.
 - Times: store UTC `timestamptz`. Event dates are `date` + local `HH:mm` strings + an IANA `timezone` on the invitation.
 - Money: integer minor units + ISO currency code.
+- Durations: `TimeHelpers` (`src/utils/functions/time-utils.ts`), never raw arithmetic like `24 * 60 * 60 * 1000`: `daysToMs(1)` for milliseconds (timeouts, `Date` maths, throttler TTLs), `hoursToSeconds(1)` for seconds (Redis `EX`/`expire`, cookie `Max-Age`, `Cache-Control`, JWT `expiresIn`), `msToSeconds` the other way (the caller rounds). `src/ona-domain` stays framework-free and doesn't import it.
 - Soft delete (`deletedAt`) for accounts and anything needed for audit or recovery; a purge wipes personal details after a grace period and keeps the row. Plain records with no audit value (a guest removed for good) can be hard deleted.
 - Every mutation on a party writes an activity row with the actor.
 - Tests: e2e for each module's happy path and permission edges (contributor scoping especially).
@@ -86,14 +93,15 @@ Feature folders hold `dto/`, `entities/`, `<name>.module.ts`, `.controller.ts`, 
 ## Commands
 ```bash
 docker compose up -d --wait   # Postgres on host port 5433, Redis on 6380
+docker compose --profile pdf up -d --wait   # also Gotenberg on 3100 (set GOTENBERG_URL=http://localhost:3100 for real keepsake PDFs)
 cp .env.example .env          # first run only
 npx prisma migrate deploy     # first run, and after pulling new migrations
 npm run prisma:generate       # after a fresh clone or a schema change
 npm run prisma:db-migrate     # create and apply a migration, then generate
 npm run prisma:seed-dev       # placeholder music tracks for development (safe to repeat)
-npm run prisma:seed-demo      # a published demo invitation: /api/i/demo-tolu-marco/trad (after seed-dev)
+npm run prisma:seed-demo      # a published demo invitation: /i/demo-tolu-marco/trad (after seed-dev)
 npm run build:invite          # the guest page bundle (invite/ → build/invite); dev:invite watches
-npm run start:dev             # API on :3000, Swagger at /api-docs (not in production)
+npm run start:dev             # API on :3000; Swagger (not in production): /api-docs (apps), /admin-api-docs, /guest-api-docs
 npm run lint && npm run typecheck && npm run format:check
 npm test                      # e2e against the ona_test database and Redis database 1, needs both running
 npm run build && npm run start:prod

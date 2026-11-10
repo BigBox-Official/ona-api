@@ -79,7 +79,8 @@ export class SessionsService {
         id: sessionId,
         revokedAt: null,
         expiresAt: { gt: new Date() },
-        user: { deletedAt: null },
+        // Suspending signs every session out; this is the backstop.
+        user: { deletedAt: null, suspendedAt: null },
       },
       include: { user: { select: { id: true, role: true } } },
     });

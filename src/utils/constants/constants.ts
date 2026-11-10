@@ -9,7 +9,8 @@ export class Constants {
   // Comfortably fits a bulk import of a 1,500-party guest list.
   public static readonly LARGE_BODY_LIMIT = '2mb';
 
-  public static readonly ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+  public static readonly ACCESS_TOKEN_TTL_SECONDS =
+    TimeHelpers.minutesToSeconds(15);
   public static readonly REFRESH_TOKEN_TTL_DAYS = 60;
   // A client that lost the response to a refresh can retry with the old token.
   public static readonly REFRESH_REUSE_GRACE_SECONDS = 30;
@@ -21,7 +22,8 @@ export class Constants {
   public static readonly ACCOUNT_DELETION_GRACE_DAYS = 30;
 
   // Long enough to look over a draft in the app's WebView without it expiring.
-  public static readonly PREVIEW_TOKEN_TTL_SECONDS = 30 * 60;
+  public static readonly PREVIEW_TOKEN_TTL_SECONDS =
+    TimeHelpers.minutesToSeconds(30);
   // Each change keeps the old link name working, so it's held for good. This
   // stops one wedding hoarding names.
   public static readonly MAX_SLUG_ALIASES = 6;

@@ -9,7 +9,7 @@ import { partySearchText } from '@ona-domain/guest-book';
 import type { WeddingAction } from '@ona-domain/permissions';
 import { DatabaseService } from '@shared/database/database.service';
 import { NotifyService } from '@shared/jobs/notify.service';
-import { LiveEventsService } from '@shared/live/live-events.service';
+import { RealtimeEventsService } from '@shared/realtime/realtime-events.service';
 import { decodeCursor, encodeCursor } from '@utils/functions/cursor';
 import { randomToken } from '@utils/functions/random-token';
 import { sanitizeToClass } from '@utils/functions/serialization';
@@ -84,12 +84,14 @@ export class PartiesService {
   constructor(
     private readonly db: DatabaseService,
     private readonly policy: WeddingPolicy,
-    private readonly live: LiveEventsService,
+    private readonly realtime: RealtimeEventsService,
     private readonly notify: NotifyService,
   ) {}
 
   async list(userId: string, weddingId: string, filter: PartyFilterDto) {
-    const member = await this.policy.wedding(userId, weddingId, 'addGuests');
+    const member = await this.policy.wedding(userId, weddingId, 'addGuests', {
+      read: true,
+    });
     if (filter.invitation) {
       await liveInvitations(
         this.db,
@@ -211,9 +213,12 @@ export class PartiesService {
         include: PARTY_INCLUDE,
       });
     });
-    this.live.publish(weddingId, { type: 'party.added', partyId: party.id });
+    this.realtime.publish(weddingId, {
+      type: 'party.added',
+      partyId: party.id,
+    });
     if (party.approval === 'pending') {
-      this.live.publish(weddingId, {
+      this.realtime.publish(weddingId, {
         type: 'approval.pending',
         partyId: party.id,
       });
@@ -233,7 +238,9 @@ export class PartiesService {
   }
 
   async get(userId: string, partyId: string) {
-    const { member } = await this.policy.party(userId, partyId, 'addGuests');
+    const { member } = await this.policy.party(userId, partyId, 'addGuests', {
+      read: true,
+    });
     return this.detail(partyId, member);
   }
 
@@ -476,7 +483,7 @@ export class PartiesService {
   }
 
   async activity(userId: string, partyId: string, filter: ActivityFilterDto) {
-    await this.policy.party(userId, partyId, 'guests');
+    await this.policy.party(userId, partyId, 'guests', { read: true });
     const limit = filter.limit ?? DEFAULT_ACTIVITY_PAGE;
     const where: Prisma.ActivityWhereInput = { partyId };
     let after: Prisma.ActivityWhereInput | undefined;

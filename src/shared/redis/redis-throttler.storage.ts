@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { ThrottlerStorage } from '@nestjs/throttler';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 type ThrottlerStorageRecord = Awaited<
   ReturnType<ThrottlerStorage['increment']>
@@ -25,7 +26,7 @@ end
 return { hits, ttl, 0, 0 }
 `;
 
-const toSeconds = (ms: number) => Math.ceil(ms / 1000);
+const toSeconds = (ms: number) => Math.ceil(TimeHelpers.msToSeconds(ms));
 
 /** Rate limits shared by every API instance, instead of one count per process. */
 @Injectable()

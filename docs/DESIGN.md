@@ -32,6 +32,7 @@ Three layers, from fixed to flexible:
 
 **Rules**
 - Themes and palettes are independent: 2 themes × 2 palettes gives 4 looks from 2 builds. Never bake a palette into a theme.
+- **Theme, palette, name style, music and footer emblem belong to each invitation** (decided 9 Nov 2026, §19.13). A Trad can be Indigo and the White wedding Woven. Names, link name and currency belong to the wedding.
 - Implemented as two attributes on the root element: `data-ona-theme` and `data-ona-palette`. Do **not** use `data-theme`, which some hosts reserve for light/dark.
 - **The invite never follows the OS dark mode.** Light or dark comes from the theme, because it's the couple's choice.
 - **Custom colours from the couple** may only change accents and decoration. Any custom colour used for text or buttons must pass an automatic AA contrast check, or the builder rejects it with an explanation.
@@ -513,13 +514,14 @@ Wedding
 |---|---|
 | **Home** | Greeting. **All events:** one card per event (people coming, parties replied, days to reply-by, meter). **Single event:** four stat tiles (people coming, parties replied, awaiting, declined) plus a seats meter against venue capacity. **Needs attention:** open-link approvals, each contributor's quota and pending guests, possible duplicates, opened-not-replied, not sent. Each card opens a filtered Guests view. **Latest replies:** live feed with a Live/Paused toggle. |
 | **Guests** | Search (name, member or phone), quick-filter chips, a Filters sheet, "Showing X of Y · Clear", Export. List on phones, sortable table on desktop. Add guests: one guest, paste a list, CSV, or contacts. |
-| **Party detail** | Name and tags (side, added by, seats named). Approval boxes where needed (open-link reply, contributor guest, possible duplicate). An RSVP card per event: status, opened, replied, song, note, link, Send on WhatsApp, Copy link. Who's coming: members with Adult/Child and dietary chips, plus a plus-one stepper. Contact. Activity log (hosts only). |
+| **Party detail** | Name and tags (side, added by, seats named). Approval boxes where needed (open-link reply, contributor guest, possible duplicate). An RSVP card per event: status, opened, replied, song, note, link, Send on WhatsApp, Copy link. Who's coming: members with Adult/Child and dietary chips, plus a plus-one stepper. Contact. Activity log (hosts only). **Edit** in the header (and Edit links on Who's coming and Contact) opens Edit guest. |
+| **Edit guest** | A pushed screen with Save in the header and at the bottom. Name on the invitation (the greeting), phone or email, side, Invited to (one checkbox per event), and Who's coming: each person with name, Adult/Child, dietary chips and a note; Name another guest up to the seat limit; plus-ones stepper (can't go below the people already named). Unchecking an event they've replied to shows an inline warning that saving removes that reply. Changing the contact after a link was sent: "Their link stays the same. Send it again." Back with unsaved changes asks Keep editing / Discard. Saving adds one Activity line ("You edited name and contact"). |
 | **Invitations** | Event cards with a theme thumbnail, reply count and meter, Share, Edit, and "+ New invitation". Inside: **Sharing** (unsent personal links with one-tap WhatsApp, plus open-link cards), **Design** (preview, builder) and **Settings** (reply-by, default plus-ones, capacity, custom questions). |
 | **Open-link card** | Label, replies (against the cap when there is one), approvals pending, plus-ones each, URL, WhatsApp / Copy / QR. Switches: Approve each reply · Close on reply-by date · Accepting replies. |
 | **Lists** | Segmented control: Dietary (grouped by need, with counts and notes highlighted) · Songs (repeats counted as "×3", Copy all) · Messages · Headcount (adults, children and side, per event). Each has its supplier export. |
 | **Export** | Presets: Selected · Current view · Full list · Caterer · DJ · Door list · Headcount. One row per party or per person (fixed for the supplier presets). Preview, and a CTA with the count ("Export 142 parties"). A note that exports contain phone numbers. |
 | **Hosts & helpers** | Hosts with role badges. Contributor cards: quota meter, pending count, rule tags, "See their guests", "View as". Invite a helper. Notifications: Every reply / Daily digest / Milestones only. |
-| **Contributor view** | One screen, "My guests": quota card, search, their parties only, Add guests, Share links. No Home, Lists, export, settings or other people's guests. With no guests yet: "Add your first guest" empty state, and the Add sheet opens straight after onboarding. |
+| **Contributor view** | One screen, "My guests" (§19.14): quota card, approval banner, search, status chips, their parties only, Add guests, See the invitation. No tab bar, Home, Lists, export, settings or other people's guests. With no guests yet: "Add your first guest" empty state, and the Add sheet opens straight after onboarding. |
 
 ### 17.6 RSVP statuses
 Each status always has **a colour, a glyph and a label**. Status hues are kept well clear of Clay, so a status never looks like a button. All of these pass AA on `--bg`, `--surface` and their own tint (checked).
@@ -559,10 +561,14 @@ Contributors use the web. No app install and no password.
 1. **Invite (host side).** Hosts & helpers → Invite a helper (name, phone, role, guest limit, approval). Then a "Send [name] the invite" sheet with a prefilled message, **Send on WhatsApp** (`wa.me` from the couple's own WhatsApp, so it comes from someone they know) and **Copy message**. The card shows "Invited · hasn't joined yet" and **Send invite again** until they sign in.
 2. **The message:** "Hi [name]! I've added you as a helper for our wedding guest list on Ona. Please add your guests for the [events] here: ona.app/h/[token]". The link preview reads "Help with Tolu & Marco's guest list". The token is long and random, like guest edit links.
 3. **Landing:** Ona wordmark, the couple's names in Fraunces, "[Name], Tolu has asked you to add your guests for the [events]". A key-value card with the rules (events and dates, guest limit, plus-ones per guest, approval). "You'll only see the guests you add. No app needed." CTA: **Continue with my phone number**.
-4. **Phone:** prefilled with the number the couple entered. Errors say what to do ("Include your country code, like +234, then your number."). CTA: **Send code**. The code goes by WhatsApp, falling back to SMS. *Note: every code is billed by the WhatsApp/SMS provider; see the backlog.*
+4. **Phone:** the number the couple entered, **read-only** with a lock icon, masked on the landing page (`+234 802 ••• 0179`) in case the link gets forwarded. Hint: "This is the number Adaeze invited. Not yours? Ask Adaeze to update it." The API only lets a contributor join with the invited number. CTA: **Send code**. The code goes by WhatsApp, falling back to SMS. *Note: every code is billed by the WhatsApp/SMS provider; see the backlog.*
 5. **Code:** one 6-digit input (`inputmode="numeric"`, `autocomplete="one-time-code"`) so the code can autofill. Shows the masked number. Links: "Send a new code", "Send by SMS instead".
 6. **Welcome:** "You're in, [name]", then a numbered how-it-works (add guests · Tolu checks the list, only shown when approval is on · send each guest their link from your WhatsApp · watch replies), the quota meter, and **Add my first guest** / **Go to my guests**. "Get the Ona app (optional)" is a link, not a gate.
-7. Then they land in the contributor view (17.5). Hosts can replay this whole flow with **Preview their invite** on any contributor card.
+7. Then they land in the contributor view (17.5, §19.14).
+8. **Already signed in** (they opened the link in the app):
+   - **Account has no phone** (signed up with Apple or Google): "You're signed in as Tolu Adeyemi. Your account doesn't have a phone number yet." CTA **Add +234 802 ••• 0179 to my account**, which runs the `change-phone` code flow and then joins. Secondary: "Not you? Sign out". Needs the API's `canAddPhone: true` on `403 PHONE_MISMATCH` (build plan, M6 fix later).
+   - **Account has a different phone:** "This invite is for the number ending 0179. You're signed in with the number ending 0142." CTAs: **Ask Adaeze to update the number** (a `wa.me` message to the host) and **Sign in with the number ending 0179**. Never offer to swap the account's number from here.
+   - **Number already has an Ona account** (later, once the push provider is decided): a push, "Tolu & Marco invited you to help", alongside the WhatsApp link. The invite flow looks identical either way, so the couple never learns whether a number has an account. Hosts can replay this whole flow with **Preview their invite** on any contributor card.
 
 ### 17.8 Components
 These are new for the dashboard. Everything else reuses section 10.
@@ -627,7 +633,6 @@ Learned from the first prototype review. These apply below 600px.
 - Couple dashboard: nav may change after real use (four tabs agreed "for now").
 - Contributor quota: count parties or seats? (Prototype counts parties.)
 - Third theme: an Owambe tile-scatter opening (needs its own reduced-motion design).
-- Builder: one look per wedding, or a look per invitation? (Prototype shares one; section 2 allows different themes per invitation.)
 - Builder: pricing for the paywall slot (one payment per wedding proposed; the reference app charges ₦79,900 one-time).
 - Great Vibes with Yoruba stacked diacritics on real devices (4.3).
 - Guest-side input borders use `--line` (about 1.3:1), below the 3:1 non-text contrast the builder now meets with `--field-border`. Align them before launch.
@@ -692,7 +697,7 @@ Making the invitation is a happy moment, so the builder is warmer than the dashb
 | **Welcome** | Wordmark, a woven card that opens to reveal "Tolu & Marco", the tagline, **Make our invitation**, and "I already have an account". |
 | **Names** | Two fields and a live name card in the chosen name style, with "Swap the order" · "Change style" (opens the name style sheet, section 4.3) and the current style's name underneath. Continue reads "Add both names" until both are filled in. |
 | **Events** | Chips (multi-select): Traditional / engagement · White wedding · Civil / registry · Nikah · Reception · Other. **Each chip becomes an invitation.** Each one asks for a **date only**, with "We don't have a date yet" (ticking it **hides** the date field). "Other" also asks for a name. |
-| **Look** | Theme × palette cards in a 2×2 grid. Tapping one plays its opening in miniature. Every event starts with this look. |
+| **Look** | Theme × palette cards in a 2×2 grid. Tapping one plays its opening in miniature. Every event starts with this look (and the wizard's name style and music); each invitation can change its own later. |
 | **Music** | The library list, with "No music". Tapping a track plays a sample and selects it. |
 | **Essentials summary** | A mini invitation cover, then a ticked summary of names, events with dates, look and music, each with **Edit** (which jumps back to that step). Then **Add the details now** or **Finish the rest later**. |
 | **Each section** (first event only) | **Screen 1:** art, title, a line of explanation, then **Add [section] / Leave this out**, plus "Suggested for a traditional engagement" where it applies. **Screen 2** (only if they chose Add): the section's form, with a Preview icon in the header. |
@@ -720,14 +725,15 @@ Making the invitation is a happy moment, so the builder is warmer than the dashb
 - **Row tags:** **On** (`--status-attending` tint, with a check), **Off** (neutral) and **Needs info** (`--status-approval` tint). They come from the section 17.6 status palette.
 - **Section editor:** a "Show on invitation" switch (hiding a section keeps its details), then the form, with a Preview icon in the header.
 - **Footer emblem screen:** the 8 emblem chips, with a **preview of the sign-off underneath** (emblem, divider, names in the chosen style, "Invitation made with Ọ̀nà") in the couple's theme. The invitation's sign-off uses the same chosen emblem.
-- **Names are shared** across all of a wedding's invitations; the editor says so when there's more than one. Look and music are shared in the prototype; a look per invitation is still open (section 18).
+- **Names are shared** across all of a wedding's invitations and **save instantly**, even on live invitations; the Names & date editor says so. The event name and date are per invitation and wait for Publish.
+- **Look & sound is per invitation** (§19.13). With more than one invitation the group is titled "Look & sound · this invitation".
 
 ### 19.6 Section content
 
 | Section | Fields | On the invitation |
 |---|---|---|
 | **Where & when** | Venue (**required** when the section is on), address, start time, parking or directions (optional), "Open in Maps" switch | Venue, address, a note box, Open in Maps, Copy address. **The city comes from the address**, and sets the time zone. |
-| **The day** | A list of moments. **Add a moment** opens a sheet with quick-add chips (Guests arrive, Ceremony, Reception, After-party), time, what happens, and one optional line | Timeline, sorted by time automatically. |
+| **The day** | A list of moments. **Add a moment** opens a sheet with quick-add chips (Guests arrive, Ceremony, Reception, After-party), time, what happens, and one optional line. **Drag the grip to reorder** (arrow keys on the grip do the same). New moments slot in by time; edits and drags keep their place. If a time is earlier than one above it, that row says "Earlier than above" and a note offers **Sort by time** (with Undo). | Timeline, in the order the couple sets. |
 | **Dress code** | Dress code, an optional line of guidance, **8 named palettes** (Emerald & Gold, Champagne & Ivory, Coral & Gold, Burgundy & Blush, Royal blue & Silver, Terracotta & Sage, Lilac & Silver, Black & White), and custom colours from a sheet | Swatches with **colour names, never codes**. Custom colours get the nearest name from a curated list of 34 ("Deep teal", "Mustard"…). |
 | **Aso-ebi** | Fabric, price, order-by date | Fabric card, plus "How to order and pay" behind a disclosure. |
 | **Stay** | A list of places: name, how far, booking code | One card per place. |
@@ -786,16 +792,22 @@ The avatar opens a sheet with four rows, and **each one is its own screen**:
   - What to hear about (replies to approve, contributor activity, reply-by reminders).
   - How (push, email, WhatsApp later).
   - Quiet hours (from and to times; approvals wait).
-- **Wedding details:** names (shared by every invitation), link name (`ona.app/tolu-marco`; old links keep working after a change), main currency (the default for gifts and aso-ebi), and shortcuts to Name style and Music.
+- **Wedding details:** names (shared by every invitation), link name (`ona.app/tolu-marco`; old links keep working after a change), main currency (the default for gifts and aso-ebi). **Everything here saves as you type and shows on live invitations straight away**; no "unpublished changes". Below, one row per invitation summarises its look, name style and music, and opens that invitation in the builder.
 - **Account:** a profile card, then:
   - **Profile:** name, email, phone. Changing the phone sends a code.
   - **Sign-in & security:** Apple, Google and phone, each with Connect or Disconnect. You can't disconnect the last one. Devices, each with Sign out.
   - **Plan & payment:** the paywall slot, receipts, paid features coming later.
-  - **Privacy & data:** delete guest details after the wedding (3 months / **6 months** / 1 year / Keep), Download everything, Delete account.
+  - **Privacy & data:** delete guest details after the wedding (3 months / **6 months** / 1 year / Keep) with the resulting date ("Guest details will be deleted on 12 Dec 2027"), then Guest book keepsake (§19.15), Download guest list (CSV), Download everything (one JSON file: account, weddings, guests, replies), Delete account.
   - **Appearance & language:** Appearance (Match phone / Light / Dark), app language (each invitation's language is separate), date format.
   - **Help & feedback.**
   - **Sign out:** a confirmation sheet that says how to sign back in.
-- **Delete account** is its own screen. It lists exactly what will be deleted (invitations, including live ones, guests, replies, contributor access), points to Download everything, and **Delete my account** only works once the person types DELETE. The button is `#9A4421` with white text.
+- **Delete account** is its own screen. **It's recoverable for 30 days** (the API keeps the account and restores it on sign-in), so the lede says: "You have 30 days to change your mind: sign back in and everything comes back. After that, it's permanent." Then **What happens**, worked out per person:
+  - With a co-host: "Tolu & Marco's wedding moves to Marco Romano, your co-host. Nothing is deleted for them, and the links keep working." (The earliest co-host inherits it.)
+  - Without one: invitations go offline straight away (links stop working); guests and replies are deleted after 30 days; helpers lose access.
+  - Weddings they help with: "You stop helping with Adaeze & Femi's wedding. The guests you added stay on their list."
+  - "Your sign-in details are deleted after 30 days."
+
+  It points to Download everything and the keepsake, and **Delete my account** only works once the person types DELETE. The button is `#9A4421` with white text. The row in Privacy & data reads "You'll have 30 days to change your mind".
 
 ### 19.12 Dark mode (couple app only)
 **Rule:** dark mode is for the app's own interface. Anything that shows the invitation keeps the couple's theme in light, because that's what guests will see.
@@ -841,13 +853,118 @@ The avatar opens a sheet with four rows, and **each one is its own screen**:
 - Shadows hardly show on dark, so cards rely on `--surface` against `--bg` and on `--line`.
 - The danger button stays `#9A4421` with white text (6.5) in both modes.
 
+### 19.13 Look per invitation (decided 9 Nov 2026)
+- **Per invitation:** theme, palette, name style, music, footer emblem. They're edited in the builder for the invitation in the switcher, and like any invitation content they **wait for Publish** ("Live · unpublished changes" on that invitation only).
+- **Per wedding, instant:** names, link name, main currency. Saved as typed, live straight away, no publish step.
+- **Wizard:** one look, name style and music for every event (one decision per screen); they split as soon as one invitation changes.
+- **Each look editor** (Theme & colours, Name style, Music, Footer emblem) shows a note when there's more than one invitation: "Just for the White wedding. Each invitation has its own look." Then either "All 2 invitations use this one right now", or a **Use it for all 2 invitations** link (toast with Undo). It marks only the invitations that changed as unpublished.
+- **Invitations tab** thumbnails use each invitation's own look.
+- **API change needed:** today the published snapshot includes the wedding's names, look and music. Move look, name style, music and emblem onto Invitation (draft and snapshot). Take names, slug and currency out of the snapshot so guest pages read them live; the guest page cache must be purged on a name change.
+
+### 19.14 Weddings you belong to, and the contributor app
+One account can belong to many weddings with a different role on each: a couple's own wedding, a friend's as a contributor, several clients' as a planner, an old one as co-host. **Nothing changes for someone with one wedding.**
+
+**Wedding switcher**
+- **Where:** a small "Tolu & Marco · Owner ⌄" line above the Home greeting, and **Switch wedding** as the first row of the avatar sheet. Both only appear with 2+ weddings. The header keeps the event scope pill; scope (which events) and wedding (which couple) never share a control.
+- **The sheet "Your weddings":** one row per wedding with a monogram, the couple's names, then **role** · next date · a one-line status ("124/230 replies", "Your list: 9/15"). The current one has a check. **Past** weddings sit in their own group and open read-only (§19.17). **Plan another wedding** at the bottom.
+- **Order:** upcoming first by next event date, then past. Planners with many weddings get search once there are more than 6 (needs the API's `GET /weddings` to return next date and reply counts, which is in the build plan).
+- Ona opens the last wedding used. A notification or deep link for another wedding switches automatically with a toast: "Switched to Adaeze & Femi".
+- Each wedding keeps its own notification settings. The daily digest is one per person across weddings (API decision).
+- **The avatar shows the wedding's monogram**, not the person's initials, so it's always clear which wedding you're in.
+
+**Contributor app** (role = contributor on the current wedding)
+- **No tab bar.** One root screen, **My guests**:
+  - Header: wedding pill (or the couple's names) and the monogram avatar.
+  - "For Adaeze's White wedding · Sat, 24 Apr 2027".
+  - **Quota card:** "9 of 15 guests", a meter, "6 left · up to 2 plus-ones each · Adaeze checks each guest", and people coming.
+  - **Approval banner** (status-approval tint) when any are waiting: "2 waiting for Adaeze's OK. You can send their links once she approves. We'll let you know."
+  - Search, then chips: All · Waiting for OK (only when any) · Not sent · Awaiting · Coming.
+  - Rows: avatar, name, seats, badge. "Waiting for OK" uses the needs-approval glyph and colour.
+  - **See the invitation:** opens it as guests see it, without counting as an open.
+  - FAB **Add guests**, sitting lower since there's no tab bar.
+- **Add a guest sheet:** Paste a list and From your contacts chips, then name on the invitation, phone (0… gets +234), a plus-ones stepper capped at the contributor's limit ("Up to 2, set by Adaeze"), an approval note, and "6 of 15 left". **At the limit**, the sheet becomes "You've reached your limit" with **Message Adaeze**. People already on the couple's list show as "On the list" without their details.
+- **Guest screen:** name, "Added by you", seats; an event card with the badge.
+  - **Waiting for approval:** an approval box, and **Send on WhatsApp / Copy link disabled** with "The link works once Adaeze approves." The API refuses mark-sent until then, and the UI never offers a button that will fail.
+  - **Approved:** opened and replied times, Send on WhatsApp (marks sent, with Undo), Copy link.
+  - Who's coming, contact, **Remove guest**, and "Their notes and song requests go to Adaeze and Femi." No activity log, notes, songs or dietary lists.
+- **Approval arrives** as a push and a toast: "Adaeze approved Uncle Sola. Their link is ready to send." with **Send**.
+- **Avatar sheet:** a note explaining the role ("You add your own guests for the White wedding and see only those. Adaeze and Femi see everyone."), Switch wedding, Notifications, Account, and **Stop helping with this wedding** (confirm: "The 9 guests you added stay on Adaeze's list, and their links keep working").
+- **Duplicates are never revealed to contributors** (API rule).
+
+### 19.15 Guest-data deadline and the guest book keepsake
+**Deadline reminders** (API: 30 and 7 days before the purge; on the day, the full list is emailed to the owner and co-hosts):
+- **Home banner** in the last 30 days, above Needs attention, with an accent border: "Guest details are deleted in 7 days. On 19 Dec 2027, as you chose in Privacy & data. Save what you want to keep first." Actions: **Download guest list** · **Make a keepsake** · **Change**.
+- The same reminders go by push, so **couples who signed up with a phone only** (and can't receive the emailed file) still get the in-app download in time.
+- Privacy & data always shows the date.
+
+**Guest book keepsake** (backlog item, now designed; paid-feature candidate)
+- **Entry points:** Privacy & data, the deadline banner, the bottom of Lists → Notes, and past weddings in the switcher (until the purge).
+- **Screen:**
+  - "A keepsake of your day", with a short explanation.
+  - A **horizontal strip of page previews** in the chosen invitation's look and name style, and "6 of about 12 pages".
+  - **Events** checkboxes (at least one), **Look** (use the look from: Trad / White), and **What's inside** switches: Who came (N people, by event), Notes from guests (N), Song requests (N), Event details.
+  - **Cover message** ("Thank you for celebrating with us", 60 characters max), **Size** (A4 / US Letter / Phone screen).
+  - Notes: "Names, notes and songs only. No phone numbers, emails or dietary needs." And "Best made after your last event… You can make it again any time until guest details are deleted on …".
+- **Create the PDF:** the button reads "Making your keepsake…" while it runs (server job), then a sheet shows "Your keepsake is ready", a mini cover, "12 pages · PDF · 3.4 MB", **Save to Files** / **Share**, and "We've also emailed it to …".
+- **The PDF** (see `prototypes/ona-keepsake.html`):
+  - cover (strip bands, monogram ring, names in the name style, message, gold divider, events and month)
+  - Who came (counts per event, then names in three columns, ~40 per A4 page, flowing over pages)
+  - In their words (notes as Fraunces italic quotes with first names)
+  - Songs you asked for (numbered, "×3" for repeats)
+  - The day (per event: date, venue, timeline)
+  - back cover ("Made with Ọ̀nà")
+- **Colours** are the invitation's theme tokens, never the viewer's mode. **Build:** HTML/CSS rendered to PDF on the server (the same page-model approach as the invite), fonts embedded and subset.
+
+### 19.16 Link preview image and guest-page edge states
+**WhatsApp link preview (`og:image`)**
+- Generated with Next.js's Open Graph image generation, if the invite moves to Next.js: per invitation for open links, per guest for personal links. 1200×630, in the invitation's look and name style.
+- **Composition:** woven strips frame the left and right edges. Everything that matters sits in the **centre square** (some chat apps crop to a square thumbnail): monogram ring, "You're invited", names, "White wedding · 12 June 2027", then "For Amara + 2" (personal, first name only) or "Reply by 1 May" (open).
+- **Text tags:**
+  - `og:title` "Tolu & Marco · You're invited"
+  - `og:description` "For Amara Okafor + 2 · White wedding, 12 June 2027", or the reply-by date for open links
+- **Keep the image small** (aim under 300 KB); WhatsApp is known to drop large preview images. Cache it with the page and purge on publish or name change.
+- Locked ("Code to open") invitations still get the preview; it reveals nothing beyond names and date.
+
+**Open link: "This number has already replied"** (API `409 ALREADY_REPLIED`)
+- In the RSVP area, not an error: a check, "This number has already replied", "We've sent a link to change that reply by WhatsApp to the number ending 4521." and "Didn't get it? Check WhatsApp, then try again in a minute."
+- **Never show the existing reply.** Anyone can type someone else's number; only the contact's owner gets the edit link.
+- **Send it again** has a 60-second cooldown shown on the button. **Someone else in my family is replying** starts a fresh reply with a different contact (the host sees a possible duplicate).
+- Designed in `prototypes/ona-keepsake.html`. The locked guest prototype gets it when guest-side work reopens.
+
+### 19.17 Past weddings (read-only)
+**When:** a wedding moves to **Past** 7 days after its last event (time for late notes and thank-yous). From then on, nothing can be changed by anyone. Past weddings sit in their own group in the switcher (most recent first), showing role · wedding date · "340 came" or "Summary only".
+
+**The screen** has no tab bar, the wedding pill and the monogram avatar, then:
+1. An "Ended · read-only" tag with a lock, the names, "Married Sunday, 18 October 2026 · Abuja", and "You were the planner."
+2. **Data card:**
+   - **Before the purge:** "Guest details stay until 18 Apr 2027. Then they're deleted, as Zainab chose." **Download guest list** for roles that can export (owner, co-host, planner).
+   - **After the purge:** "Guest details were deleted on 14 Sept 2026, as Chioma chose in Privacy & data. Names, contacts, notes and replies are gone. Ona keeps only this summary."
+3. **How it went:** the total ("526 people came across 2 events"), then one card per event with people who came (adults, children), parties replied, and a stacked bar with **Came / Couldn't come / No reply** (past-tense labels, the same status colours and glyphs). Built from the API's `Wedding.guestSummary`, so it survives the purge.
+4. **Songs they asked for:** the top songs with "×6" counts (also kept in the summary).
+5. **Guest list** (before the purge only): "204 parties · View only · names, replies and 64 notes", opening a list with no actions and a lock note ("View only… Details are deleted on 18 Apr 2027").
+6. **Keepsake**, by role:
+   - **Couple (owner or co-host), before the purge:** "Make the guest book keepsake · Available until 18 Apr 2027".
+   - **Couple, after the purge:** "Emailed on 2 Apr 2026. Ona doesn't keep a copy once guest details are deleted, because it holds guests' names and notes."
+   - **Planner or contributor:** "The guest book keepsake is for the couple. Zainab or Idris can make it from their app."
+7. **Invitations:** one row per event, "Ended · guests see a thank-you page"; after the purge, also "Personal links no longer work".
+8. **Remove from my weddings** (confirm: "Zainab and Idris keep it, and nothing about it changes"). It only hides the wedding for this person, with Undo. For the owner it's still the owner's wedding; deleting it lives in Privacy & data.
+
+**Rules and API needs**
+- **Ended invitation pages:** after the last event, the guest page shows the names, date and a thank-you, with the RSVP closed. After the purge, personal links resolve to that same page with no guest name. (New API behaviour.)
+- **Keepsakes aren't stored.** A keepsake PDF holds names and notes, so Ona doesn't keep it past the purge. It's emailed when made and can be made again until then. This matches the retention rule: deleting guests means deleting them everywhere.
+- **Read-only is enforced server-side:** every write on a past wedding's parties, invitations and open links returns `409 WEDDING_ENDED`. Reading the summary is allowed for any member, including after the purge.
+- **Hiding a wedding** is per member (`WeddingMember.hiddenAt`), not a removal: the couple's list of hosts and helpers doesn't change.
+
 ---
 
 ## Changelog
 
 | Date | Change |
 |---|---|
+| 2026-11-09 | v1.9.1. Past weddings: read-only screen before and after the purge, keepsake by role, ended invitation pages, `409 WEDDING_ENDED`, hiding a wedding (§19.17). |
+| 2026-11-09 | v1.9. Look, name style, music and emblem per invitation; wedding details instant (§2, §19.5, §19.11, §19.13). Wedding switcher and contributor app (§19.14). Contributor onboarding: read-only invited number, no-phone and other-number states (§17.7a). Delete account recoverable for 30 days with co-host handover (§19.11). Guest-data deadline reminders and the guest book keepsake (§19.15). Link preview image and the open-link "already replied" state (§19.16). Prototypes: `ona-app.html` v12, `ona-keepsake.html`. |
 | 2026-11-08 | Planners can merge duplicates (section 17.7): they often run the guest list. Niel's decision. |
+| 2026-11-06 | v1.8.1. The day: drag to reorder, with out-of-order warning and Sort by time (19.6). Edit guest screen (17.5). |
 | 2026-11-06 | v1.8. Dark mode for the couple app (19.12): System / Light / Dark setting, dark token set with contrast, dark status colours, what stays light (anything showing the invitation). Account row renamed Appearance & language. |
 | 2026-11-06 | v1.7. Bulk guest adding (paste, spreadsheet with column matching, contacts) with a shared Review screen (19.10). Account and its sub-screens, Wedding details, and Notifications as its own screen, split from Hosts & helpers (19.11). |
 | 2026-11-06 | v1.6.2. Name style: the separate preview card is removed; the option cards are the preview. Footer emblem screen gets a sign-off preview underneath the chips (19.5). |

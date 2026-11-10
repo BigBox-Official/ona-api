@@ -4,7 +4,8 @@ import { LoggerService } from '@shared/logger/logger.service';
 
 export interface EmailAttachment {
   filename: string;
-  content: string;
+  /** Text as is, or a file's bytes (a PDF). */
+  content: string | Buffer;
   contentType: string;
 }
 

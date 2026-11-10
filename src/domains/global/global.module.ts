@@ -1,17 +1,21 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module';
+import { FilesModule } from './files/files.module';
 import { HealthModule } from './health/health.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { UsersModule } from './users/users.module';
 
-@Module({
-  imports: [
-    HealthModule,
-    AuthModule,
-    UsersModule,
-    NotificationsModule,
-    MaintenanceModule,
-  ],
-})
+/** Sign-in and the account: in every signed-in API document, admin's included. */
+export const ACCOUNT_MODULES = [HealthModule, AuthModule, UsersModule];
+
+/** Also the API docs' list: these routes go in the app document. */
+export const GLOBAL_MODULES = [
+  ...ACCOUNT_MODULES,
+  FilesModule,
+  NotificationsModule,
+  MaintenanceModule,
+];
+
+@Module({ imports: GLOBAL_MODULES })
 export class GlobalModule {}

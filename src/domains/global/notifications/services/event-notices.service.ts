@@ -108,6 +108,7 @@ export class EventNoticesService implements OnModuleInit {
       {
         title: context.couple,
         body,
+        weddingId: data.weddingId,
         path: `/weddings/${data.weddingId}/parties/${data.partyId}`,
       },
       context.timezone,
@@ -150,6 +151,7 @@ export class EventNoticesService implements OnModuleInit {
         {
           title: context.couple,
           body: `${MILESTONE_COPY[threshold]} to the ${event} (${counts.replied} of ${counts.invited}).`,
+          weddingId,
           path: `/weddings/${weddingId}`,
         },
         context.timezone,
@@ -193,6 +195,7 @@ export class EventNoticesService implements OnModuleInit {
       {
         title: context.couple,
         body,
+        weddingId: data.weddingId,
         path: `/weddings/${data.weddingId}/parties?status=needs-approval`,
       },
       context.timezone,
@@ -231,6 +234,7 @@ export class EventNoticesService implements OnModuleInit {
       {
         title: context.couple,
         body,
+        weddingId: data.weddingId,
         path: `/weddings/${data.weddingId}/parties?addedBy=${data.memberId}`,
       },
       context.timezone,
@@ -256,6 +260,7 @@ export class EventNoticesService implements OnModuleInit {
       {
         title: context.couple,
         body: `${context.couple} approved ${party.name}. You can send their link now.`,
+        weddingId: data.weddingId,
         path: `/weddings/${data.weddingId}/parties/${data.partyId}`,
       },
       context.timezone,

@@ -11,7 +11,7 @@ import {
 } from '@ona-domain/phone';
 import { DatabaseService } from '@shared/database/database.service';
 import { NotifyService } from '@shared/jobs/notify.service';
-import { LiveEventsService } from '@shared/live/live-events.service';
+import { RealtimeEventsService } from '@shared/realtime/realtime-events.service';
 import { randomToken } from '@utils/functions/random-token';
 import { sanitizeToClass } from '@utils/functions/serialization';
 import {
@@ -35,9 +35,10 @@ import {
   defaultAllowance,
   liveInvitations,
 } from '../utils/party-queries';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 // Thousands of rows in one transaction take longer than Prisma's 5 seconds.
-const IMPORT_TIMEOUT_MS = 30_000;
+const IMPORT_TIMEOUT_MS = TimeHelpers.secondsToMs(30);
 
 type Checked =
   | {
@@ -57,7 +58,7 @@ export class PartyImportService {
   constructor(
     private readonly db: DatabaseService,
     private readonly policy: WeddingPolicy,
-    private readonly live: LiveEventsService,
+    private readonly realtime: RealtimeEventsService,
     private readonly notify: NotifyService,
   ) {}
 
@@ -201,7 +202,7 @@ export class PartyImportService {
     const added = results.filter(({ outcome }) => outcome === 'added').length;
     // One event for the batch, not one per row.
     if (added)
-      this.live.publish(weddingId, { type: 'party.added', count: added });
+      this.realtime.publish(weddingId, { type: 'party.added', count: added });
     if (added && isContributor(member)) {
       await this.notify.helperAdded({
         weddingId,

@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
+import { IsEnum, IsOptional, IsString } from 'class-validator';
 import {
   OmitType,
   PartialType,
@@ -13,16 +13,15 @@ export class UpdateWeddingDto extends PartialType(
     'events',
     'sections',
     'draftId',
+    // The look lives on each invitation: PATCH /invitations/:id, or apply-look.
+    'nameStyle',
+    'emblem',
+    'theme',
+    'palette',
     'musicTrackId',
   ] as const),
 ) {
-  /** Null for no music. */
-  @ApiPropertyOptional({ nullable: true })
-  @IsOptional()
-  @IsUUID('all', {
-    message: 'Pick a track from the library, or choose no music.',
-  })
-  musicTrackId?: string | null;
+  // Names, link name and currency show on live invitations straight away.
 
   /** Only the couple (owner or co-host) can change this. */
   @ApiPropertyOptional({ enum: Retention, enumName: 'Retention' })

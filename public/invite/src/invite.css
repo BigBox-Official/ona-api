@@ -1946,3 +1946,21 @@ textarea.input {
 .unlock-form .btn {
   width: 100%;
 }
+
+/* After the event: the thank-you page */
+.ended .emblem {
+  width: 72px;
+  height: 72px;
+}
+.ended-for {
+  font-size: 15px;
+}
+.ended-thanks {
+  font-family: var(--f-display);
+  font-size: 20px;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+.ended .hint {
+  margin-top: 0;
+}

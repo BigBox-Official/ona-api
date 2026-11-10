@@ -61,7 +61,7 @@ const rulesForContributorsOnly = () =>
 const OPEN_INVITE = {
   removedAt: null,
   joinedAt: null,
-  wedding: { deletedAt: null },
+  wedding: { deletedAt: null, suspendedAt: null },
 } satisfies Prisma.WeddingMemberWhereInput;
 
 /**
@@ -79,7 +79,7 @@ export class MembersService {
   ) {}
 
   async list(userId: string, weddingId: string) {
-    await this.policy.wedding(userId, weddingId, 'guests');
+    await this.policy.wedding(userId, weddingId, 'guests', { read: true });
     const members = await this.db.weddingMember.findMany({
       where: { weddingId, removedAt: null },
       include: MEMBER_INCLUDE,
@@ -185,13 +185,41 @@ export class MembersService {
         message: "The wedding's owner can't be removed.",
       });
     }
+    await this.detach(member.id, member.displayName ?? member.user?.name);
+  }
+
+  /**
+   * "Stop helping with this wedding": any host or helper but the owner can
+   * remove themselves, past weddings included. Same effect as being removed.
+   */
+  async leave(userId: string, weddingId: string): Promise<void> {
+    const member = await this.policy.wedding(userId, weddingId, 'view');
+    if (member.role === 'owner') {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: "You own this wedding, so you can't leave it.",
+      });
+    }
+    const user = await this.db.user.findUnique({
+      where: { id: userId },
+      select: { name: true },
+    });
+    await this.detach(member.id, member.displayName ?? user?.name);
+  }
+
+  /**
+   * Access ends straight away. The row stays, without the account, so guests
+   * they added still say who added them.
+   */
+  private async detach(memberId: string, displayName?: string | null) {
     await this.db.weddingMember.update({
-      where: { id: member.id },
+      where: { id: memberId },
       data: {
         removedAt: new Date(),
         userId: null,
         inviteTokenHash: null,
-        displayName: member.displayName ?? member.user?.name ?? null,
+        hiddenAt: null,
+        displayName: displayName ?? null,
       },
     });
   }
@@ -266,16 +294,29 @@ export class MembersService {
       where: { inviteTokenHash: hash, ...OPEN_INVITE },
     });
     if (!member) throw inviteNotWorking();
+    await this.policy.assertNotEnded(member.weddingId);
 
     const user = await this.db.user.findUniqueOrThrow({
       where: { id: userId },
       select: { name: true, phone: true },
     });
     if (member.role === 'contributor' && user.phone !== member.phone) {
-      throw new ForbiddenException({
-        code: 'PHONE_MISMATCH',
-        message: `This invite is for the number ending ${(member.phone ?? '').slice(-4)}. Sign in with that number, or ask the couple to update it.`,
-      });
+      const ending = (member.phone ?? '').slice(-4);
+      // An Apple or Google account with no phone yet can add the number (the
+      // change-phone code flow) and then join, instead of signing in by phone
+      // and ending up with a second account.
+      throw new ForbiddenException(
+        user.phone
+          ? {
+              code: 'PHONE_MISMATCH',
+              message: `This invite is for the number ending ${ending}. Sign in with that number, or ask the couple to update it.`,
+            }
+          : {
+              code: 'PHONE_MISMATCH',
+              message: `This invite is for the number ending ${ending}. Add that number to your account to join.`,
+              canAddPhone: true,
+            },
+      );
     }
     const already = await this.db.weddingMember.findFirst({
       where: { weddingId: member.weddingId, userId, removedAt: null },

@@ -5,6 +5,7 @@ import {
   type PushOutcome,
   PushProvider,
 } from './push.provider';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 const SEND_URL = 'https://exp.host/--/api/v2/push/send';
 const RECEIPTS_URL = 'https://exp.host/--/api/v2/push/getReceipts';
@@ -73,7 +74,7 @@ export class ExpoPushProvider extends PushProvider {
     const token = this.config.env.push.expoAccessToken;
     const response = await fetch(url, {
       method: 'POST',
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(TimeHelpers.secondsToMs(10)),
       headers: {
         'content-type': 'application/json',
         accept: 'application/json',

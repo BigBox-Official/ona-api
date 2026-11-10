@@ -32,6 +32,8 @@ export type WeddingAction =
   | 'mergeGuests'
   /** Couple-level settings: guest data retention, removing invitations, hosts and helpers. */
   | 'manage'
+  /** Make the guest book keepsake (names, notes, songs): the couple's memento. */
+  | 'keepsake'
   /** Billing, deleting the wedding. */
   | 'own';
 
@@ -45,6 +47,7 @@ const ALLOWED: Record<WeddingAction, readonly WeddingRole[]> = {
   removeManyGuests: ['owner', 'cohost'],
   mergeGuests: ['owner', 'cohost', 'planner'],
   manage: ['owner', 'cohost'],
+  keepsake: ['owner', 'cohost'],
   own: ['owner'],
 };
 

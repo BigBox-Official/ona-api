@@ -99,21 +99,26 @@ enum OtpChannel {
 }
 
 model User {
-  id        String    @id @default(uuid()) @db.Uuid
-  name      String?
-  email     String?   @unique
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String?
+  email           String?   @unique
   /// E.164. Unique like email: one account per number.
-  phone     String?   @unique
-  role      UserRole  @default(USER)
+  phone           String?   @unique
+  role            UserRole  @default(USER)
   /// IANA, from the device: quiet hours and the evening digest follow it.
-  timezone  String?
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  timezone        String?
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
   /// Set by DELETE /me. Details are kept, and signing in restores the account,
   /// until the purge wipes them after the grace period.
-  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
   /// When the purge wiped the details. The row stays for references and audit.
-  purgedAt  DateTime? @map("purged_at") @db.Timestamptz
+  purgedAt        DateTime? @map("purged_at") @db.Timestamptz
+  /// Set by a platform admin: every session is signed out and signing in is
+  /// refused until it's cleared. Their weddings stay up unless suspended too.
+  suspendedAt     DateTime? @map("suspended_at") @db.Timestamptz
+  /// Why, for other admins. Never shown to the user.
+  suspendedReason String?   @map("suspended_reason")
 
   identities        AuthIdentity[]
   sessions          Session[]
@@ -281,42 +286,43 @@ enum InvitationAccess {
 }
 
 model Wedding {
-  id            String    @id @default(uuid()) @db.Uuid
+  id              String    @id @default(uuid()) @db.Uuid
   /// ona.app/{slug}. Old slugs live on in SlugAlias.
-  slug          String    @unique
-  /// In the order the couple set. Shared by every invitation.
-  nameA         String    @map("name_a")
-  nameB         String    @map("name_b")
-  nameStyle     NameStyle @default(great_vibes) @map("name_style")
-  emblem        Emblem    @default(monogram)
-  theme         Theme     @default(woven)
-  palette       Palette   @default(clay)
-  musicTrackId  String?   @map("music_track_id") @db.Uuid
+  slug            String    @unique
+  /// In the order the couple set. Shared by every invitation and read live by
+  /// guest pages, so a change shows without publishing.
+  nameA           String    @map("name_a")
+  nameB           String    @map("name_b")
   /// ISO 4217. The default for gifts and aso-ebi.
-  currency      String    @default("NGN") @db.Char(3)
-  retention     Retention @default(six_months)
+  currency        String    @default("NGN") @db.Char(3)
+  retention       Retention @default(six_months)
   /// IANA zone new invitations start with.
-  timezone      String
-  createdById   String    @map("created_by_id") @db.Uuid
+  timezone        String
+  createdById     String    @map("created_by_id") @db.Uuid
   /// The on-device draft this wedding came from, so a retried POST /weddings
   /// returns the same wedding instead of a second one.
-  clientDraftId String?   @map("client_draft_id") @db.Uuid
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  clientDraftId   String?   @map("client_draft_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
   /// Set with the owner's account deletion; restored with it.
-  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
   /// Left after the retention purge deletes the guests: counts per event and
   /// the top songs, with nothing personal in it.
-  guestSummary  Json?     @map("guest_summary")
+  guestSummary    Json?     @map("guest_summary")
+  /// Set by a platform admin: every guest link is a 404 and the wedding is
+  /// read-only for its hosts (`403 WEDDING_SUSPENDED`) until it's cleared.
+  suspendedAt     DateTime? @map("suspended_at") @db.Timestamptz
+  /// Why, for other admins. Never shown to the couple.
+  suspendedReason String?   @map("suspended_reason")
 
   createdBy           User                 @relation(fields: [createdById], references: [id])
-  musicTrack          MusicTrack?          @relation(fields: [musicTrackId], references: [id], onDelete: SetNull)
   members             WeddingMember[]
   slugAliases         SlugAlias[]
   invitations         Invitation[]
   parties             Party[]
   duplicateDismissals DuplicateDismissal[]
   auditLogs           AuditLog[]
+  keepsakes           Keepsake[]
   noticeLogs          NoticeLog[]
 
   @@unique([createdById, clientDraftId])
@@ -363,6 +369,9 @@ model WeddingMember {
   joinedAt             DateTime?   @map("joined_at") @db.Timestamptz
   /// Removed by the couple. The row stays so their guests still say who added them.
   removedAt            DateTime?   @map("removed_at") @db.Timestamptz
+  /// Hidden from this member's wedding list (DESIGN §19.17). Only theirs; it
+  /// removes no one.
+  hiddenAt             DateTime?   @map("hidden_at") @db.Timestamptz
   createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz
 
   wedding              Wedding               @relation(fields: [weddingId], references: [id], onDelete: Cascade)
@@ -406,13 +415,19 @@ model Invitation {
   accessCode         String?          @map("access_code")
   /// Venue capacity, for the seats meter. Hosts only; guests never see it.
   capacity           Int?
-  themeOverride      Theme?           @map("theme_override")
-  paletteOverride    Palette?         @map("palette_override")
+  /// The look, per invitation (DESIGN §19.13). Draft edits: guests see them
+  /// after "Publish changes".
+  nameStyle          NameStyle        @default(great_vibes) @map("name_style")
+  emblem             Emblem           @default(monogram)
+  theme              Theme            @default(woven)
+  palette            Palette          @default(clay)
+  musicTrackId       String?          @map("music_track_id") @db.Uuid
   createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz
   updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt          DateTime?        @map("deleted_at") @db.Timestamptz
 
   wedding          Wedding             @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+  musicTrack       MusicTrack?         @relation(fields: [musicTrackId], references: [id], onDelete: SetNull)
   publishedVersion InvitationVersion?  @relation("PublishedVersion", fields: [publishedVersionId], references: [id], onDelete: SetNull)
   versions         InvitationVersion[] @relation("Versions")
   partyRecords     PartyInvitation[]
@@ -456,7 +471,7 @@ model MusicTrack {
   position    Int      @default(0)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  weddings Wedding[]
+  invitations Invitation[]
 
   @@map("music_tracks")
 }
@@ -743,6 +758,11 @@ enum AuditAction {
   retention_purge
   /// "Download everything" from the account.
   account_export
+  /// A guest book keepsake PDF was requested (names, notes and songs).
+  keepsake
+  /// Something a platform admin did or looked at: `meta.operation` says what
+  /// ("user.suspended", "wedding.guests_viewed"…), with the target's id.
+  admin
 
   @@map("audit_action")
 }
@@ -813,4 +833,42 @@ model NoticeLog {
 
   @@unique([weddingId, key])
   @@map("notice_logs")
+}
+
+enum KeepsakeStatus {
+  queued
+  making
+  ready
+  failed
+  /// The file was deleted: past its download window, or guests were purged.
+  expired
+
+  @@map("keepsake_status")
+}
+
+/// A guest book keepsake PDF (DESIGN §19.15). The file holds guests' names and
+/// notes, so it's deleted when its download expires and never outlives the
+/// retention purge; the row only says what happened.
+model Keepsake {
+  id                String         @id @default(uuid()) @db.Uuid
+  weddingId         String         @map("wedding_id") @db.Uuid
+  /// Kept as an id, not a relation, like AuditLog.actorUserId.
+  requestedByUserId String         @map("requested_by_user_id") @db.Uuid
+  status            KeepsakeStatus @default(queued)
+  /// The request as sent: events, look, sections, cover message, size.
+  options           Json
+  pages             Int?
+  bytes             Int?
+  /// Where the file is in FileStorage; null once deleted.
+  fileKey           String?        @map("file_key")
+  /// When the download stops working and the file is deleted.
+  expiresAt         DateTime?      @map("expires_at") @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt       DateTime?      @map("completed_at") @db.Timestamptz(3)
+
+  wedding Wedding @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+
+  @@index([weddingId, createdAt])
+  @@index([status, expiresAt])
+  @@map("keepsakes")
 }

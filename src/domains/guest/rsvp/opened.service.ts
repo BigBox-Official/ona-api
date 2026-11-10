@@ -2,19 +2,18 @@ import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { todayIn } from '@ona-domain/guest-reply';
 import { DatabaseService } from '@shared/database/database.service';
-import { LiveEventsService } from '@shared/live/live-events.service';
+import { RealtimeEventsService } from '@shared/realtime/realtime-events.service';
 import { RedisService } from '@shared/redis/redis.service';
 import { isLinkPreviewCrawler } from '../links/crawlers';
 import { GuestLinksService } from '../links/guest-links.service';
 import type { OpenedBeaconDto } from './dto/guest-actions.dto';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 export interface BeaconContext {
   userAgent?: string;
   /** Present when a signed-in host's app sends the request. Guests never have one. */
   authorization?: string;
 }
-
-const DAY_SECONDS = 24 * 60 * 60;
 
 /**
  * "Opened", recorded only from the page's own script once it has rendered in a
@@ -28,7 +27,7 @@ export class OpenedService {
     private readonly db: DatabaseService,
     private readonly redis: RedisService,
     private readonly links: GuestLinksService,
-    private readonly live: LiveEventsService,
+    private readonly realtime: RealtimeEventsService,
   ) {}
 
   async record(dto: OpenedBeaconDto, context: BeaconContext): Promise<void> {
@@ -76,7 +75,7 @@ export class OpenedService {
         ON CONFLICT (party_id, invitation_id) WHERE kind = 'last_opened'
         DO UPDATE SET at = EXCLUDED.at`;
     });
-    this.live.publish(record.invitation.weddingId, {
+    this.realtime.publish(record.invitation.weddingId, {
       type: 'party.opened',
       partyId: record.partyId,
       invitationId: record.invitationId,
@@ -96,7 +95,7 @@ export class OpenedService {
         `views:${found.link.id}:${day}:${device}`,
         '1',
         'EX',
-        DAY_SECONDS * 2,
+        TimeHelpers.daysToSeconds(2),
         'NX',
       );
     } catch {

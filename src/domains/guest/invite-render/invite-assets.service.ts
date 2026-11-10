@@ -6,7 +6,7 @@ import { LoggerService } from '@shared/logger/logger.service';
 
 /** Built by `npm run build:invite` (Vite) from `invite/`. */
 export const INVITE_BUILD_DIR = join(process.cwd(), 'build', 'invite');
-export const INVITE_ASSET_PREFIX = '/api/assets/invite/';
+export const INVITE_ASSET_PREFIX = '/assets/invite/';
 const ENTRY = 'src/main.ts';
 
 interface ManifestChunk {
