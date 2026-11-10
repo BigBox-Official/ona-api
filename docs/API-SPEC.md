@@ -24,9 +24,11 @@ MusicTrack (library, global)
 ### User and auth
 | Model | Fields |
 |---|---|
-| **User** | id, name?, email? (unique, only from a verified Apple or Google sign-in), phone? (E.164, unique), role `USER\|ADMIN` (platform role, not a wedding role), appearance? (client only, not stored), createdAt, updatedAt, deletedAt? (sign-in restores within 30 days), purgedAt? (details wiped, row kept), suspendedAt? + suspendedReason? (by a platform admin: signed out, sign-in refused with `403 ACCOUNT_SUSPENDED`) |
+| **User** | id, name?, email? (unique, only from a verified Apple or Google sign-in), phone? (E.164, unique), role `USER\|ADMIN` (platform role, not a wedding role), appearance? (client only, not stored), createdAt, updatedAt, deletedAt? (sign-in restores within 30 days), purgedAt? (details wiped, row kept), suspendedAt? + suspendedReason? (by a platform admin: signed out, sign-in refused with `403 ACCOUNT_SUSPENDED`, "Your account is paused…"; the reason is for admins only, decided 10 Nov 2026) |
 | **AuthIdentity** | id, userId, provider `apple\|google\|phone`, subject (provider sub or E.164), createdAt. Unique (provider, subject). A user can't remove their last identity. |
-| **Session** | id, userId, deviceId? (app-generated UUID; a new sign-in replaces that device's session), deviceName?, platform `ios\|android\|web`, refreshTokenHash, previousRefreshTokenHash?, rotatedAt?, lastSeenAt, expiresAt, revokedAt?, createdAt |
+| **Session** | id, userId, deviceId? (app-generated UUID; a new sign-in replaces that device's session of the same kind, app or Ona Admin), deviceName?, platform `ios\|android\|web`, method? `phone\|apple\|google\|admin_password` (null before 10 Nov 2026), refreshTokenHash, previousRefreshTokenHash?, rotatedAt?, lastSeenAt, expiresAt, revokedAt?, createdAt. Ona Admin sessions last 12 hours in all and end after 30 minutes without an admin request (`lastSeenAt`, touched by `AdminGuard`). |
+| **AdminCredential** | userId (unique), passwordHash (scrypt), temporary, expiresAt? (temporary: 24 h), setByUserId?, changedAt, totpSecret? + totpPendingSecret? (AES-256-GCM with `ADMIN_TOTP_KEY`), totpEnabledAt?, totpLastStep? (a code works once). Admins only, for Ona Admin only; not a sign-in identity. Deleted on demotion and by the account purge. Lockouts live in Redis. |
+| **AdminRecoveryCode** | credentialId, codeHash (SHA-256), usedAt?. Ten per admin, single use. |
 | **OtpChallenge** | id, phone, purpose `signin\|contributor\|change-phone\|find-rsvp`, codeHash, channel `whatsapp\|sms`, attempts, expiresAt, consumedAt? |
 | **PushToken** | id, userId, sessionId (a signed-out or expired session gets no pushes), token (Expo, unique), createdAt, lastUsedAt. User also gains `timezone` (the device's; quiet hours and the digest follow it). |
 | **NotificationSettings** | memberId (one per member per wedding; missing means the defaults), frequency `every\|digest\|milestones` (default every), approvals, helpers, reminders (switches, default on), push (default on), email (default off), quietFrom?, quietTo? (HH:mm in the user's zone) |
@@ -42,7 +44,7 @@ MusicTrack (library, global)
 | timezone | IANA. New invitations start with it; the wizard sends the device's. |
 | createdById, clientDraftId? | Who made it, and the on-device draft it came from: a retried `POST /weddings` with the same `draftId` returns the same wedding. |
 | createdAt, deletedAt? | `deletedAt` is set when the owner deletes their account (with no co-host to take over), and cleared if they restore it. |
-| suspendedAt?, suspendedReason? | Set by a platform admin: every guest link is a 404 (`LIVE_INVITATION`), and hosts get `403 WEDDING_SUSPENDED` on any write (reads and exports still work). The wedding's `GET` responses say `suspended: true`. |
+| suspendedAt?, suspendedReason? | Set by a platform admin: every guest link is a 404 (`LIVE_INVITATION`), and hosts get `403 WEDDING_SUSPENDED` on any write ("This wedding is paused by Ona…"; reads and exports still work). `GET /weddings` and `GET /weddings/:id` say `suspended: true`; the reason is for admins only. |
 | guestSummary? | Left by the retention purge: counts per event (invited, attending, declined, adults, children) and the top songs. Nothing personal. `GET /weddings/:id` returns it on a past wedding in one shape: built live until the purge (`guestsDeletedOn: null`), stored after. Hosts see the whole wedding; a contributor sees only their own guests on their events, and nothing after the purge. |
 
 ### WeddingMember (hosts and helpers)
@@ -166,7 +168,7 @@ Implement as a `WeddingPolicy` that resolves the caller's membership once per re
 
 ## 5. Endpoints (`/api/v1`)
 
-Three OpenAPI documents, one per client (not in production): `/api-docs` (the couple's apps), `/admin-api-docs` (the admin portal) and `/guest-api-docs` (the guest invite). Successful responses are wrapped: `{ success, statusCode, message, path, timestamp, data, pagination? }`. Errors are `{ success: false, statusCode, code, message, field? }`. Shapes below describe `data`. HTML, SSE and CSV responses aren't wrapped.
+Three OpenAPI documents, one per client (not in production): `/api-docs` (the couple's apps), `/admin-api-docs` (the admin portal: Ona Admin sign-in, admin routes, `/me`, health) and `/guest-api-docs` (the guest invite). Successful responses are wrapped: `{ success, statusCode, message, path, timestamp, data, pagination? }`. Errors are `{ success: false, statusCode, code, message, field? }`. Shapes below describe `data`. HTML, SSE and CSV responses aren't wrapped.
 
 ### Auth and account
 ```
@@ -186,14 +188,14 @@ POST   /me/push-tokens { token } · DELETE /me/push-tokens { token }   this sess
 GET/PUT /weddings/:id/notifications  (per member: frequency, approvals, helpers, reminders, push, email, quietFrom/quietTo; PUT is partial; `timezone` applies to the account)
 ```
 
-Every route needs sign-in unless marked `@Public()`. Access JWT 15 min, carrying only `sub`, `sid` and `role`. Ending a session puts it on a Redis denylist the guard checks, so sign-out is immediate without a database lookup per request; if Redis can't answer, requests get 503, never let through. A role change applies from the next refresh. Refresh tokens rotate per session and last 60 days from last use. The previous token still works for 30 seconds, for a client that lost the response; after that, replaying it revokes the session. Clients should send one refresh at a time. Emails and phone numbers are unique per account. A first sign-in with a new method whose verified email or number already has an account gets `409 ACCOUNT_EXISTS`, naming the methods to sign in with; the user then connects the new one through `POST /me/identities/:provider`. Accounts are never linked automatically. `PATCH /me` doesn't take an email, since an unverified one could claim someone else's address; connecting Apple or Google fills an empty email if no other account has it. Deleting an account hands each wedding with a co-host to the co-host who joined first (the old owner becomes a co-host, so a restore brings their access back); weddings without one go offline. `GET /me/deletion-preview` shows this per wedding before the user confirms, from the same successor rule (`findSuccessor`), so the screen names the co-host who really takes over. It revokes every session and keeps the details and sign-in methods for 30 days: signing in within that time restores it and returns `restored: true`. After that a daily purge (milestone 7) wipes name, email, phone and sign-in methods, keeping the row for audit. `purpose` on `/auth/phone/start` accepts `signin` and `change-phone` (which needs sign-in, and also connects a phone) until the contributor flow adds its own. **Sign-in is deferred:** the wizard is completed on the device, then `POST /weddings` with the full payload right after sign-in. No anonymous accounts.
+Every route needs sign-in unless marked `@Public()`. Ona Admin has its own sign-in (`/admin/auth`, below); its sessions don't refresh through `/auth/refresh`, and app sessions never reach admin routes. Access JWT 15 min, carrying only `sub`, `sid` and `role`. Ending a session puts it on a Redis denylist the guard checks, so sign-out is immediate without a database lookup per request; if Redis can't answer, requests get 503, never let through. A role change applies from the next refresh. Refresh tokens rotate per session and last 60 days from last use. The previous token still works for 30 seconds, for a client that lost the response; after that, replaying it revokes the session. Clients should send one refresh at a time. Emails and phone numbers are unique per account. A first sign-in with a new method whose verified email or number already has an account gets `409 ACCOUNT_EXISTS`, naming the methods to sign in with; the user then connects the new one through `POST /me/identities/:provider`. Accounts are never linked automatically. `PATCH /me` doesn't take an email, since an unverified one could claim someone else's address; connecting Apple or Google fills an empty email if no other account has it. Deleting an account hands each wedding with a co-host to the co-host who joined first (the old owner becomes a co-host, so a restore brings their access back); weddings without one go offline. `GET /me/deletion-preview` shows this per wedding before the user confirms, from the same successor rule (`findSuccessor`), so the screen names the co-host who really takes over. It revokes every session and keeps the details and sign-in methods for 30 days: signing in within that time restores it and returns `restored: true`. After that a daily purge (milestone 7) wipes name, email, phone and sign-in methods, keeping the row for audit. `purpose` on `/auth/phone/start` accepts `signin` and `change-phone` (which needs sign-in, and also connects a phone) until the contributor flow adds its own. **Sign-in is deferred:** the wizard is completed on the device, then `POST /weddings` with the full payload right after sign-in. No anonymous accounts.
 
 ### Weddings and invitations
 ```
 POST   /weddings                   wizard payload: nameA, nameB, nameStyle?, emblem?, theme?, palette?, musicTrackId?, currency?, timezone,
                                    events[{kind,name?,date?,noDateYet?}], sections? (first event only), draftId?   (the look goes on every invitation)
 GET    /weddings?search=&includeHidden=   the switcher: each wedding + role, nextEventDate, lastEventDate, state upcoming|past, hidden,
-                                   stat ({ replied, invited } parties for hosts, { added, quota } for a contributor)
+                                   stat ({ replied, invited } parties for hosts, { added, quota } for a contributor; after the retention purge { purged: true, came } for hosts, came being the biggest event's people from the summary, and { purged: true } for a contributor)
 GET/PATCH /weddings/:id   (PATCH: names, currency, slug, retention; the look is per invitation). Detail has `state`, `purgeAt`, when past `guestSummary`, and for a contributor `myGuests` { added, pendingApproval, quota, plusOneCap, requiresApproval }
 POST/DELETE /weddings/:id/hide        hide from (or show again in) my own list; any member, past weddings too; 204
 GET    /slugs/:slug/available      → { slug, available, message? }
@@ -272,9 +274,19 @@ Export presets: `selected, view, full, caterer, dj, door, headcount`. Columns ar
 
 ### Platform admin (`/api/v1/admin`, ADMIN role)
 ```
-GET    /admin/stats                                  platform totals: users, weddings, invitations, guests, keepsakes
+POST   /admin/auth/sign-in { identifier, password }  → { next: change_password|enroll|totp, challengeToken } (never tokens); every failure 401 INVALID_CREDENTIALS;
+                                                     5 per email or phone per address → 429 SIGN_IN_LOCKED { retryAfter }
+POST   /admin/auth/sign-in/password { challengeToken, newPassword }      temporary password → own; → next step
+POST   /admin/auth/sign-in/totp/setup · /sign-in/totp/confirm            enrolment → { otpauthUri, secret } then tokens + recoveryCodes (once)
+POST   /admin/auth/sign-in/totp { challengeToken, code } · /sign-in/recovery { challengeToken, recoveryCode }   → tokens
+POST   /admin/auth/refresh · /admin/auth/sign-out      Ona Admin sessions only: 12 h in all, 30 min idle
+GET    /admin/auth/security · POST /admin/auth/password · /recovery-codes · /totp/replace (+ /confirm)   your own (Security)
+GET    /admin/stats                                  platform totals: users, weddings, invitations, guests (with replies in the last 7 days, coming vs can't), keepsakes
 GET    /admin/users?search=&role=&status=active|suspended|deleted|purged   · GET /admin/users/:id (identities, devices, memberships)
-PATCH  /admin/users/:id/role { role }               not your own; promotion needs an active account, reaches the token at its next refresh
+PATCH  /admin/users/:id/role { role }               not your own; making an admin needs an active account with an email or phone and returns
+                                                     temporaryPassword once; removing one deletes the password and two-step and ends their Ona Admin sessions
+POST   /admin/users/:id/admin-password/reset → { temporaryPassword, expiresAt } · POST /admin/users/:id/admin-2fa/reset   another admin only
+GET    /admin/users/:id/deletion-preview             as GET /me/deletion-preview, for the delete confirmation
 POST   /admin/users/:id/suspend { reason } · DELETE /admin/users/:id/suspend      signs out everywhere, refuses sign-in; not admins
 POST   /admin/users/:id/sign-out → { count } · DELETE /admin/users/:id/sessions/:sessionId
 DELETE /admin/users/:id { confirm: 'DELETE' }       the same as DELETE /me; not admins or yourself
@@ -282,9 +294,10 @@ GET    /admin/weddings?search=&status=active|offline|suspended · GET /admin/wed
 GET    /admin/weddings/:id/parties?search=&includeRemoved=   the full guest list without link tokens; every page audit-logged
 POST   /admin/weddings/:id/suspend { reason } · DELETE /admin/weddings/:id/suspend   guest links 404, hosts read-only
 GET/POST /admin/music · PATCH/DELETE /admin/music/:id   the library (links to CDN files); delete only when unused (409 TRACK_IN_USE)
+GET    /admin/keepsakes?status=&weddingId=            keepsake jobs across weddings (no files)
 GET    /admin/audit-logs?weddingId=&actorUserId=&targetUserId=&action=&operation=
 ```
-Lists are newest first, `?cursor=&limit=` (25, max 100). Details, rules and error codes: `docs/ADMIN-API.md`.
+Lists are newest first, `?cursor=&limit=` (25, max 100). Every admin route except sign-in extends `AdminBaseController`, whose `AdminGuard` accepts only Ona Admin sessions (`403 ADMIN_PASSWORD_SIGN_IN` for an admin's app session). Suspension reasons are 10 to 500 characters. The first admin is made with `npm run admin:set-password -- <id, email or phone>`. Details, rules and error codes: `docs/ADMIN-API.md`.
 
 ### Public (guest-facing, no account)
 ```
@@ -296,7 +309,7 @@ GET    /h/{token}                                helper (contributor) landing
 GET    /preview/{invitationId}?t={previewToken}  draft render, noindex, never cached
 GET    /assets/invite/{file}                     the hashed bundle, cached a year
 ```
-Outside the `/api` prefix (the JSON routes below stay under `/api/v1`). Every dead link (unknown, removed, unpublished, another wedding's link name) answers the same 404 page.
+Outside the `/api` prefix (the JSON routes below stay under `/api/v1`). Every dead link (unknown, removed, unpublished, suspended, another wedding's link name) answers the same static 404 page, "This invitation isn't available", in Ona's own look, always light, with no reason given and no third-party fonts.
 
 - **Personal links:** the token alone finds the guest and the event; the wedding slug is there so the link reads as theirs. Under the wedding's current slug the page renders; under one of its old slugs it redirects (301) to the current one; under any other slug it's a 404. Open links follow the same rule for an old wedding slug.
 - Open links (`/i/{weddingSlug}/{invSlug}`) hold no credential and stay traced; personal links (`/i/*/p/*`), edit, helper and preview paths are in `UNTRACED_PATHS`.
@@ -312,14 +325,14 @@ GET    /v1/songs/search?search= rate-limited, cached
 GET    /v1/songs/artwork/:provider/:providerId          artwork through our cache, so the guest page calls no third party
 ```
 - **Guest book keepsake** (DESIGN §19.15, M8 item 7):
-  - Owner and co-hosts only, on past weddings too, until the purge: after it `410 KEEPSAKE_UNAVAILABLE`. 5 a day per wedding (Redis, fails closed), `429 TOO_MANY_REQUESTS` past that; refused requests don't count. `EntitlementsService.canMakeKeepsake` is the paywall slot (true in v1). Audit-logged.
+  - Owner and co-hosts only, on past weddings too, until the purge: after it `410 KEEPSAKE_UNAVAILABLE`. 5 a day per wedding (Redis, fails closed), `429 TOO_MANY_REQUESTS` past that ("You've made 5 keepsakes today. Try again tomorrow."); refused requests and failed renders don't count (decided 10 Nov 2026), so an outage on our side can't lock a couple out. `EntitlementsService.canMakeKeepsake` is the paywall slot (true in v1). Audit-logged.
   - Paths are plural (`/keepsakes`), by our convention, where the sync doc had `/keepsake`.
   - Content: names of everyone who said yes (per event, alphabetical), notes (declines included, with the main guest's first name), songs (grouped like Lists, most asked first, up to 40), and per event its date, venue and timeline (as last published, or the draft). Never phone numbers, emails or dietary needs. Replies waiting for approval and removed guests are left out.
   - The look (theme, palette, name style) comes from `lookFromInvitationId`. Print HTML (`keepsakes/template/keepsake-page.ts`, ported from `prototypes/ona-keepsake.html`) is rendered by Gotenberg (`PdfRenderer`; its own container, `GOTENBERG_URL`); fonts come from Google Fonts at render time and Chromium embeds them subset. Lists are split into pages from an estimate of what fits.
   - The file goes to `FileStorage` for 24 hours behind a signed link, is emailed to the requester if they have an email, then deleted by `keepsake:expire`; the retention purge deletes any still there. The row stays (status `expired`).
 - **Pages as JSON:** the server-rendered page and `/v1/public/pages` come from one model (`GuestPagesService`), so the invite can move to a separately hosted front end (a Next.js app, say) without changing the API. Its routes have their own OpenAPI document, `/guest-api-docs` (page JSON, RSVP, opened, unlock, song search; no bearer scheme), so that front end generates an SDK with nothing else in it. A moved wedding link name answers `{ movedTo }`. Caveat: the unlock cookie needs the page and API on one origin; a front end on another domain would need `unlock` to return a token instead.
 - RSVP: replies close once the invitation's (published) event date has gone by where it happens: `409 RSVP_CLOSED` on every link type. The day itself is still open.
-- **Ended pages** (DESIGN §19.17): from the day after the invitation's event (where it happens; the same rule, `eventHasPassed`), every guest URL for it (open, group, personal, edit) shows the thank-you variant: the names (live), the date, the couple's `thanks.message` (or "Thank you for celebrating with us."), the greeting on a personal link, and no RSVP, venue, gifts or script (so no opens are recorded). The page JSON answers `state: 'ended'` with `event`, `thanks` and only the look in `invitation`; live pages answer `state: 'live'`. Behind "Code to open" that was never entered, an open link's ended page keeps to the names (`event` and `thanks` null). Previews are never ended.
+- **Ended pages** (DESIGN §19.17): from the day after the invitation's event (where it happens; the same rule, `eventHasPassed`), every guest URL for it (open, group, personal, edit) shows the thank-you variant: the names (live), the date, the couple's `thanks.message` (or "Thank you for celebrating with us."), the greeting on a personal link, and no RSVP, venue, gifts or script (so no opens are recorded). The page JSON answers `state: 'ended'` with `event`, `thanks` and only the look in `invitation`; live pages answer `state: 'live'`. Behind "Code to open" that was never entered, an open link's ended page keeps to the names (`event` and `thanks` null). Previews are never ended. Styled to `docs/reference/ona-guest-states.html`: the monogram ring, "With thanks", the names, event and date, a gold dotted rule, "Dear {greeting}," on a personal link, the message in Fraunces italic, the names again as a signature, and "Made with Ọ̀nà" linking to ona.app.
 - **After the retention purge**, `/i/{weddingSlug}/p/{anyToken}` (and its JSON) shows the ended page of the wedding's last celebration that has gone by (latest date; the first in order on a tie), with no guest name, instead of a 404; an old wedding slug still redirects and an unknown one is still a 404. Before the purge, a token that matches nothing is still a 404. Edit links carry no wedding slug, so after the purge they're 404s.
 - RSVP: exactly one of the three link fields. Members past the plus-ones are a 422 on `members`. A decline keeps only the guest replying. `type`, `diet` and `dietNote` left out keep what the host entered.
 

@@ -1,6 +1,7 @@
 import {
   clearDatabase,
   createTestApp,
+  signInAsAdmin as signInAdmin,
   signInWithPhone,
   type SignedIn,
   type TestContext,
@@ -32,15 +33,9 @@ describe('Platform admin (e2e)', () => {
   let weddingId: string;
   let trad: string;
 
-  /** Signs in, is made an admin, then signs in again so the token says so. */
-  async function signInAsAdmin(phone: string): Promise<SignedIn> {
-    const first = await signInWithPhone(ctx, phone);
-    await ctx.db.user.update({
-      where: { id: first.userId },
-      data: { role: 'ADMIN' },
-    });
-    return signInWithPhone(ctx, phone);
-  }
+  /** Password and authenticator code through Ona Admin's sign-in. */
+  const signInAsAdmin = (phone: string): Promise<SignedIn> =>
+    signInAdmin(ctx, phone);
 
   const get = (path: string, who: SignedIn = admin) =>
     ctx.http().get(`/api/v1/admin${path}`).set(who.auth);
@@ -128,8 +123,9 @@ describe('Platform admin (e2e)', () => {
         .set(admin.auth)
         .send({ role: 'USER' })
         .expect(200);
-      // Their token still says ADMIN for up to 15 minutes; the database doesn't.
-      await get('/stats', other).expect(403);
+      // Their token still says ADMIN for up to 15 minutes, but the demotion
+      // ended their Ona Admin session.
+      await get('/stats', other).expect(401);
     });
 
     it('never lets an admin change, suspend or delete their own account', async () => {
@@ -144,7 +140,7 @@ describe('Platform admin (e2e)', () => {
         .http()
         .post(`/api/v1/admin/users/${admin.userId}/suspend`)
         .set(admin.auth)
-        .send({ reason: 'Testing' })
+        .send({ reason: 'Testing the rules' })
         .expect(409);
       await ctx
         .http()
@@ -157,6 +153,9 @@ describe('Platform admin (e2e)', () => {
 
   it('counts the platform', async () => {
     await addGuest();
+    await ctx.db.partyInvitation.updateMany({
+      data: { response: 'attending', repliedAt: new Date() },
+    });
     const res = await get('/stats').expect(200);
     const stats = res.body.data as Body;
     expect(stats.users).toMatchObject({
@@ -168,7 +167,39 @@ describe('Platform admin (e2e)', () => {
     });
     expect(stats.weddings).toMatchObject({ total: 1, active: 1, suspended: 0 });
     expect(stats.invitations).toEqual({ live: 1, draft: 0 });
-    expect(stats.guests).toMatchObject({ parties: 1, people: 2 });
+    expect(stats.guests).toMatchObject({
+      parties: 1,
+      people: 2,
+      repliesLast7Days: 1,
+      attendingLast7Days: 1,
+      declinedLast7Days: 0,
+    });
+  });
+
+  it('lists keepsake jobs across weddings, filtered by status, never with a file link', async () => {
+    const base = { weddingId, requestedByUserId: owner.userId, options: {} };
+    await ctx.db.keepsake.create({
+      data: { ...base, status: 'ready', fileKey: 'k/1.pdf' },
+    });
+    const failed = await ctx.db.keepsake.create({
+      data: { ...base, status: 'failed' },
+    });
+    const res = await get('/keepsakes?status=failed').expect(200);
+    expect(res.body.data).toEqual([
+      expect.objectContaining({
+        id: failed.id,
+        status: 'failed',
+        weddingId,
+        nameA: 'Tolu',
+        slug: 'tolu-marco',
+      }),
+    ]);
+    expect(res.body.pagination.total).toBe(1);
+    const all = await get(`/keepsakes?weddingId=${weddingId}`).expect(200);
+    expect(all.body.data).toHaveLength(2);
+    expect(JSON.stringify(all.body)).not.toMatch(
+      /fileKey|k\/1\.pdf|downloadUrl/,
+    );
   });
 
   describe('users', () => {
@@ -227,6 +258,14 @@ describe('Platform admin (e2e)', () => {
     it('suspends an account: signed out everywhere, sign-in refused, until lifted', async () => {
       const user = await signInWithPhone(ctx, USER_PHONE);
       await ctx.http().get('/api/v1/me').set(user.auth).expect(200);
+      // A reason other admins can act on, not a word.
+      const short = await ctx
+        .http()
+        .post(`/api/v1/admin/users/${user.userId}/suspend`)
+        .set(admin.auth)
+        .send({ reason: 'Spam' })
+        .expect(422);
+      expect(short.body.field).toBe('reason');
 
       const res = await ctx
         .http()
@@ -289,19 +328,37 @@ describe('Platform admin (e2e)', () => {
         .expect(409);
     });
 
-    it('promotes an active account; the role reaches its token at the next sign-in or refresh', async () => {
+    it('promotes an active account with a temporary password, never through an app sign-in', async () => {
       const user = await signInWithPhone(ctx, USER_PHONE);
-      await ctx
+      const res = await ctx
         .http()
         .patch(`/api/v1/admin/users/${user.userId}/role`)
         .set(admin.auth)
         .send({ role: 'ADMIN' })
         .expect(200);
-      await get('/stats', user).expect(403);
+      expect(res.body.data.role).toBe('ADMIN');
+      expect(res.body.data.temporaryPassword.temporaryPassword).toMatch(
+        /^[A-Z2-9]{5}(-[A-Z2-9]{5}){3}$/,
+      );
+      expect(res.body.data.adminPassword).toMatchObject({
+        state: 'temporary',
+        setByUserId: admin.userId,
+        twoStep: { state: 'pending' },
+      });
+      // Their phone sign-in, even fresh, says ADMIN but isn't an Ona Admin session.
       const again = await signInWithPhone(ctx, USER_PHONE);
-      await get('/stats', again).expect(200);
+      const denied = await get('/stats', again).expect(403);
+      expect(denied.body.code).toBe('ADMIN_PASSWORD_SIGN_IN');
       const [log] = await adminLogs('user.role_changed');
-      expect(log.meta).toMatchObject({ from: 'USER', to: 'ADMIN' });
+      expect(log.meta).toMatchObject({
+        from: 'USER',
+        to: 'ADMIN',
+        temporaryPassword: true,
+      });
+      // The password itself is never logged.
+      expect(JSON.stringify(log)).not.toContain(
+        res.body.data.temporaryPassword.temporaryPassword,
+      );
     });
 
     it('signs an account out of every device', async () => {
@@ -358,6 +415,7 @@ describe('Platform admin (e2e)', () => {
           id: trad,
           state: 'live',
           date: '2027-06-11',
+          ended: false,
           url: expect.stringMatching(/\/i\/tolu-marco\/trad$/),
           replies: { invited: 1, attending: 0, declined: 0, awaiting: 1 },
         }),
@@ -435,7 +493,19 @@ describe('Platform admin (e2e)', () => {
         .set(owner.auth)
         .send({ nameA: 'Tolulope' })
         .expect(403);
-      expect(write.body.code).toBe('WEDDING_SUSPENDED');
+      expect(write.body).toMatchObject({
+        code: 'WEDDING_SUSPENDED',
+        message:
+          'This wedding is paused by Ona, so nothing can be changed. Contact us if you think this is a mistake.',
+      });
+      // The switcher marks it "Paused by Ona", and the reason stays with admins.
+      const switcher = await ctx
+        .http()
+        .get('/api/v1/weddings')
+        .set(owner.auth)
+        .expect(200);
+      expect(switcher.body.data[0].suspended).toBe(true);
+      expect(JSON.stringify(switcher.body)).not.toContain('Phishing page');
 
       await ctx
         .http()

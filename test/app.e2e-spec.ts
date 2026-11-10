@@ -182,9 +182,14 @@ describe('App (e2e)', () => {
       // A helper's invite landing is the web app's (helpers sign up there).
       expect(appPaths).toContain('/api/v1/public/helpers/{token}');
 
-      // The admin portal: admin routes and the account, no couple's routes.
+      // The admin portal: admin routes, its own sign-in and the account; no
+      // app sign-in and no couple's routes.
       expect(adminPaths).toContain('/api/v1/admin/stats');
-      expect(adminPaths).toContain('/api/v1/auth/refresh');
+      expect(adminPaths).toContain('/api/v1/admin/auth/sign-in');
+      expect(adminPaths).toContain('/api/v1/admin/auth/refresh');
+      expect(adminPaths).toContain('/api/v1/me');
+      expect(has(adminPaths, '/api/v1/auth/')).toBe(false);
+      expect(has(appPaths, '/api/v1/admin/auth')).toBe(false);
       expect(adminPaths).not.toContain('/api/v1/weddings');
       expect(adminPaths).not.toContain('/api/v1/me/push-tokens');
 
@@ -376,8 +381,17 @@ describe('App (e2e)', () => {
         path.includes('/admin'),
       );
       expect(adminPaths.length).toBeGreaterThan(0);
+      // Sign-in comes before there's a session, so it can't sit behind the
+      // base class; everything else does.
+      const signIn = /^\/api\/v1\/admin\/auth\/(sign-in|refresh|sign-out)/;
       for (const path of adminPaths) {
         expect(path.startsWith('/api/v1/admin/')).toBe(true);
+        if (signIn.test(path)) {
+          for (const operation of Object.values(paths[path])) {
+            expect(operation.tags).toEqual(['Admin sign-in']);
+          }
+          continue;
+        }
         // The tag and bearer auth come from the base class, with its guards.
         for (const operation of Object.values(paths[path])) {
           expect(operation.tags).toEqual(['Admin']);

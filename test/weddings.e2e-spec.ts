@@ -1464,9 +1464,19 @@ describe('Weddings and invitations (e2e)', () => {
         .expect(403);
 
       // After the purge: the stored summary for hosts, nothing for the helper.
+      const event = (peopleComing: number) => ({
+        invitationId: wedding.invitations[0].id,
+        label: 'Traditional',
+        partiesInvited: 0,
+        partiesAttending: 0,
+        partiesDeclined: 0,
+        peopleComing,
+        adults: peopleComing,
+        children: 0,
+      });
       const stored = {
         guestsDeletedOn: '2028-01-01T03:30:00.000Z',
-        events: [],
+        events: [event(212), event(140)],
         topSongs: [],
       };
       await ctx.db.wedding.update({
@@ -1475,6 +1485,14 @@ describe('Weddings and invitations (e2e)', () => {
       });
       expect((await detail(owner)).guestSummary).toEqual(stored);
       expect((await detail(contributor)).guestSummary).toBeNull();
+
+      // The switcher reads the summary, not "0 of 0": the biggest event's
+      // people for hosts (never added across events), "summary only" for helpers.
+      const switcher = async (as: SignedIn) =>
+        (await ctx.http().get('/api/v1/weddings').set(as.auth).expect(200)).body
+          .data[0] as Body;
+      expect((await switcher(owner)).stat).toEqual({ purged: true, came: 212 });
+      expect((await switcher(contributor)).stat).toEqual({ purged: true });
     });
   });
 

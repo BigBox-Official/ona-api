@@ -882,7 +882,7 @@ One account can belong to many weddings with a different role on each: a couple'
   - Rows: avatar, name, seats, badge. "Waiting for OK" uses the needs-approval glyph and colour.
   - **See the invitation:** opens it as guests see it, without counting as an open.
   - FAB **Add guests**, sitting lower since there's no tab bar.
-- **Add a guest sheet:** Paste a list and From your contacts chips, then name on the invitation, phone (0… gets +234), a plus-ones stepper capped at the contributor's limit ("Up to 2, set by Adaeze"), an approval note, and "6 of 15 left". **At the limit**, the sheet becomes "You've reached your limit" with **Message Adaeze**. People already on the couple's list show as "On the list" without their details.
+- **Add a guest sheet:** Paste a list and From your contacts chips, then name on the invitation, phone (0… gets +234), a plus-ones stepper capped at the contributor's limit ("Up to 2, set by Adaeze"), an approval note, and "6 of 15 left". **At the limit**, the sheet becomes "You've reached your limit" with **Message Adaeze**. In the contacts picker, only people already on **their own** list show as "On your list". Ona never tells a contributor whether someone is on the couple's list (API rule: duplicates are never revealed to contributors); the couple sees any duplicate.
 - **Guest screen:** name, "Added by you", seats; an event card with the badge.
   - **Waiting for approval:** an approval box, and **Send on WhatsApp / Copy link disabled** with "The link works once Adaeze approves." The API refuses mark-sent until then, and the UI never offers a button that will fail.
   - **Approved:** opened and replied times, Send on WhatsApp (marks sent, with Undo), Copy link.
@@ -905,7 +905,13 @@ One account can belong to many weddings with a different role on each: a couple'
   - **Events** checkboxes (at least one), **Look** (use the look from: Trad / White), and **What's inside** switches: Who came (N people, by event), Notes from guests (N), Song requests (N), Event details.
   - **Cover message** ("Thank you for celebrating with us", 60 characters max), **Size** (A4 / US Letter / Phone screen).
   - Notes: "Names, notes and songs only. No phone numbers, emails or dietary needs." And "Best made after your last event… You can make it again any time until guest details are deleted on …".
-- **Create the PDF:** the button reads "Making your keepsake…" while it runs (server job), then a sheet shows "Your keepsake is ready", a mini cover, "12 pages · PDF · 3.4 MB", **Save to Files** / **Share**, and "We've also emailed it to …".
+- **Create the PDF:** the button reads "Making your keepsake…" while it runs (server job; the client polls the job), then a sheet shows "Your keepsake is ready", a mini cover, "12 pages · PDF · 3.4 MB", **Save to Files** / **Share**, and "We've also emailed it to …" (as an attachment, when the account has an email).
+- **Your latest keepsake** card, above the previews once one exists: "Made Mon 06:31 · 12 pages", **Save to Files** and **Share** until it expires ("Available to save until Tue 06:31"); after that, "This copy has expired. Copies are kept for 24 hours; the one we emailed still works." with **Make it again**. The main button reads **Make a new PDF**.
+- **Other states** (from the API):
+  - **Failed:** "We couldn't make your keepsake. Nothing was lost; try again." with **Try again**. No automatic retry.
+  - **Daily limit** (5 a day per wedding, `429`): "You've made 5 keepsakes today. Try again tomorrow."
+  - **Link expired** (the file is kept 24 hours): Save to Files says "This copy has expired. Make it again; it takes about a minute." The email copy still works.
+  - **After the purge** (`410 KEEPSAKE_UNAVAILABLE`): the entry points disappear (§19.17).
 - **The PDF** (see `prototypes/ona-keepsake.html`):
   - cover (strip bands, monogram ring, names in the name style, message, gold divider, events and month)
   - Who came (counts per event, then names in three columns, ~40 per A4 page, flowing over pages)
@@ -925,10 +931,15 @@ One account can belong to many weddings with a different role on each: a couple'
 - **Keep the image small** (aim under 300 KB); WhatsApp is known to drop large preview images. Cache it with the page and purge on publish or name change.
 - Locked ("Code to open") invitations still get the preview; it reveals nothing beyond names and date.
 
+**Invitation not available** (every dead link, HTTP 404)
+- One static page for mistyped, removed, unpublished and suspended links, and for unmatched tokens before the purge. It never says which, so it can't be used to check whether a wedding or guest exists.
+- Ona's own look (Woven · Clay strips and the Ona wordmark), fixed light. "This invitation isn't available. The link may be mistyped, or it may have changed. Ask whoever sent it to you for a new one."
+- No search box: finding an invitation by names would leak who's getting married. Designed in `prototypes/ona-keepsake.html`.
+
 **Open link: "This number has already replied"** (API `409 ALREADY_REPLIED`)
 - In the RSVP area, not an error: a check, "This number has already replied", "We've sent a link to change that reply by WhatsApp to the number ending 4521." and "Didn't get it? Check WhatsApp, then try again in a minute."
 - **Never show the existing reply.** Anyone can type someone else's number; only the contact's owner gets the edit link.
-- **Send it again** has a 60-second cooldown shown on the button. **Someone else in my family is replying** starts a fresh reply with a different contact (the host sees a possible duplicate).
+- **Send it again** has a 60-second cooldown shown on the button (client-side). Over the API's limit (3 links an hour) the 409 has `retryAfter` and no `sentTo`: the button reads "Try again in 42 min" and the text drops the number ending. **Someone else in my family is replying** starts a fresh reply with a different contact (the host sees a possible duplicate).
 - Designed in `prototypes/ona-keepsake.html`. The locked guest prototype gets it when guest-side work reopens.
 
 ### 19.17 Past weddings (read-only)
@@ -937,7 +948,7 @@ One account can belong to many weddings with a different role on each: a couple'
 **The screen** has no tab bar, the wedding pill and the monogram avatar, then:
 1. An "Ended · read-only" tag with a lock, the names, "Married Sunday, 18 October 2026 · Abuja", and "You were the planner."
 2. **Data card:**
-   - **Before the purge:** "Guest details stay until 18 Apr 2027. Then they're deleted, as Zainab chose." **Download guest list** for roles that can export (owner, co-host, planner).
+   - **Before the purge:** "Guest details stay until 18 Apr 2027. Then they're deleted, as Zainab chose." **Download guest list** for roles that can export (owner, co-host, planner). The owner and co-hosts also get **Keep them longer**, which opens Privacy & data: changing retention is the one setting still allowed on a past wedding, since the reminders arrive after the wedding.
    - **After the purge:** "Guest details were deleted on 14 Sept 2026, as Chioma chose in Privacy & data. Names, contacts, notes and replies are gone. Ona keeps only this summary."
 3. **How it went:** the total ("526 people came across 2 events"), then one card per event with people who came (adults, children), parties replied, and a stacked bar with **Came / Couldn't come / No reply** (past-tense labels, the same status colours and glyphs). Built from the API's `Wedding.guestSummary`, so it survives the purge.
 4. **Songs they asked for:** the top songs with "×6" counts (also kept in the summary).
@@ -950,10 +961,154 @@ One account can belong to many weddings with a different role on each: a couple'
 8. **Remove from my weddings** (confirm: "Zainab and Idris keep it, and nothing about it changes"). It only hides the wedding for this person, with Undo. For the owner it's still the owner's wedding; deleting it lives in Privacy & data.
 
 **Rules and API needs**
-- **Ended invitation pages:** after the last event, the guest page shows the names, date and a thank-you, with the RSVP closed. After the purge, personal links resolve to that same page with no guest name. (New API behaviour.)
+- **Ended invitation pages** (built in the API, M8 item 8): **each invitation** ends the day after its own event (the Trad can be over while the White wedding is still open), and its RSVP closes at the same moment (`409 RSVP_CLOSED`).
+  - The page shows the names, date, the couple's thank-you message and, on a personal link, the greeting. There's no RSVP, no details and no script, so no opens are recorded and no music plays.
+  - After the purge, personal links show the latest ended celebration with no guest name. Edit links stay 404s.
+  - **Visual design** (`prototypes/ona-keepsake.html`, "Guest page: thank-you"), in the invitation's look:
+    - the strip band, the monogram ring, the eyebrow "With thanks", the names in the name style, "White wedding · 12 June 2027" and the gold dotted rule
+    - on a personal link, "Dear Amara," (the greeting the couple typed), then the couple's thank-you message in Fraunces italic (fallback: "Thank you for celebrating with us."), then the couple's names again as a signature
+    - "Made with Ọ̀nà" in small text at the foot, linking to ona.app (the only Ona mark a guest sees)
+  - The ended page **doesn't link to other events** (another event's open link may be private). Each guest's own links for other events keep working.
 - **Keepsakes aren't stored.** A keepsake PDF holds names and notes, so Ona doesn't keep it past the purge. It's emailed when made and can be made again until then. This matches the retention rule: deleting guests means deleting them everywhere.
-- **Read-only is enforced server-side:** every write on a past wedding's parties, invitations and open links returns `409 WEDDING_ENDED`. Reading the summary is allowed for any member, including after the purge.
+- **Read-only is enforced server-side:** every write on a past wedding's parties, invitations and open links returns `409 WEDDING_ENDED`.
+- **Switcher after the purge:** the API's stat would read "0 of 0" once the guests are gone. The row should read "Summary only" or "212 came" from the summary (API follow-up in DESIGN-SYNC).
+- **Who sees what:** owner, co-hosts and planners see the whole summary, before and after the purge. A **contributor's** past screen covers only their own guests ("Your 9 guests: 7 came") until the purge, then just the ended header and "Remove from my weddings".
 - **Hiding a wedding** is per member (`WeddingMember.hiddenAt`), not a removal: the couple's list of hosts and helpers doesn't change.
+
+### 19.18 Suspended accounts and weddings (from the admin API, 10 Nov 2026)
+Ona staff can suspend an account or a wedding from the admin portal (`docs/ADMIN-API.md` in ona-api). Prototyped in `ona-app.html` v15 ("Wedding paused by Ona", "Account paused by Ona").
+
+- **Account suspended** (`403 ACCOUNT_SUSPENDED` at sign-in or refresh): a full-screen state, not a toast. A pause mark in needs-approval blue, "Your account is paused", "You can't sign in right now. If you think this is a mistake, contact us and we'll look into it." and "Nothing has been deleted. We'll reply to the email or phone number on your account." Then **Contact support** (email) and **Use a different account**. It never shows the internal reason.
+- **Wedding suspended** (`suspended` on the wedding; writes get `403 WEDDING_SUSPENDED`; reads and exports still work):
+  - A banner at the top of every screen of that wedding: "This wedding is paused by Ona. Guests can't open its invitations right now, and nothing can be changed. Your guest list is still here to view and download." with **Contact support**.
+  - Edit controls are disabled, not hidden (45% opacity). Tapping one says why in a toast: "This wedding is paused, so nothing can be changed." For send and share controls: "Guests can't open invitations while the wedding is paused."
+  - The banner uses the needs-approval blue tint, not red: Ona is reviewing, it isn't an error the couple made.
+  - The switcher row reads "Owner · 11 Jun 2027 · Paused by Ona". Account screens (profile, privacy, delete) have no banner, since the account itself is fine.
+  - Pending helper invites stop working. Helpers see the same banner.
+- **Guests** get the standard "This invitation isn't available" page (the 404 page). Nothing says it was suspended.
+- **Decision needed:** the admin's `suspendedReason` is a free-text note. It's either internal only (recommended: show a fixed message to the user) or a separate user-facing message field.
+
+### 19.19 Admin portal (`ona-admin`, designed 10 Nov 2026)
+A separate web app for Ona staff. **Angular, own repo `ona-admin`.** API and rules: `ona-api/docs/ADMIN-API.md`. Prototype: `prototypes/ona-admin.html` (also in `ona-api/docs/reference/`). **Desktop-first** (1280–1440 px). At 1024 px and below, the sidebar collapses to icons; on a phone it works, but wide tables scroll sideways and a note says so.
+
+**Look:** the couple app's semantic tokens, light and dark, with a System / Light / Dark switch in the sidebar (saved per browser). Two things mark it as staff-only:
+- a **dark sidebar** with the Ona strips and a gold "ADMIN" tag
+- an **environment pill** ("Staging") in the top bar, which is hidden in production
+
+Tables use tabular numbers and 13 px text, denser than the couple app.
+
+**Signing in and access states** (decided 10 Nov 2026: **email or phone number + password, for admins only**; replaces the phone-code design from earlier the same day):
+- **The password is an admin credential, not an app sign-in method.** Only admins have one; it opens the portal and nothing else, and the apps keep phone / Apple / Google. Removing it can never lock anyone out of their account.
+- **One plain page:** the Ona Admin wordmark, one centred card, and the footer line "Everything you look at and change in Ona Admin is recorded in the audit log."
+- **Sign in:**
+  - Fields: **Email or phone number** and **Password** (with Show), then **Sign in**.
+  - "Forgot your password? Ask another admin to reset it. There's no sign-up: an admin gives your account access." No self-serve reset in v1: an email or SMS reset link would be the easiest way into the portal.
+- **Wrong details:** "That email or phone number and password don't match an admin account." It's the same message for a wrong password, an unknown account and a non-admin, so it never reveals who has an account or who's an admin.
+- **Too many attempts** (5 failures): "For your safety, sign-in is paused for 15 minutes. If you've forgotten your password, ask another admin to reset it." Fields are disabled and the button reads "Try again in 15 minutes". The lock applies to whatever was typed, existing or not, so it doesn't reveal anything either.
+- **First sign-in with a temporary password:** "Choose your password. You signed in with a temporary password. Choose your own to continue; only you will know it."
+  - New password and Type it again, with live rules: at least 12 characters; not a common or leaked password; doesn't contain your name or email.
+  - **Save and continue**, and a hint that a password manager makes this easy.
+  - Nothing else in the portal works until it's done.
+- **Admin access removed** (demoted while signed in): "You've been signed out of Ona Admin, and your admin password no longer works. Your Ona account and the app aren't affected."
+- **Suspended:** shown **only after a correct password**, so it doesn't reveal account status to anyone guessing.
+- **Signed out** and **session expired:** as before. Expired returns you to the saved page.
+- **Change password** (under your name in the sidebar): current, new and type it again, with the same rules. "Your other Ona Admin sessions are signed out. This one stays signed in."
+
+**Giving and removing admin access**
+- **Make admin:**
+  - If the account has no admin password, the confirmation says "Ona makes a **temporary password** for them…" and the button reads **Make admin and create password**.
+  - The next dialog shows it **once**: "Shown once. You can't see it again after you close this."
+  - It has Copy, and only **Done**: no Cancel, since the password already exists.
+  - Guidance: "Give it to Kemi privately: in person or on a call. Not in a group chat or email thread. It works once and expires in 24 hours. At first sign-in they choose their own password, so you never know it. They sign in with kemi@kemievents.ng."
+  - Accounts with neither an email nor a phone can't be made admins.
+- **Admins never type someone else's password.** Ona generates it (long and random), so it can't be weak or reused, and the forced change means the promoting admin never knows the real one. The audit log can then trust "who did what".
+- **Reset password** (another admin's account, for a forgotten or exposed password): ends all their portal sessions, then shows a new temporary password the same way. Logged as `user.admin_password_reset`.
+- **Remove admin:** "Their admin password is deleted and every Ona Admin session ends. If they're made an admin again, they get a new temporary password. Their Ona account, app sign-in and weddings are untouched." The button is red.
+- **Account detail** shows **Admin password**: Set (changed 3 days ago), **Temporary** (expires in 23 h · set by Ife Adebayo) or **Not set**.
+
+**Two-step sign-in (authenticator app), required for every admin** (decided 10 Nov 2026)
+- **Sign-in is two steps:** email or phone + password, then **Two-step sign-in**: "Open your authenticator app and enter the 6-digit code for Ona Admin." The code submits on the sixth digit.
+  - A wrong code: "That code didn't work. Use the newest code, and check your phone sets its time automatically."
+  - Wrong codes count towards the same 5-attempt lock.
+  - "No access to your app? **Use a recovery code**. Lost both? Ask another admin to reset your two-step sign-in."
+  - No "remember this device": admin sessions are short anyway.
+- **Recovery code:** "Enter one of the recovery codes you saved… Each one works once." (format `XXXXX-XXXXX`). After use, a toast says "Recovery code used. 7 left: get new ones under Security." Ona also emails the admin that one was used.
+- **First sign-in** is 3 steps, labelled "Step 1 of 3" to "Step 3 of 3", and nothing else works until they're done:
+  1. **Choose your password.**
+  2. **Set up two-step sign-in:**
+     - "Every admin signs in with a password **and** a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password or similar)."
+     - Scan the QR code, or enter the key (grouped in fours, with Copy key).
+     - Enter the 6-digit code it shows, then **Turn on two-step sign-in**.
+  3. **Save your recovery codes:**
+     - 10 codes, "shown only now", with Copy all and Download .txt.
+     - "Keep them in your password manager or somewhere offline. Not in email or chat."
+     - An "I've saved my recovery codes" checkbox unlocks **Continue to Ona Admin**.
+- **Admins without two-step** (anyone already an admin when this ships) go through steps 2 and 3 at their next sign-in.
+- **Security** (under your name in the sidebar):
+  - **Password:** changed when, and **Change password**.
+  - **Two-step sign-in:** On since when, "8 of 10 recovery codes left".
+  - **Get new recovery codes** (needs your password and a current code; the old ones stop working).
+  - **Move to a new phone** (password, then scan on the new phone and confirm with its code; the old phone stops working).
+- **Reset two-step** (on another admin's account, for a lost phone and lost codes): their set-up and codes stop working and their portal sessions end. At their next sign-in they enter their password, then set up again. The dialog warns: "**Check it's really them first** (a call or in person). Someone who stole their password would ask for exactly this." Logged as `user.admin_2fa_reset`.
+- **Account detail** shows **Two-step sign-in**: On (since…, N of 10 recovery codes left) or "Set up at next sign-in". **Remove admin** deletes the password, the two-step set-up and the recovery codes together.
+
+**Shell**
+- **Sidebar:** Home, Accounts, Weddings, Music library, Audit log. Accounts and Weddings carry a blue count of suspended items. The signed-in admin and sign out sit at the bottom.
+- **Global search** in the top bar (`/` focuses it): one box runs the accounts and weddings searches in parallel (debounced). Results come grouped, with arrow keys and Enter. Support usually starts from a phone number or link name a user gives them. Phone numbers match however they're typed (`0803…` becomes `+234803…`). The no-results copy explains what search covers.
+
+**Home:** a **Needs attention** card (suspended accounts, suspended weddings, offline weddings, failed keepsakes; each links to the filtered list), a **Replies** card (last 7 days, coming vs can't come), stat tiles for accounts and for weddings & guests (all from `GET /admin/stats`, with "updated 2 min ago" and **Refresh**), then **Latest admin activity**.
+
+**Lists** (Accounts, Weddings):
+- A search box, filters (role segment; status chips with counts), and a table where the whole row opens the detail.
+- **Showing N of total** with **Load 25 more**, using the API cursors. Infinite scroll is avoided so the footer stays reachable.
+- Status colours match the couple app's: active green, suspended blue (the couple sees "paused"), deleted and offline amber, purged grey, admin in the accent with a diamond.
+
+**Account detail:** a header with status, role, "You" and a copyable id, plus actions: **Make admin / Remove admin**, **Sign out everywhere**, **Suspend / Lift suspension**, **Delete account**.
+- **API rules show up as disabled buttons with a tooltip saying why:**
+  - your own account: "You can't change your own account"
+  - another admin: "Remove admin first"
+  - inactive accounts can't be promoted
+  - purged accounts can't be changed
+- **Tabs:**
+  - **Overview:** details, sign-in methods with the provider id, push devices, and the **suspension reason** in a blue callout ("Only admins see this reason…"). Deleted and purged accounts get notes.
+  - **Devices:** sessions, each with **Sign out**. Copy explains signing out vs suspending.
+  - **Weddings:** memberships with role and wedding status, linking to each wedding.
+  - **History:** the audit log filtered by `targetUserId`.
+
+**Wedding detail:** a header with status, upcoming or past ("read-only for the couple"), the link and the id, plus **Suspend wedding / Lift suspension**.
+- **Overview:**
+  - suspension reason or offline note
+  - event cards: reply bar (coming, can't, awaiting), the **open link** with copy and open, access (code shown), capacity, published; Live, Draft or Ended
+  - after the purge, a "What the retention purge kept" table and top songs
+  - Settings (link name and old ones, currency, time zone, guest-data rule and date) and Counts
+- **Hosts & helpers:** role, phone, contributor rules, joined or "Invited 4 days ago". "Helper invite links are credentials, so they're never shown here."
+- **Guest list** (lock icon on the tab): **gated**. First a card, "Viewing the guest list is logged", explaining what's recorded, with **Show the guest list**. Then a blue line: "This view is logged: Ife Adebayo · Tolu & Marco · 6 parties". The table has party, contact, side, seats, a reply badge per event and source; a row expands to people (diets) and per-event sent / opened / replied times, song and note. Personal links are never shown.
+- **Keepsakes:** status (Ready, Failed, Expired), pages, size, expiry. "Files are never downloadable here."
+- **History:** the audit log filtered by wedding.
+
+**Music library:** a table with order, a play button for the sample, title and version, length, licence, "In use: 312 invitations", an **In the picker** switch (toast with Undo; "N invitations keep it"), Edit, and Delete (disabled with "In use: turn it off instead" when used).
+- **Add / Edit** dialog: title, version, length, order, licence, and three `https://` links (sample, Opus, AAC). A note above the table says uploads happen outside the portal (transcode → CDN → add).
+
+**Audit log:** filters for action, operation (when action is Admin), wedding and who did it, plus Clear. Rows have when, a what badge with the operation in words, who (or "Ona (scheduled)"), target and a **human sentence** for `meta` ("“caterer” preset · 212 people · White wedding"). A row opens a **drawer** with the details and the raw `meta` JSON. Footer: "Search terms and filter values are never logged."
+
+**Confirmations** (each matches the API's behaviour; every one ends "Logged as `user.suspended` with your name."):
+- **Suspend account:**
+  - What happens: signed out now, sign-in refused; their weddings keep working, so **suspend a wedding separately**; they see a fixed message, never your reason.
+  - **Reason** is required (at least 10 characters), admins only.
+- **Delete account:**
+  - What happens, per wedding they own: "moves to Marco Romano, the co-host who joined first" or "goes offline".
+  - Then purged after 30 days, and **signing in within 30 days restores it**. To keep them out, suspend as well.
+  - Type DELETE to confirm.
+- **Make admin:** "They can see all platform data…" **Remove admin:** access ends straight away.
+- **Sign out everywhere / one device:** they can sign straight back in.
+- **Suspend wedding:**
+  - What happens: guest links 404 and replies are refused; hosts can still read and export; they see "paused by Ona", never your reason; helper invites stop working; the purge still runs; the owner's account isn't touched.
+  - Reason is required.
+- **Lift suspension** (account or wedding): shows the original reason for context.
+
+**Rules carried from the API:** admins never see credentials (personal and edit links, helper invite links, tokens). Every guest-list page and every change is audit-logged. The portal refreshes the token once after a `403` before showing "no access". Lists load one endpoint at a time to stay under 60 requests a minute.
+
+**Not designed (not built in the API either):** editing a wedding or moving ownership for a couple, restoring a deleted account, retrying a keepsake, messaging users, and admin levels. **Impersonation is deliberately left out.**
 
 ---
 
@@ -961,6 +1116,14 @@ One account can belong to many weddings with a different role on each: a couple'
 
 | Date | Change |
 |---|---|
+| 2026-11-10 | v1.10.4. Admin two-step sign-in with an authenticator app, required: code step, recovery codes, three-step first sign-in, Security dialog, Reset two-step (§19.19). |
+| 2026-11-10 | v1.10.3. Admin sign-in is email or phone + password (admins only), with Ona-generated temporary passwords, a forced change at first sign-in, resets by another admin, and the password deleted on demotion (§19.19). |
+| 2026-11-10 | v1.10.2. Admin sign-in: phone number and code only, on one plain page; password sign-in noted as a later change (§19.19). |
+| 2026-11-10 | v1.10.1. Admin portal: sign-in, signed out, session expired, no admin access and suspended states (§19.19). |
+| 2026-11-10 | v1.10. Admin portal designed (§19.19; `prototypes/ona-admin.html`). |
+| 2026-11-10 | v1.9.4. Designed: thank-you page and "invitation not available" page (§19.16, §19.17; `ona-keepsake.html`), suspended account and paused wedding (§19.18), keepsake's latest-copy card and failed, limit and expired states (§19.15; `ona-app.html` v15). Admin portal: Angular, `ona-admin` (§19.19). |
+| 2026-11-10 | v1.9.3. Matched to the API as built (M8): keepsake failed, limit and expired states (§19.15); "already replied" over the hourly limit (§19.16); ended pages per invitation and Keep them longer on past weddings (§19.17); suspended accounts and weddings (§19.18); admin portal noted (§19.19). |
+| 2026-11-09 | v1.9.2. Fixes after checking the API: contributors' contacts picker only marks their own list (§19.14); contributors' past screen covers only their guests (§19.17). Backend handoff in `ona-api/docs/DESIGN-SYNC.md`. |
 | 2026-11-09 | v1.9.1. Past weddings: read-only screen before and after the purge, keepsake by role, ended invitation pages, `409 WEDDING_ENDED`, hiding a wedding (§19.17). |
 | 2026-11-09 | v1.9. Look, name style, music and emblem per invitation; wedding details instant (§2, §19.5, §19.11, §19.13). Wedding switcher and contributor app (§19.14). Contributor onboarding: read-only invited number, no-phone and other-number states (§17.7a). Delete account recoverable for 30 days with co-host handover (§19.11). Guest-data deadline reminders and the guest book keepsake (§19.15). Link preview image and the open-link "already replied" state (§19.16). Prototypes: `ona-app.html` v12, `ona-keepsake.html`. |
 | 2026-11-08 | Planners can merge duplicates (section 17.7): they often run the guest list. Niel's decision. |

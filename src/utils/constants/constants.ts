@@ -18,6 +18,23 @@ export class Constants {
   // Covers clock drift between instances when a revoked session's tokens expire.
   public static readonly DENYLIST_BUFFER_SECONDS = 30;
 
+  // Ona Admin: shorter than the apps', so a forgotten tab doesn't stay signed
+  // in to every guest list. 12 hours in all, and 30 minutes without an admin
+  // request ends it.
+  public static readonly ADMIN_SESSION_TTL_HOURS = 12;
+  public static readonly ADMIN_SESSION_IDLE_MINUTES = 30;
+  // From a correct password to the code (or the first-time set-up).
+  public static readonly ADMIN_CHALLENGE_TTL_SECONDS =
+    TimeHelpers.minutesToSeconds(5);
+  public static readonly ADMIN_TEMPORARY_PASSWORD_HOURS = 24;
+  // 5 wrong passwords or codes for one email or phone from one address locks
+  // that pair for 15 minutes; looser caps per email or phone, and per address,
+  // stop slower guessing without letting a stranger lock an admin out.
+  public static readonly ADMIN_SIGN_IN_MAX_FAILURES = 5;
+  public static readonly ADMIN_SIGN_IN_LOCK_MINUTES = 15;
+  public static readonly ADMIN_SIGN_IN_MAX_PER_IDENTIFIER_PER_HOUR = 20;
+  public static readonly ADMIN_SIGN_IN_MAX_PER_ADDRESS_PER_HOUR = 50;
+
   // A deleted account can be restored by signing in until the purge wipes it.
   public static readonly ACCOUNT_DELETION_GRACE_DAYS = 30;
 

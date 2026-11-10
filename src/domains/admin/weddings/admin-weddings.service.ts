@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma-generated/client';
 import { searchNeedle } from '@ona-domain/guest-book';
 import {
+  eventHasPassed,
   purgeDate,
   weddingDates,
   weddingState,
@@ -185,6 +186,10 @@ export class AdminWeddingsService {
       invitations: invitations.map((invitation) => ({
         ...invitation,
         date: toDateOnly(invitation.date),
+        ended: eventHasPassed({
+          date: toDateOnly(invitation.date),
+          timezone: invitation.timezone,
+        }),
         url: openLinkUrl(
           this.config.env.publicBaseUrl,
           wedding.slug,

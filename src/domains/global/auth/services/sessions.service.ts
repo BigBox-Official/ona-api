@@ -1,7 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import type { Platform, Prisma, Session, User } from '@prisma-generated/client';
+import type {
+  Platform,
+  Prisma,
+  Session,
+  SessionMethod,
+  User,
+} from '@prisma-generated/client';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { LoggerService } from '@shared/logger/logger.service';
@@ -23,6 +29,22 @@ const hashToken = (secret: string) =>
 const refreshExpiry = () =>
   new Date(Date.now() + TimeHelpers.daysToMs(Constants.REFRESH_TOKEN_TTL_DAYS));
 
+const adminExpiry = () =>
+  new Date(
+    Date.now() + TimeHelpers.hoursToMs(Constants.ADMIN_SESSION_TTL_HOURS),
+  );
+
+/** An Ona Admin session that's gone 30 minutes without an admin request. */
+export function adminSessionIdle(lastSeenAt: Date, now = Date.now()): boolean {
+  return (
+    now - lastSeenAt.getTime() >
+    TimeHelpers.minuteToMs(Constants.ADMIN_SESSION_IDLE_MINUTES)
+  );
+}
+
+const isAdminMethod = (method: SessionMethod | null) =>
+  method === 'admin_password';
+
 /** One session per device. Refresh tokens rotate, and only their hashes are stored. */
 @Injectable()
 export class SessionsService {
@@ -34,13 +56,29 @@ export class SessionsService {
     private readonly denylist: SessionDenylist,
   ) {}
 
+  /**
+   * `admin_password` sessions (Ona Admin) last 12 hours in all and never
+   * extend; app sessions last 60 days from last use.
+   */
   async create(
     user: Pick<User, 'id' | 'role'>,
     device: { platform: Platform; deviceName?: string; deviceId?: string },
+    method: SessionMethod,
   ): Promise<AuthTokens> {
-    // Only this user's sessions, so a borrowed device ID can't sign anyone else out.
+    const admin = isAdminMethod(method);
+    // Only this user's sessions, so a borrowed device ID can't sign anyone else
+    // out; and only the same kind, so signing in to Ona Admin in a browser
+    // doesn't sign the app out (or the other way round).
     if (device.deviceId) {
-      await this.revokeWhere({ userId: user.id, deviceId: device.deviceId });
+      await this.revokeWhere({
+        userId: user.id,
+        deviceId: device.deviceId,
+        ...(admin
+          ? { method: 'admin_password' }
+          : {
+              OR: [{ method: null }, { method: { not: 'admin_password' } }],
+            }),
+      });
     }
 
     const secret = randomBytes(32).toString('base64url');
@@ -51,8 +89,9 @@ export class SessionsService {
         platform: device.platform,
         deviceName: device.deviceName,
         deviceId: device.deviceId,
+        method,
         refreshTokenHash: hashToken(secret),
-        expiresAt: refreshExpiry(),
+        expiresAt: admin ? adminExpiry() : refreshExpiry(),
       },
     });
 
@@ -64,7 +103,7 @@ export class SessionsService {
    * short while, for a client that never received the response. After that, using
    * it means two parties hold the token, so the whole session is revoked.
    */
-  async refresh(token: string): Promise<AuthTokens> {
+  async refresh(token: string, only?: 'admin' | 'app'): Promise<AuthTokens> {
     const invalid = new UnauthorizedException({
       code: 'INVALID_REFRESH_TOKEN',
       message: 'Sign in again to continue.',
@@ -85,6 +124,16 @@ export class SessionsService {
       include: { user: { select: { id: true, role: true } } },
     });
     if (!session) throw invalid;
+    const admin = isAdminMethod(session.method);
+    if ((only === 'admin' && !admin) || (only === 'app' && admin)) {
+      throw invalid;
+    }
+    // Idle is measured by admin requests (AdminGuard), not refreshes, so a
+    // portal left open in a tab can't keep itself signed in.
+    if (admin && adminSessionIdle(session.lastSeenAt)) {
+      await this.revoke(session.id);
+      throw invalid;
+    }
 
     if (session.refreshTokenHash !== hash) {
       if (session.previousRefreshTokenHash !== hash) throw invalid;
@@ -114,8 +163,7 @@ export class SessionsService {
         previousRefreshTokenHash: hash,
         // Unchanged on a retry, so retrying can't keep the old token alive forever.
         ...(isCurrent && { rotatedAt: new Date() }),
-        lastSeenAt: new Date(),
-        expiresAt: refreshExpiry(),
+        ...(!admin && { lastSeenAt: new Date(), expiresAt: refreshExpiry() }),
       },
     });
     if (count === 0) throw invalid;

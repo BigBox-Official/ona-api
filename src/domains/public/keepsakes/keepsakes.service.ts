@@ -237,10 +237,11 @@ export class KeepsakesService implements OnModuleInit {
         KeepsakesService.name,
       );
       if (fileKey) await this.storage.delete(fileKey).catch(() => undefined);
-      await this.db.keepsake.update({
+      const failed = await this.db.keepsake.update({
         where: { id: keepsakeId },
         data: { status: 'failed', fileKey: null, completedAt: new Date() },
       });
+      await this.giveBack(failed.weddingId);
     }
   }
 
@@ -251,13 +252,15 @@ export class KeepsakesService implements OnModuleInit {
       select: { id: true },
     });
     await this.forget(due.map(({ id }) => id));
-    await this.db.keepsake.updateMany({
+    const stuck = await this.db.keepsake.updateManyAndReturn({
       where: {
         status: { in: ['queued', 'making'] },
         createdAt: { lt: new Date(now.getTime() - STUCK_AFTER_MS) },
       },
       data: { status: 'failed', completedAt: now },
+      select: { weddingId: true },
     });
+    for (const { weddingId } of stuck) await this.giveBack(weddingId);
   }
 
   /** The retention purge: no keepsake of a wedding survives its guests. */
@@ -303,9 +306,26 @@ export class KeepsakesService implements OnModuleInit {
       throw new HttpException(
         {
           code: 'TOO_MANY_REQUESTS',
-          message: `You can make ${KEEPSAKES_PER_DAY} keepsakes a day for each wedding. Try again tomorrow.`,
+          message: `You've made ${KEEPSAKES_PER_DAY} keepsakes today. Try again tomorrow.`,
         },
         HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  /**
+   * A failed render doesn't use up one of the day's keepsakes, so an outage
+   * on our side can't lock a couple out until tomorrow. Best effort: if Redis
+   * is down the count just stays, which errs towards the limit.
+   */
+  private async giveBack(weddingId: string) {
+    const key = `keepsake:daily:${weddingId}`;
+    try {
+      if (Number(await this.redis.get(key)) > 0) await this.redis.decr(key);
+    } catch (error) {
+      this.logger.warn(
+        `Keepsake count not given back: ${(error as Error).message}`,
+        KeepsakesService.name,
       );
     }
   }

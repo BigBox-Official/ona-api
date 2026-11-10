@@ -44,6 +44,18 @@ export class Env {
   @MinLength(32)
   OTP_SECRET!: string;
 
+  /**
+   * Encrypts admins' authenticator secrets: 32 random bytes as 64 hex
+   * characters (`openssl rand -hex 32`). Required in production; elsewhere it
+   * falls back to a key derived from JWT_ACCESS_SECRET.
+   */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @Matches(/^[0-9a-f]{64}$/i, {
+    message: 'Set it to 64 hex characters (openssl rand -hex 32).',
+  })
+  ADMIN_TOTP_KEY?: string;
+
   /** Where guests open links: the origin in personal, open and edit links. */
   @Matches(/^https?:\/\/[^/]+$/, {
     message: 'Set it to an origin like https://ona.app, with no path.',
@@ -136,6 +148,11 @@ export function parseEnv(raw: Record<string, string | undefined>): Env {
   if (env.NODE_ENV === 'production') {
     if (!env.PUBLIC_BASE_URL.startsWith('https://')) {
       problems.push('  PUBLIC_BASE_URL: Use https in production.');
+    }
+    if (!env.ADMIN_TOTP_KEY) {
+      problems.push(
+        '  ADMIN_TOTP_KEY: Required in production (openssl rand -hex 32).',
+      );
     }
     for (const key of ['JWT_ACCESS_SECRET', 'OTP_SECRET'] as const) {
       if (env[key]?.startsWith('dev-only')) {

@@ -206,11 +206,19 @@ export class UsersService {
     return this.db.$transaction(async (tx) => {
       const purged = await tx.user.updateManyAndReturn({
         where: { deletedAt: { lt: cutoff }, purgedAt: null },
-        data: { name: null, email: null, phone: null, purgedAt: now },
+        data: {
+          name: null,
+          email: null,
+          phone: null,
+          role: 'USER',
+          purgedAt: now,
+        },
         select: { id: true },
       });
       const ids = purged.map(({ id }) => id);
       await tx.authIdentity.deleteMany({ where: { userId: { in: ids } } });
+      // An admin who deleted their own account: the password goes too.
+      await tx.adminCredential.deleteMany({ where: { userId: { in: ids } } });
       await tx.wedding.deleteMany({
         where: {
           deletedAt: { not: null },

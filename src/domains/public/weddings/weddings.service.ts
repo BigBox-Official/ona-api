@@ -41,7 +41,7 @@ import {
   type WeddingStatEntity,
 } from './entities/wedding.entity';
 import { SlugAvailabilityEntity } from './entities/slug-availability.entity';
-import { guestSummary } from './utils/guest-summary';
+import { guestSummary, type GuestSummary } from './utils/guest-summary';
 import { WeddingPolicy } from './utils/wedding-policy.service';
 import { WeddingSlugsService } from './utils/wedding-slugs.service';
 
@@ -360,10 +360,16 @@ export class WeddingsService {
 
   /** Replies for hosts, guests added for contributors: one query each. */
   private async switcherStats(
-    members: Pick<WeddingMember, 'id' | 'weddingId' | 'role' | 'quota'>[],
+    members: (Pick<WeddingMember, 'id' | 'weddingId' | 'role' | 'quota'> & {
+      wedding: { guestSummary: Prisma.JsonValue };
+    })[],
   ): Promise<Map<string, WeddingStatEntity>> {
-    const hosts = members.filter((m) => m.role !== 'contributor');
-    const contributors = members.filter((m) => m.role === 'contributor');
+    // After the retention purge the guests are gone; the summary stays.
+    const purged = (m: (typeof members)[number]) =>
+      m.wedding.guestSummary !== null;
+    const live = members.filter((m) => !purged(m));
+    const hosts = live.filter((m) => m.role !== 'contributor');
+    const contributors = live.filter((m) => m.role === 'contributor');
 
     const [replies, added] = await Promise.all([
       hosts.length
@@ -399,6 +405,14 @@ export class WeddingsService {
     );
     return new Map(
       members.map((m): [string, WeddingStatEntity] => {
+        if (purged(m)) {
+          return [
+            m.id,
+            m.role === 'contributor'
+              ? { purged: true }
+              : { purged: true, came: cameFrom(m.wedding.guestSummary) },
+          ];
+        }
         if (m.role === 'contributor') {
           return [m.id, { added: byMember.get(m.id) ?? 0, quota: m.quota }];
         }
@@ -484,4 +498,13 @@ function switcherOrder(a: WeddingListItemEntity, b: WeddingListItemEntity) {
 
 function toWeddingEntity(wedding: Wedding, role: WeddingRole): WeddingEntity {
   return sanitizeToClass(WeddingEntity, { ...wedding, role });
+}
+
+/**
+ * "212 came": the biggest event's people coming. Adding events together would
+ * count someone at both the Trad and the White wedding twice.
+ */
+function cameFrom(summary: Prisma.JsonValue): number {
+  const { events } = summary as unknown as GuestSummary;
+  return Math.max(0, ...(events ?? []).map((e) => e.peopleComing));
 }

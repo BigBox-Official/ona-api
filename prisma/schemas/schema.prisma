@@ -82,6 +82,16 @@ enum Platform {
   @@map("platform")
 }
 
+/// How a session was signed in. Admin routes only accept `admin_password`.
+enum SessionMethod {
+  phone
+  apple
+  google
+  admin_password
+
+  @@map("session_method")
+}
+
 enum OtpPurpose {
   signin
   contributor
@@ -122,6 +132,7 @@ model User {
 
   identities        AuthIdentity[]
   sessions          Session[]
+  adminCredential   AdminCredential?
   pushTokens        PushToken[]
   memberships       WeddingMember[]
   weddingsCreated   Wedding[]
@@ -146,27 +157,73 @@ model AuthIdentity {
 }
 
 model Session {
-  id                       String    @id @default(uuid()) @db.Uuid
-  userId                   String    @map("user_id") @db.Uuid
+  id                       String         @id @default(uuid()) @db.Uuid
+  userId                   String         @map("user_id") @db.Uuid
   /// Random ID the app keeps for this install. A new sign-in replaces the old
   /// session for the same device. Not a security check: the client sets it.
-  deviceId                 String?   @map("device_id") @db.Uuid
-  deviceName               String?   @map("device_name")
+  deviceId                 String?        @map("device_id") @db.Uuid
+  deviceName               String?        @map("device_name")
   platform                 Platform
-  refreshTokenHash         String    @map("refresh_token_hash")
+  /// Null for sessions made before 10 Nov 2026, which were all app sign-ins.
+  method                   SessionMethod?
+  refreshTokenHash         String         @map("refresh_token_hash")
   /// The hash this session rotated away from, to spot a replayed token.
-  previousRefreshTokenHash String?   @map("previous_refresh_token_hash")
-  rotatedAt                DateTime? @map("rotated_at") @db.Timestamptz
-  lastSeenAt               DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz
-  expiresAt                DateTime  @map("expires_at") @db.Timestamptz
-  revokedAt                DateTime? @map("revoked_at") @db.Timestamptz
-  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  previousRefreshTokenHash String?        @map("previous_refresh_token_hash")
+  rotatedAt                DateTime?      @map("rotated_at") @db.Timestamptz
+  lastSeenAt               DateTime       @default(now()) @map("last_seen_at") @db.Timestamptz
+  expiresAt                DateTime       @map("expires_at") @db.Timestamptz
+  revokedAt                DateTime?      @map("revoked_at") @db.Timestamptz
+  createdAt                DateTime       @default(now()) @map("created_at") @db.Timestamptz
 
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   pushTokens PushToken[]
 
   @@index([userId, deviceId])
   @@map("sessions")
+}
+
+/// An admin's password and two-step sign-in, for Ona Admin only. Not a sign-in
+/// identity: it never counts as the account's last sign-in method, and demotion
+/// deletes it. Lockouts live in Redis, keyed by what was typed and the address.
+model AdminCredential {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @unique @map("user_id") @db.Uuid
+  /// scrypt, with its parameters in the string.
+  passwordHash      String    @map("password_hash")
+  /// Made by Ona when someone is made an admin or reset: it can't open a
+  /// session, only start the change to their own password.
+  temporary         Boolean   @default(true)
+  /// Temporary passwords only: 24 hours.
+  expiresAt         DateTime? @map("expires_at") @db.Timestamptz
+  /// The admin who made the temporary password; null from the set-up script.
+  setByUserId       String?   @map("set_by_user_id") @db.Uuid
+  changedAt         DateTime  @default(now()) @map("changed_at") @db.Timestamptz
+  /// AES-256-GCM, never returned after set-up.
+  totpSecret        String?   @map("totp_secret")
+  /// Set up but not confirmed yet (first set-up or a move to a new phone).
+  totpPendingSecret String?   @map("totp_pending_secret")
+  totpEnabledAt     DateTime? @map("totp_enabled_at") @db.Timestamptz
+  /// The last 30-second step a code was accepted for, so a code works once.
+  totpLastStep      Int?      @map("totp_last_step")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recoveryCodes AdminRecoveryCode[]
+
+  @@map("admin_credentials")
+}
+
+/// Ten single-use codes for when the authenticator app is lost. Hashed.
+model AdminRecoveryCode {
+  id           String    @id @default(uuid()) @db.Uuid
+  credentialId String    @map("credential_id") @db.Uuid
+  codeHash     String    @map("code_hash")
+  usedAt       DateTime? @map("used_at") @db.Timestamptz
+
+  credential AdminCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+
+  @@index([credentialId])
+  @@map("admin_recovery_codes")
 }
 
 /// An Expo push token, tied to the session that registered it: a signed-out or

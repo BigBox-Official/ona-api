@@ -29,7 +29,8 @@
     "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"public/invite/**/*.{ts,mts,css}\"",
     "prisma:generate": "prisma generate",
     "prisma:seed-dev": "prisma db execute --file prisma/seed.sql",
-    "prisma:seed-demo": "prisma db execute --file prisma/seed-demo.sql"
+    "prisma:seed-demo": "prisma db execute --file prisma/seed-demo.sql",
+    "admin:set-password": "nest build && node dist/src/scripts/admin-set-password.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

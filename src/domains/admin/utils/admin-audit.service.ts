@@ -10,6 +10,9 @@ export type AdminOperation =
   | 'user.signed_out'
   | 'user.session_revoked'
   | 'user.deleted'
+  | 'user.admin_password_reset'
+  | 'user.admin_2fa_reset'
+  | 'user.recovery_code_used'
   | 'wedding.suspended'
   | 'wedding.unsuspended'
   | 'wedding.guests_viewed'
@@ -32,7 +35,8 @@ export class AdminAuditService {
   constructor(private readonly db: DatabaseService) {}
 
   async log(
-    actorUserId: string,
+    // Null for the set-up script, run on the server by hand.
+    actorUserId: string | null,
     operation: AdminOperation,
     target: AdminTarget,
     details: Record<string, Prisma.InputJsonValue | null> = {},

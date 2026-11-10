@@ -1,0 +1,980 @@
+<!doctype html>
+<html lang="en" data-ui="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ona Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Tokens: the couple app's semantic set (DESIGN §19.3, §19.12), so staff and couples see the same colours for the same states. */
+:root{
+  --bg:#F7F1E6; --surface:#FFFFFF; --sunken:#EFE7D9; --field:#FFFFFF; --field-border:#998872;
+  --text:#1F1B16; --muted:#6E6358; --line:#E3D7C3; --line-strong:#CDBDA3; --on-strong:#FFFFFF;
+  --accent:#B4532A; --accent-text:#9A4421; --accent-tint:#F6E6DC; --accent-soft:#FBF1EA; --gold:#D9A441;
+  --side:#1F1B16; --side-text:#E9DFCC; --side-muted:#A99C8B; --side-hover:#2E2822; --side-current:#3A322A;
+  --s-ok:#2F6B3F; --s-ok-t:#E3EFE2; --s-warn:#8A5A00; --s-warn-t:#F7EBD0; --s-plum:#6E4A5E; --s-plum-t:#F0E5EB;
+  --s-blue:#2E4A8C; --s-blue-t:#E4E9F5; --s-grey:#6E6358; --s-grey-t:#F1ECE3;
+  --danger:#9A4421; --row-hover:#FBF7F0; --scrim:rgba(31,27,22,.45);
+  --shadow:0 18px 44px rgba(31,27,22,.18),0 2px 6px rgba(31,27,22,.08);
+  --f-display:'Fraunces',Georgia,serif; --f-body:'Manrope',system-ui,-apple-system,sans-serif;
+  --r:14px; color-scheme:light;
+}
+:root[data-ui="dark"]{
+  --bg:#17130F; --surface:#221D18; --sunken:#2B241E; --field:#1D1914; --field-border:#8C7D69;
+  --text:#F3ECE2; --muted:#B8AB9B; --line:#3A3229; --line-strong:#4E4438; --on-strong:#17130F;
+  --accent:#E2805A; --accent-text:#F2A986; --accent-tint:#3E271B; --accent-soft:#2E1E16; --gold:#E3B65C;
+  --side:#0F0C0A; --side-text:#E9DFCC; --side-muted:#9C907F; --side-hover:#1E1915; --side-current:#2B241E;
+  --s-ok:#86C995; --s-ok-t:#1F3326; --s-warn:#E4B65E; --s-warn-t:#3A2E15; --s-plum:#D9AAC4; --s-plum-t:#3A2833;
+  --s-blue:#A5BAF2; --s-blue-t:#1F2A45; --s-grey:#B8AB9B; --s-grey-t:#2E2822;
+  --danger:#9A4421; --row-hover:#272119; --scrim:rgba(0,0,0,.6); --shadow:0 18px 44px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.3);
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: dark){ :root[data-ui="system"]{
+  --bg:#17130F; --surface:#221D18; --sunken:#2B241E; --field:#1D1914; --field-border:#8C7D69;
+  --text:#F3ECE2; --muted:#B8AB9B; --line:#3A3229; --line-strong:#4E4438; --on-strong:#17130F;
+  --accent:#E2805A; --accent-text:#F2A986; --accent-tint:#3E271B; --accent-soft:#2E1E16; --gold:#E3B65C;
+  --side:#0F0C0A; --side-text:#E9DFCC; --side-muted:#9C907F; --side-hover:#1E1915; --side-current:#2B241E;
+  --s-ok:#86C995; --s-ok-t:#1F3326; --s-warn:#E4B65E; --s-warn-t:#3A2E15; --s-plum:#D9AAC4; --s-plum-t:#3A2833;
+  --s-blue:#A5BAF2; --s-blue-t:#1F2A45; --s-grey:#B8AB9B; --s-grey-t:#2E2822;
+  --danger:#9A4421; --row-hover:#272119; --scrim:rgba(0,0,0,.6); --shadow:0 18px 44px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.3);
+  color-scheme:dark; } }
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:400 14px/1.5 var(--f-body);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent-text)}
+.num{font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- shell ---------- */
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.side{position:sticky;top:0;height:100vh;background:var(--side);color:var(--side-text);display:flex;flex-direction:column;padding:18px 12px 14px;gap:4px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 18px;font:400 22px/1 var(--f-display);color:var(--side-text);text-decoration:none}
+.brand .strip{display:flex;gap:3px;height:22px}.brand .strip i{width:6px;border-radius:2px}
+.brand .tag{font:700 10px/1 var(--f-body);letter-spacing:.14em;text-transform:uppercase;color:var(--side);background:var(--gold);padding:4px 6px;border-radius:5px;margin-left:2px}
+.nav{display:grid;gap:2px}
+.nav a{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:10px;color:var(--side-text);text-decoration:none;font-weight:600}
+.nav a:hover{background:var(--side-hover)}
+.nav a[aria-current="page"]{background:var(--side-current);box-shadow:inset 3px 0 0 var(--gold)}
+.nav a .cnt{margin-left:auto;font-size:11px;font-weight:700;background:var(--s-blue);color:var(--on-strong);border-radius:9px;padding:1px 7px}
+.side .grow{flex:1}
+.side .me{display:flex;align-items:center;gap:10px;padding:10px;border-top:1px solid rgba(255,255,255,.08);margin-top:8px}
+.side .me .av{width:32px;height:32px;border-radius:50%;background:var(--side-current);display:grid;place-items:center;font-weight:700;font-size:12px}
+.side .me b{display:block;font-size:13px}.side .me span{font-size:12px;color:var(--side-muted)}
+.side .me .mylink{margin:0;padding:0;border:0;background:none;color:var(--side-muted);font-size:12px;text-decoration:underline;border-radius:0}
+.side .me .mylink:hover{background:none;color:var(--side-text)}
+.side .me>button{margin-left:auto;background:none;border:0;color:var(--side-muted);padding:6px;border-radius:8px;cursor:pointer}
+.side .me>button:hover{background:var(--side-hover);color:var(--side-text)}
+.theme{display:flex;gap:2px;background:var(--side-hover);border-radius:10px;padding:3px}
+.theme button{flex:1;border:0;background:none;color:var(--side-muted);padding:6px 4px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer}
+.theme button[aria-pressed="true"]{background:var(--side-current);color:var(--side-text)}
+.main{min-width:0;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;padding:12px 32px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.gsearch{position:relative;flex:1;max-width:620px}
+.gsearch input{width:100%;height:42px;padding:0 70px 0 42px;border-radius:12px;border:1px solid var(--field-border);background:var(--field)}
+.gsearch>svg.i{position:absolute;left:14px;top:12px;color:var(--muted)}
+.gsearch kbd{position:absolute;right:12px;top:10px;font:600 11px var(--f-body);color:var(--muted);border:1px solid var(--line-strong);border-radius:6px;padding:2px 6px}
+.gres{position:absolute;left:0;right:0;top:48px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:8px;display:none;max-height:70vh;overflow:auto}
+.gres.on{display:block}
+.gres h4{margin:8px 10px 4px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.gres a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;color:var(--text);text-decoration:none}
+.gres a:hover,.gres a.hi{background:var(--sunken)}
+.gres a small{color:var(--muted);margin-left:auto;font-size:12px}
+.gres .empty{padding:14px 10px;color:var(--muted)}
+.topbar .env{font-size:12px;font-weight:700;color:var(--s-warn);background:var(--s-warn-t);padding:4px 8px;border-radius:8px}
+.view{padding:28px 32px 64px;max-width:1440px;width:100%}
+
+/* ---------- type, controls ---------- */
+h1{font:400 32px/1.15 var(--f-display);margin:0}
+h2{font:400 22px/1.2 var(--f-display);margin:0}
+h3{font-size:14px;margin:0}
+.cap{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0}
+.muted{color:var(--muted)}
+.pagehead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap}
+.pagehead .sub{color:var(--muted);margin:4px 0 0}
+.crumbs{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);margin-bottom:10px}
+.crumbs a{color:var(--muted);text-decoration:none}.crumbs a:hover{color:var(--text);text-decoration:underline}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:0 14px;border-radius:10px;border:1px solid transparent;background:var(--text);color:var(--on-strong);font-weight:700;font-size:13px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.ghost{background:var(--surface);color:var(--text);border-color:var(--line-strong)}
+.btn.ghost:hover{background:var(--sunken)}
+.btn.danger{background:var(--danger);color:#fff}
+.btn.danger.ghost{background:var(--surface);color:var(--accent-text);border-color:var(--line-strong)}
+.btn.sm{min-height:32px;padding:0 10px;font-size:12px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.linkbtn{background:none;border:0;padding:0;color:var(--accent-text);font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.input,.select{height:38px;border-radius:10px;border:1px solid var(--field-border);background:var(--field);padding:0 12px}
+textarea.input{height:auto;min-height:84px;padding:10px 12px;resize:vertical;width:100%}
+.field{display:grid;gap:6px}.field label,.field .lab{font-weight:700;font-size:13px}.field .hint{font-size:12px;color:var(--muted)}
+.seg{display:inline-flex;padding:3px;border-radius:10px;background:var(--sunken);gap:2px}
+.seg button{border:0;background:none;color:var(--muted);font-weight:600;font-size:13px;padding:6px 12px;border-radius:8px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+:root[data-ui="dark"] .seg button[aria-pressed="true"]{background:#4A4036}
+@media (prefers-color-scheme: dark){ :root[data-ui="system"] .seg button[aria-pressed="true"]{background:#4A4036} }
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface);font-weight:600;font-size:13px;cursor:pointer}
+.chip[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-text)}
+.chip .n{font-size:11px;color:var(--muted)}
+.filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.filters .search{position:relative;flex:1;min-width:260px;max-width:420px}
+.filters .search input{width:100%;padding-left:38px}
+.filters .search svg.i{position:absolute;left:12px;top:10px;color:var(--muted)}
+.switch{position:relative;width:40px;height:24px;border-radius:12px;border:0;background:#D8CDBB;cursor:pointer;flex:none}
+:root[data-ui="dark"] .switch{background:#7A6C5C}
+@media (prefers-color-scheme: dark){ :root[data-ui="system"] .switch{background:#7A6C5C} }
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .15s}
+.switch[aria-checked="true"]{background:var(--s-ok)}.switch[aria-checked="true"]::after{transform:translateX(16px)}
+
+/* ---------- badges ---------- */
+.badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.b-ok{color:var(--s-ok);background:var(--s-ok-t)} .b-warn{color:var(--s-warn);background:var(--s-warn-t)} .b-plum{color:var(--s-plum);background:var(--s-plum-t)}
+.b-blue{color:var(--s-blue);background:var(--s-blue-t)} .b-grey{color:var(--s-grey);background:var(--s-grey-t)}
+.b-admin{color:var(--accent-text);background:var(--accent-tint)} .b-admin::before{border-radius:2px;transform:rotate(45deg);width:6px;height:6px}
+.b-plain::before{display:none}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:var(--muted);background:var(--sunken);border-radius:6px;padding:2px 7px}
+
+/* ---------- cards, stats ---------- */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
+.grid{display:grid;gap:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.stat{display:grid;gap:4px;text-decoration:none;color:inherit;transition:border-color .15s}
+a.stat:hover{border-color:var(--line-strong)}
+.stat .v{font:400 34px/1.05 var(--f-display)}
+.stat .l{font-weight:700}
+.stat .d{font-size:12px;color:var(--muted)}
+.stat .d b{color:var(--s-ok)}
+.sect{margin-top:28px}
+.sect>.cap{margin-bottom:10px}
+.two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px}
+.attn{display:grid}
+.attn a{display:flex;align-items:center;gap:12px;padding:12px 4px;border-top:1px solid var(--line);color:var(--text);text-decoration:none}
+.attn a:first-child{border-top:0}
+.attn a:hover b{text-decoration:underline}
+.attn a .n{margin-left:auto;font:400 22px var(--f-display)}
+.dotlabel{width:10px;height:10px;border-radius:50%;flex:none}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--sunken)}
+.bar i{display:block}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:8px;height:8px;border-radius:2px;display:inline-block}
+
+/* ---------- tables ---------- */
+.tablewrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:11px 14px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--surface);position:sticky;top:0}
+td{padding:11px 14px;border-top:1px solid var(--line);vertical-align:middle}
+tbody tr:first-child td{border-top:0}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--row-hover)}
+td .who{display:flex;align-items:center;gap:10px;min-width:200px}
+td .who b{display:block}
+td .who a{color:var(--text);text-decoration:none;font-weight:700}
+td .who a:hover{text-decoration:underline}
+td .who small{display:block;color:var(--muted);font-size:12px}
+.av{width:32px;height:32px;border-radius:50%;background:var(--sunken);display:grid;place-items:center;font-weight:700;font-size:12px;flex:none;color:var(--muted)}
+.mono{width:32px;height:32px;border-radius:50%;background:var(--accent-tint);color:var(--accent-text);display:grid;place-items:center;font:italic 400 12px var(--f-display);flex:none}
+.tfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+.prov{display:inline-flex;gap:4px}
+.prov span{font-size:11px;font-weight:700;border:1px solid var(--line-strong);border-radius:6px;padding:1px 6px;color:var(--muted)}
+.right{text-align:right}
+
+/* ---------- detail ---------- */
+.dhead{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}
+.dhead .who{display:flex;gap:14px;align-items:center}
+.dhead .who .av,.dhead .who .mono{width:52px;height:52px;font-size:17px}
+.dhead .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.dhead .acts{display:flex;gap:8px;flex-wrap:wrap}
+.idcopy{font:500 12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);background:none;border:0;padding:0;cursor:pointer}
+.idcopy:hover{color:var(--text);text-decoration:underline}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:20px 0 20px;overflow-x:auto}
+.tabs button{border:0;background:none;padding:10px 14px;font-weight:700;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
+.tabs button[aria-selected="true"]{color:var(--text);border-bottom-color:var(--accent)}
+.tabs .lock{color:var(--s-warn)}
+dl.kv{display:grid;grid-template-columns:160px 1fr;gap:10px 16px;margin:0}
+dl.kv dt{color:var(--muted);font-size:13px}dl.kv dd{margin:0;font-weight:600}
+.reason{border-left:3px solid var(--s-blue);background:var(--s-blue-t);border-radius:0 10px 10px 0;padding:12px 14px;display:grid;gap:4px}
+.reason b{color:var(--s-blue)}
+.note{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--s-warn-t);font-size:13px}
+.note svg.i{color:var(--s-warn);margin-top:1px}
+.note.blue{background:var(--s-blue-t)}.note.blue svg.i{color:var(--s-blue)}
+.events{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.ev h3{font:400 19px/1.2 var(--f-display)}
+.ev .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.urlrow{display:flex;gap:8px;align-items:center;font:500 12px ui-monospace,Menlo,monospace;background:var(--sunken);border-radius:8px;padding:6px 8px;overflow:hidden}
+.urlrow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.gate{display:grid;gap:14px;justify-items:start;max-width:620px}
+.expand td{background:var(--row-hover)}
+.members{display:grid;gap:6px}
+.members div{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
+.meta-json{font:12px/1.5 ui-monospace,Menlo,monospace;background:var(--sunken);border-radius:10px;padding:12px;white-space:pre-wrap;margin:0}
+
+/* ---------- dialogs, drawer, toasts ---------- */
+.scrim{position:fixed;inset:0;background:var(--scrim);z-index:50;display:grid;place-items:center;padding:24px;animation:fade .15s}
+.dialog{background:var(--surface);border-radius:18px;box-shadow:var(--shadow);width:min(560px,100%);max-height:90vh;overflow:auto;display:grid}
+.dialog header{padding:22px 24px 0;display:grid;gap:6px}
+.dialog .body{padding:16px 24px;display:grid;gap:14px}
+.dialog footer{padding:14px 24px 20px;display:flex;justify-content:flex-end;gap:10px;border-top:1px solid var(--line)}
+.dialog ul{margin:0;padding-left:20px;display:grid;gap:6px}
+.dialog .err{color:var(--accent-text);font-weight:700;font-size:13px;margin:0}
+.dialog .err:empty{display:none}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--surface);box-shadow:var(--shadow);z-index:51;display:flex;flex-direction:column;animation:slide .2s}
+.drawer header{display:flex;justify-content:space-between;align-items:center;padding:18px 20px;border-bottom:1px solid var(--line)}
+.drawer .body{padding:18px 20px;overflow:auto;display:grid;gap:14px;align-content:start}
+.iconbtn{border:0;background:none;padding:8px;border-radius:10px;color:var(--muted);cursor:pointer}.iconbtn:hover{background:var(--sunken);color:var(--text)}
+#toasts{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;display:grid;gap:8px}
+.toast{background:var(--text);color:var(--on-strong);padding:12px 16px;border-radius:12px;box-shadow:var(--shadow);font-weight:600;font-size:13px;display:flex;gap:14px;align-items:center;animation:fade .15s}
+.toast button{background:none;border:0;color:var(--gold);font-weight:700;cursor:pointer}
+
+/* ---------- signed out: sign-in and access states ---------- */
+#auth{min-height:100vh;display:grid;grid-template-rows:auto 1fr auto;background:var(--bg)}
+#auth[hidden],.app[hidden]{display:none}
+h1[tabindex="-1"]:focus{outline:none}
+.auth-top{padding:24px 28px}
+.auth-top .brand{color:var(--text);padding:0;font-size:22px}
+.auth-top .brand .word,.auth-top .brand .tag{display:inline-block !important}
+.auth-top .brand .tag{color:#1F1B16}
+.auth-foot{padding:20px 28px;font-size:12px;color:var(--muted);text-align:center}
+.auth-main{display:grid;place-items:start center;padding:8vh 20px 40px}
+.auth-card{width:min(400px,100%);display:grid;gap:16px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:28px}
+.auth-card h1{font-size:28px}
+.auth-card .lede{margin:0;color:var(--muted);font-size:15px}
+.auth-card .stack{display:grid;gap:10px}
+.auth-card .input{height:48px;width:100%;font-size:16px}
+.auth-card .otp{letter-spacing:.5em;text-align:center;font-size:24px;font-variant-numeric:tabular-nums}
+.auth-card .btn{min-height:48px;font-size:15px}
+.auth-card .foot{font-size:13px;color:var(--muted)}
+.auth-card .mark{width:52px;height:52px;border-radius:50%;display:grid;place-items:center}
+.auth-card .mark svg.i{width:26px;height:26px}
+.auth-card .who{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.pw{position:relative}.pw .input{padding-right:64px;width:100%}
+.pwshow{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--accent-text);font-weight:700;font-size:13px;padding:8px;border-radius:8px;cursor:pointer}
+.pwrules{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.pwrules li::before{content:"○";display:inline-block;width:16px}
+.pwrules li.ok{color:var(--s-ok)}.pwrules li.ok::before{content:"✓"}
+.steps-mini{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-text)}
+.enroll{margin:0;padding-left:20px;display:grid;gap:18px}.enroll li{display:grid;gap:10px}.enroll li>span{font-weight:700}
+.qrwrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.qr{width:150px;height:150px;border-radius:10px;border:1px solid var(--line);flex:none}
+.qrwrap>div{display:grid;gap:6px;min-width:0}.key{font:600 14px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.06em;word-break:break-all;background:var(--sunken);padding:6px 8px;border-radius:8px}
+.codes{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--sunken);border-radius:12px;padding:14px}
+.codes code{font:600 15px ui-monospace,Menlo,monospace;letter-spacing:.06em;text-align:center}
+.check{display:flex;gap:10px;align-items:center;font-weight:600}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+.temppw{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--sunken);border-radius:12px;padding:14px 16px}
+.temppw code{font:600 18px/1.3 ui-monospace,Menlo,monospace;letter-spacing:.02em;word-break:break-all}
+.auth-card .err{color:var(--accent-text);font-weight:700;font-size:13px;margin:0}.auth-card .err:empty{display:none}
+.demo{margin-top:8px;padding-top:14px;border-top:1px dashed var(--line-strong);display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--muted)}
+.demo b{width:100%;font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+.demo button{background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:12px}
+@media (max-width:480px){ .auth-card{border:0;background:none;padding:8px 0} .auth-main{padding-top:4vh} }
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes slide{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){ *{animation:none !important;transition:none !important} }
+.tip{position:relative}
+.tip[data-tip]:hover::after,.tip[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);right:0;background:var(--text);color:var(--on-strong);font-size:12px;font-weight:600;padding:6px 10px;border-radius:8px;white-space:nowrap;z-index:5}
+
+/* ---------- smaller screens: desktop-first, still works on a tablet ---------- */
+@media (max-width:1180px){ .two{grid-template-columns:1fr} }
+@media (max-width:1024px){
+  .app{grid-template-columns:72px 1fr}
+  .side{padding:16px 10px}
+  .brand{justify-content:center;padding:4px 0 18px}.brand .word,.brand .tag{display:none}
+  .nav a{justify-content:center;padding:11px}.nav a .lbl{display:none}.nav a .cnt{position:absolute;margin:0;transform:translate(14px,-12px);font-size:10px;padding:0 5px}
+  .nav a{position:relative}
+  .side .me>div,.theme{display:none}.side .me{justify-content:center;padding:8px 0}.side .me button{margin:0}
+  .topbar,.view{padding-left:20px;padding-right:20px}
+  dl.kv{grid-template-columns:130px 1fr}
+}
+@media (max-width:640px){
+  .app{grid-template-columns:1fr}.side{display:none}
+  .topbar .env{display:none}
+  .view{padding:20px 16px 48px}
+  h1{font-size:26px}
+}
+.narrow-note{display:none}
+@media (max-width:640px){ .narrow-note{display:flex} }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.4 3.5 5.2"/></symbol>
+  <symbol id="i-rings" viewBox="0 0 24 24"><circle cx="9" cy="14" r="5.5"/><circle cx="15" cy="14" r="5.5"/><path d="m10 5 2-2 2 2"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+</svg>
+<div id="auth" hidden></div>
+<div class="app">
+  <aside class="side" aria-label="Admin navigation">
+    <a class="brand" href="#/home"><span class="strip" aria-hidden="true"><i style="background:#B4532A"></i><i style="background:#E9DFCC"></i><i style="background:#D9A441"></i></span><span class="word">Ona</span><span class="tag">Admin</span></a>
+    <nav class="nav" id="nav"></nav>
+    <div class="grow"></div>
+    <div class="theme" role="group" aria-label="Appearance"><button type="button" data-ui="system">System</button><button type="button" data-ui="light">Light</button><button type="button" data-ui="dark">Dark</button></div>
+    <div class="me"><span class="av" aria-hidden="true">IA</span><div><b>Ife Adebayo</b><span><button class="mylink" type="button" data-act="my-security">Security</button></span></div><button type="button" data-act="signout" aria-label="Sign out"><svg class="i"><use href="#i-out"/></svg></button></div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <div class="gsearch" role="search">
+        <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+        <label class="sr" for="gq">Search accounts and weddings</label>
+        <input id="gq" type="search" autocomplete="off" placeholder="Search accounts and weddings: name, email, phone, link name or id" aria-controls="gres" aria-expanded="false">
+        <kbd aria-hidden="true">/</kbd>
+        <div class="gres" id="gres" role="listbox" aria-label="Search results"></div>
+      </div>
+      <span class="env" title="Which API this portal talks to">Staging</span>
+    </header>
+    <main class="view" id="view" tabindex="-1"></main>
+  </div>
+</div>
+<div id="dialog-root"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
+const ic = (n, cls='i') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const NOW = Date.UTC(2026, 10, 10, 11, 30);
+const H = 36e5, D = 864e5;
+const fmtN = n => n.toLocaleString('en-GB');
+const rel = t => { if (!t) return '—'; const d = NOW - t; if (d < H) return `${Math.max(1, Math.round(d/6e4))} min ago`; if (d < D) return `${Math.round(d/H)} h ago`; if (d < 30*D){ const n = Math.round(d/D); return `${n} day${n===1?'':'s'} ago`; } return dateS(t); };
+const dateS = t => t ? new Date(t).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }) : '—';
+const dayS = s => s ? new Date(s + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short', year:'numeric' }) : '—';
+const dtS = t => new Date(t).toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+const initials = n => n ? n.replace(/^(Mr|Mrs|Dr|Pastor|Alhaji)\.?\s+/,'').split(/\s+/).filter(Boolean).map(w => w[0]).slice(0,2).join('').toUpperCase() : '—';
+
+/* ================= sample data (shapes follow ADMIN-API.md) ================= */
+const ME_ID = 'u_ife';
+const STATS = { users:{ total:1840, active:1790, suspended:2, deleted:31, purged:17, admins:3, seenLast30Days:1211, newLast7Days:64, newLast30Days:240 },
+  weddings:{ total:702, active:690, offline:9, suspended:3, guestsDeleted:41, newLast7Days:22, newLast30Days:88 },
+  invitations:{ live:980, draft:214 }, guests:{ parties:81200, people:143000, attending:40210, declined:9120, repliesLast7Days:3400 },
+  keepsakes:{ last30Days:57, failedLast30Days:1 }, generatedAt:NOW - 2*6e4 };
+const U = (id, name, email, phone, providers, role, status, weddings, lastSeen, created, extra={}) => Object.assign({ id, name, email, phone, providers, role, status, timezone:'Africa/Lagos', weddings, lastSeenAt: lastSeen == null ? null : NOW - lastSeen, createdAt: NOW - created, deletedAt:null, suspendedAt:null, purgedAt:null, suspendedReason:null }, extra);
+const USERS = [
+  U('u_ife','Ife Adebayo','ife@ona.app','+2348021110001',['google'],'ADMIN','active',0,.05*H,140*D,{ adminPw:{ temporary:false, setAt:NOW-40*D, twoStep:{ on:true, since:NOW-40*D, codesLeft:8 } } }),
+  U('u_seun','Seun Martins','seun@ona.app','+2348021110002',['google','phone'],'ADMIN','active',0,3*H,138*D,{ adminPw:{ temporary:false, setAt:NOW-3*D, twoStep:{ on:true, since:NOW-130*D, codesLeft:10 } } }),
+  U('u_tolu','Tolu Adeyemi','tolu@example.com','+2348035550142',['apple','phone'],'USER','active',2,2*H,21*D),
+  U('u_marco','Marco Romano','marco.r@example.com',null,['google'],'USER','active',1,9*H,20*D),
+  U('u_kemi','Kemi Oduya','kemi@kemievents.ng','+2348055550188',['phone'],'USER','active',7,40*6e4,96*D),
+  U('u_adaeze','Adaeze Nwosu',null,'+2348025550123',['phone'],'USER','active',1,1*D,33*D),
+  U('u_zainab','Zainab Bello','zainab.b@example.com','+2348095550111',['google','phone'],'USER','active',1,6*D,120*D),
+  U('u_chioma','Chioma Ajayi','chioma.ajayi@example.com','+2348065550190',['apple'],'USER','active',1,52*D,300*D),
+  U('u_funmi','Funmi Bello',null,'+2348075550144',['phone'],'USER','active',1,3*D,18*D),
+  U('u_bayo','Bayo Okafor','bayo.events@example.com','+2348185550101',['phone'],'USER','suspended',1,null,12*D,{ suspendedAt:NOW-2*D, suspendedReason:'Open link shared in a crypto scam group; guests asked to pay a “gate fee” by transfer. Reported by 3 guests (support #4412).' }),
+  U('u_emeka','Emeka Obi','emeka.o@example.com','+2348165550177',['google'],'USER','suspended',1,null,9*D,{ suspendedAt:NOW-5*D, suspendedReason:'Phishing: invitation “gift” accounts linked to a fake bank login page. Wedding suspended too.' }),
+  U('u_grace','Grace Ibe','grace.ibe@example.com','+2348185550435',['apple','phone'],'USER','deleted',1,7*D,60*D,{ deletedAt:NOW-6*D }),
+  U('u_tunde','Tunde Okoro','tunde.o@example.com',null,['google'],'USER','active',1,11*D,61*D),
+  U('u_amaka','Amaka Eze','amaka.eze@example.com','+2348035550601',['apple'],'USER','active',1,1*D,80*D),
+  U('u_halima','Halima Yusuf',null,'+2348035550602',['phone'],'USER','active',1,4*D,6*D),
+  U('u_purged',null,null,null,[],'USER','purged',0,null,400*D,{ deletedAt:NOW-44*D, purgedAt:NOW-14*D }),
+];
+const W_ = (id, slug, a, b, status, state, next, last, ownerId, inv, live, parties, created, extra={}) => Object.assign({ id, slug, nameA:a, nameB:b, status, state, nextEventDate:next, lastEventDate:last, owner: ownerId ? { userId:ownerId, name:(USERS.find(u => u.id === ownerId) || {}).name } : null, invitationCount:inv, liveInvitationCount:live, partyCount:parties, createdAt:NOW-created, deletedAt:null, suspendedAt:null, suspendedReason:null }, extra);
+const WEDDINGS = [
+  W_('w_tm','tolu-marco','Tolu','Marco','active','upcoming','2027-06-11','2027-06-12','u_tolu',2,2,173,21*D),
+  W_('w_af','adaeze-femi','Adaeze','Femi','active','upcoming','2027-04-24','2027-04-24','u_adaeze',1,1,96,33*D),
+  W_('w_ao','amaka-obinna','Amaka','Obinna','active','upcoming','2026-12-19','2026-12-20','u_amaka',2,2,412,80*D),
+  W_('w_hm','halima-musa','Halima','Musa','active','upcoming','2027-01-09','2027-01-09','u_halima',1,0,0,6*D),
+  W_('w_zi','zainab-idris','Zainab','Idris','active','past',null,'2026-10-18','u_zainab',2,2,204,120*D),
+  W_('w_cd','chioma-dayo','Chioma','Dayo','active','past',null,'2026-03-14','u_chioma',2,2,0,300*D,{ guestsDeleted:true }),
+  W_('w_br','bayo-ronke-2027','Bayo','Ronke','suspended','upcoming','2027-02-14','2027-02-14','u_bayo',1,1,1290,12*D,{ suspendedAt:NOW-2*D, suspendedReason:'Open link shared in a crypto scam group; guests asked to pay a “gate fee”. Support #4412.' }),
+  W_('w_ea','emeka-ada','Emeka','Ada','suspended','upcoming','2026-12-05','2026-12-05','u_emeka',1,1,58,9*D,{ suspendedAt:NOW-5*D, suspendedReason:'Phishing: gift section links to a fake bank login. Support #4398.' }),
+  W_('w_gt','grace-tunde','Grace','Tunde','offline','upcoming','2027-03-06','2027-03-06','u_grace',2,0,88,60*D),
+];
+const MEMBERSHIPS = {
+  u_tolu:[{ memberId:'m1', weddingId:'w_tm', nameA:'Tolu', nameB:'Marco', slug:'tolu-marco', role:'owner', weddingStatus:'active', joinedAt:NOW-21*D, removedAt:null },{ memberId:'m9', weddingId:'w_af', nameA:'Adaeze', nameB:'Femi', slug:'adaeze-femi', role:'contributor', weddingStatus:'active', joinedAt:NOW-12*D, removedAt:null }],
+  u_kemi:WEDDINGS.filter(w => ['w_ao','w_hm','w_tm','w_zi'].includes(w.id)).map((w,i) => ({ memberId:'mk'+i, weddingId:w.id, nameA:w.nameA, nameB:w.nameB, slug:w.slug, role: w.owner && w.owner.userId === 'u_kemi' ? 'owner' : 'planner', weddingStatus:w.status, joinedAt:NOW-(30+i*10)*D, removedAt:null })),
+};
+const SESSIONS = { u_tolu:[{ id:'s1', deviceName:'iPhone 15', platform:'ios', lastSeenAt:NOW-2*H, createdAt:NOW-21*D, expiresAt:NOW+39*D },{ id:'s2', deviceName:'Chrome on Mac', platform:'web', lastSeenAt:NOW-3*D, createdAt:NOW-14*D, expiresAt:NOW+16*D }],
+  u_kemi:[{ id:'s3', deviceName:'Samsung Galaxy A54', platform:'android', lastSeenAt:NOW-40*6e4, createdAt:NOW-96*D, expiresAt:NOW+20*D },{ id:'s4', deviceName:'Edge on Windows', platform:'web', lastSeenAt:NOW-1*D, createdAt:NOW-50*D, expiresAt:NOW+10*D },{ id:'s5', deviceName:'iPad', platform:'ios', lastSeenAt:NOW-9*D, createdAt:NOW-70*D, expiresAt:NOW+2*D }] };
+const TRACKS = [
+  { id:'t1', title:'Ìfẹ́', version:'Kora and strings', durationSec:186, license:'Commissioned · perpetual', active:true, position:0, invitationCount:312 },
+  { id:'t2', title:'Highlife Processional', version:'Brass band', durationSec:204, license:'Commissioned · perpetual', active:true, position:1, invitationCount:288 },
+  { id:'t3', title:'Talking Drum Welcome', version:null, durationSec:142, license:'Royalty-free · RF-2291', active:true, position:2, invitationCount:161 },
+  { id:'t4', title:'Gentle Piano', version:'Solo', durationSec:198, license:'Royalty-free · RF-1180', active:true, position:3, invitationCount:97 },
+  { id:'t5', title:'Afro-Jazz Lounge', version:null, durationSec:221, license:'Royalty-free · RF-3307', active:true, position:4, invitationCount:64 },
+  { id:'t6', title:'Strings in G', version:'Quartet', durationSec:175, license:'Royalty-free · RF-0912', active:false, position:5, invitationCount:12 },
+  { id:'t7', title:'Owambe Brass', version:'Short edit', durationSec:96, license:'Commissioned · perpetual', active:false, position:6, invitationCount:0 },
+];
+const AUDIT = [
+  { id:'a1', action:'admin', operation:'wedding.guests_viewed', weddingId:'w_br', weddingNames:'Bayo & Ronke', actorUserId:'u_seun', actorName:'Seun Martins', meta:{ parties:25, searched:false, includeRemoved:false }, at:NOW-50*6e4 },
+  { id:'a2', action:'export', operation:null, weddingId:'w_tm', weddingNames:'Tolu & Marco', actorUserId:'u_tolu', actorName:'Tolu Adeyemi', meta:{ preset:'caterer', rows:'person', invitation:'White wedding', filters:['status'], count:212, contacts:false }, at:NOW-2*H },
+  { id:'a3', action:'keepsake', operation:null, weddingId:'w_zi', weddingNames:'Zainab & Idris', actorUserId:'u_zainab', actorName:'Zainab Bello', meta:{ keepsakeId:'k9', invitations:2, include:['came','notes','songs'], size:'a4' }, at:NOW-6*H },
+  { id:'a4', action:'admin', operation:'user.suspended', weddingId:null, weddingNames:null, actorUserId:'u_ife', actorName:'Ife Adebayo', meta:{ userId:'u_bayo', reason:'Open link shared in a crypto scam group…' }, at:NOW-2*D },
+  { id:'a5', action:'admin', operation:'wedding.suspended', weddingId:'w_br', weddingNames:'Bayo & Ronke', actorUserId:'u_ife', actorName:'Ife Adebayo', meta:{ weddingId:'w_br', reason:'Open link shared in a crypto scam group…' }, at:NOW-2*D-6e4*4 },
+  { id:'a6', action:'parties_merged', operation:null, weddingId:'w_ao', weddingNames:'Amaka & Obinna', actorUserId:'u_kemi', actorName:'Kemi Oduya', meta:{ fromPartyId:'p_88', intoPartyId:'p_41' }, at:NOW-3*D },
+  { id:'a7', action:'admin', operation:'music.updated', weddingId:null, weddingNames:null, actorUserId:'u_seun', actorName:'Seun Martins', meta:{ trackId:'t6', fields:['active'] }, at:NOW-4*D },
+  { id:'a8', action:'retention_purge', operation:null, weddingId:'w_cd', weddingNames:'Chioma & Dayo', actorUserId:null, actorName:null, meta:{ parties:131, emailedTo:2, overdueDays:0 }, at:NOW-57*D },
+  { id:'a9', action:'admin', operation:'user.session_revoked', weddingId:null, weddingNames:null, actorUserId:'u_seun', actorName:'Seun Martins', meta:{ userId:'u_kemi', sessionId:'s_old' }, at:NOW-5*D },
+  { id:'a10', action:'admin', operation:'wedding.suspended', weddingId:'w_ea', weddingNames:'Emeka & Ada', actorUserId:'u_seun', actorName:'Seun Martins', meta:{ weddingId:'w_ea', reason:'Phishing: gift section links to a fake bank login…' }, at:NOW-5*D-H },
+  { id:'a11', action:'admin', operation:'user.suspended', weddingId:null, weddingNames:null, actorUserId:'u_seun', actorName:'Seun Martins', meta:{ userId:'u_emeka', reason:'Phishing…' }, at:NOW-5*D-H-6e4*2 },
+  { id:'a12', action:'account_export', operation:null, weddingId:null, weddingNames:null, actorUserId:'u_tunde', actorName:'Tunde Okoro', meta:{ weddings:1 }, at:NOW-8*D },
+  { id:'a13', action:'admin', operation:'user.role_changed', weddingId:null, weddingNames:null, actorUserId:'u_ife', actorName:'Ife Adebayo', meta:{ userId:'u_seun', from:'USER', to:'ADMIN' }, at:NOW-138*D },
+];
+const TM_DETAIL = {
+  currency:'NGN', retention:'6m', timezone:'Africa/Lagos', updatedAt:NOW-3*H, previousSlugs:['tolu-and-marco'], purgeAt:'2027-12-12', guestSummary:null,
+  counts:{ parties:173, removedParties:4, people:301, openLinks:3 },
+  members:[
+    { id:'m1', userId:'u_tolu', role:'owner', name:'Tolu Adeyemi', phone:'+2348035550142', invitedAt:null, joinedAt:NOW-21*D, removedAt:null },
+    { id:'m2', userId:'u_marco', role:'cohost', name:'Marco Romano', phone:null, invitedAt:NOW-20*D, joinedAt:NOW-20*D, removedAt:null },
+    { id:'m3', userId:'u_kemi', role:'planner', name:'Kemi Oduya', phone:'+2348055550188', invitedAt:NOW-18*D, joinedAt:NOW-18*D, removedAt:null },
+    { id:'m4', userId:null, role:'contributor', name:'Mrs Adeyemi', phone:'+2348035550199', quota:60, plusOneCap:2, requiresApproval:true, invitedAt:NOW-15*D, joinedAt:NOW-14*D, removedAt:null },
+    { id:'m5', userId:'u_funmi', role:'contributor', name:'Aunty Funmi', phone:'+2348075550144', quota:20, plusOneCap:1, requiresApproval:false, invitedAt:NOW-15*D, joinedAt:NOW-13*D, removedAt:null },
+    { id:'m6', userId:null, role:'contributor', name:'Uncle Sola', phone:'+2348035550379', quota:10, plusOneCap:1, requiresApproval:true, invitedAt:NOW-4*D, joinedAt:null, removedAt:null },
+  ],
+  invitations:[
+    { id:'i1', slug:'trad', kind:'traditional', name:'Traditional engagement', date:'2027-06-11', noDateYet:false, timezone:'Africa/Lagos', state:'live', access:'anyone', accessCode:null, capacity:250, publishedAt:NOW-15*D, url:'https://ona.app/i/tolu-marco/trad', replies:{ invited:141, attending:73, declined:12, awaiting:56 } },
+    { id:'i2', slug:'white', kind:'white', name:'White wedding', date:'2027-06-12', noDateYet:false, timezone:'Africa/Lagos', state:'live', access:'code', accessCode:'ADIRE-GOLD-27', capacity:300, publishedAt:NOW-15*D, url:'https://ona.app/i/tolu-marco/white', replies:{ invited:162, attending:80, declined:9, awaiting:73 } },
+  ],
+  keepsakes:[],
+};
+const PARTIES = [
+  ['Mr & Mrs Okafor','+2348031234567','amara@example.com','bride',1,'host',[['Amara Okafor','adult',['other'],'No sesame'],['Chidi Okafor','adult',[],null]],[['i1','attending',2,'Ye','Burna Boy','Can’t wait!'],['i2','attending',2,null,null,null]]],
+  ['Gbenga Abubakar','+2348031112222',null,'bride',0,'host',[['Gbenga Abubakar','adult',['halal'],null]],[['i1','attending',1,null,null,null],['i2','attending',1,null,null,'Congratulations! Save me some small chops.']]],
+  ['The Danjumas','+2348095550267',null,'groom',2,'contributor',[['Musa Danjuma','adult',['halal'],null],['Halima Danjuma','adult',['halal'],null],['Zara Danjuma','child',[],null]],[['i2','awaiting',0,null,null,null]]],
+  ['Funke Bello','+2348065550234','funke.b@example.com','both',1,'open-link',[['Funke Bello','adult',['vegetarian'],null]],[['i1','declined',0,null,null,'Sorry we’ll miss it! Sending love from Toronto.']]],
+  ['Pastor & Mrs Ade','+2348055550313',null,'groom',1,'host',[['Femi Ade','adult',[],null],['Bola Ade','adult',['gluten-free'],null]],[['i2','attending',2,'Essence','Wizkid ft. Tems',null]]],
+  ['Kelechi Eze','+2348025550290',null,'bride',0,'import',[['Kelechi Eze','adult',[],null]],[['i1','awaiting',0,null,null,null],['i2','awaiting',0,null,null,null]]],
+].map(([name,phone,email,side,allowance,source,members,invs],i) => ({ id:'p'+i, name, phone, email, side, allowance, source, approval:'none', addedByMemberId: source==='contributor'?'m4':'m1', possibleDuplicateOfId:null, createdAt:NOW-(20-i)*D, deletedAt:null,
+  members: members.map(([n,t,diet,dn],j) => ({ id:'pm'+i+j, position:j, name:n, type:t, diet, dietNote:dn, note:null })),
+  invitations: invs.map(([iid,resp,att,st,sa,msg]) => ({ invitationId:iid, response: resp === 'awaiting' ? 'none' : resp, attending:att, pendingApproval:false, sentAt:NOW-14*D, firstOpenedAt: resp==='awaiting'&&i===5?null:NOW-12*D, lastOpenedAt:NOW-4*D, repliedAt: resp==='awaiting'?null:NOW-(5+i)*D, song: st?{ title:st, artist:sa, rawText:`${st} — ${sa}` }:null, message:msg, sourceOpenLinkId:null })) }));
+
+/* ================= state ================= */
+const ST = { users:{ search:'', role:'all', status:'all', shown:25 }, weddings:{ search:'', status:'all', shown:25 }, audit:{ action:'', operation:'', wedding:'', actor:'' }, tab:{}, guestsOpen:{}, expand:{} };
+
+/* ================= helpers ================= */
+const userStatus = s => ({ active:['b-ok','Active'], suspended:['b-blue','Suspended'], deleted:['b-warn','Deleted'], purged:['b-grey','Purged'] })[s];
+const wedStatus = s => ({ active:['b-ok','Active'], suspended:['b-blue','Suspended'], offline:['b-warn','Offline'] })[s];
+const badge = ([c,l]) => `<span class="badge ${c}">${l}</span>`;
+const roleBadge = r => r === 'ADMIN' ? `<span class="badge b-admin">Admin</span>` : `<span class="muted">User</span>`;
+const provs = p => p.length ? `<span class="prov">${p.map(x => `<span>${({ apple:'Apple', google:'Google', phone:'Phone' })[x]}</span>`).join('')}</span>` : '<span class="muted">—</span>';
+const userName = u => u.name || '<span class="muted">Purged account</span>';
+const wname = w => `${w.nameA} & ${w.nameB}`;
+/* Phone however it's typed: "0803 123", "+234 803…", "803123". Local 0 becomes Nigeria's 234, as the API does. */
+const phoneHit = (phone, q) => { let d = q.replace(/\D/g,''); if (!phone || d.length < 4 || /[a-z@]/.test(q)) return false; if (d.startsWith('0')) d = '234' + d.slice(1); return phone.replace(/\D/g,'').includes(d); };
+const memberRole = r => ({ owner:'Owner', cohost:'Co-host', planner:'Planner', contributor:'Contributor' })[r] || r;
+const phoneFmt = p => p ? p.replace(/^\+234(\d{3})(\d{3})(\d{4})$/, '+234 $1 $2 $3') : null;
+function toast(msg, undo){ const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = `<span>${esc(msg)}</span>${undo?'<button type="button">Undo</button>':''}`; if (undo) t.querySelector('button').onclick = () => { undo(); t.remove(); }; $('#toasts').appendChild(t); setTimeout(() => t.remove(), 4200); }
+function copy(text, what){ try { navigator.clipboard.writeText(text); } catch(e){} toast(`${what} copied`); }
+
+/* ================= router ================= */
+const NAV = [['home','Home','home'],['accounts','Accounts','users'],['weddings','Weddings','rings'],['music','Music library','music'],['audit','Audit log','log']];
+function route(){
+  const h = location.hash.replace(/^#\/?/, '') || 'home', [sect, id, sub] = h.split('/');
+  $('#dialog-root').innerHTML = ''; $('#gres').classList.remove('on');
+  $('#nav').innerHTML = NAV.map(([k,l,i]) => { const cnt = k === 'accounts' ? STATS.users.suspended : k === 'weddings' ? STATS.weddings.suspended : 0;
+    return `<a href="#/${k}" ${sect===k?'aria-current="page"':''}>${ic(i)}<span class="lbl">${l}</span>${cnt?`<span class="cnt" title="${cnt} suspended">${cnt}</span>`:''}</a>`; }).join('');
+  const v = $('#view');
+  v.innerHTML = ({ home:viewHome, accounts: id ? () => viewAccount(id) : viewAccounts, weddings: id ? () => viewWedding(id) : viewWeddings, music:viewMusic, audit:viewAudit })[sect]?.() || viewHome();
+  document.title = `${({ home:'Home', accounts:'Accounts', weddings:'Weddings', music:'Music library', audit:'Audit log' })[sect] || 'Home'} · Ona Admin`;
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange', route);
+const rerender = () => { const y = scrollY; route(); window.scrollTo(0,y); };
+
+/* ================= Home ================= */
+function viewHome(){
+  const s = STATS, g = s.guests, total = g.attending + g.declined;
+  const tile = (href, v, l, d) => `<a class="card stat" href="${href}"><span class="v num">${v}</span><span class="l">${l}</span><span class="d">${d}</span></a>`;
+  return `<div class="pagehead"><div><h1>Home</h1><p class="sub">Platform totals, counted live · updated ${rel(s.generatedAt)}</p></div><button class="btn ghost" type="button" data-act="refresh">${ic('refresh')}Refresh</button></div>
+  <div class="note narrow-note" style="margin-bottom:16px">${ic('info')}<span>The admin portal is built for a desktop. It works here, but wide tables scroll sideways.</span></div>
+  <div class="two">
+    <div class="card"><p class="cap" style="margin-bottom:6px">Needs attention</p><div class="attn">
+      <a href="#/accounts" data-preset="users:suspended"><span class="dotlabel" style="background:var(--s-blue)"></span><span><b>Suspended accounts</b><br><span class="muted">Can’t sign in. Review the reason; lift when resolved.</span></span><span class="n num">${s.users.suspended}</span></a>
+      <a href="#/weddings" data-preset="weddings:suspended"><span class="dotlabel" style="background:var(--s-blue)"></span><span><b>Suspended weddings</b><br><span class="muted">Guest links answer 404; hosts can read and export.</span></span><span class="n num">${s.weddings.suspended}</span></a>
+      <a href="#/weddings" data-preset="weddings:offline"><span class="dotlabel" style="background:var(--s-warn)"></span><span><b>Offline weddings</b><br><span class="muted">Owner deleted their account with no co-host. Back if they restore it.</span></span><span class="n num">${s.weddings.offline}</span></a>
+      <a href="#/audit" data-preset="audit:keepsake"><span class="dotlabel" style="background:var(--s-plum)"></span><span><b>Keepsakes that failed</b><br><span class="muted">In the last 30 days. Couples see “Try again”.</span></span><span class="n num">${s.keepsakes.failedLast30Days}</span></a>
+    </div></div>
+    <div class="card"><p class="cap" style="margin-bottom:12px">Replies across the platform</p>
+      <div style="display:flex;gap:24px;align-items:baseline;flex-wrap:wrap"><span><span class="stat"><span class="v num">${fmtN(g.repliesLast7Days)}</span></span><span class="muted">replies in the last 7 days</span></span></div>
+      <div class="bar" role="img" aria-label="${fmtN(g.attending)} coming, ${fmtN(g.declined)} can’t come" style="margin-top:14px"><i style="width:${g.attending/total*100}%;background:var(--s-ok)"></i><i style="width:${g.declined/total*100}%;background:var(--s-plum)"></i></div>
+      <div class="legend"><span><i style="background:var(--s-ok)"></i>Coming ${fmtN(g.attending)}</span><span><i style="background:var(--s-plum)"></i>Can’t come ${fmtN(g.declined)}</span><span>Party replies, counted per event</span></div>
+    </div>
+  </div>
+  <div class="sect"><p class="cap">Accounts</p><div class="stats">
+    ${tile('#/accounts', fmtN(s.users.total), 'Accounts', `<b>+${s.users.newLast7Days}</b> this week · +${s.users.newLast30Days} in 30 days`)}
+    ${tile('#/accounts', fmtN(s.users.seenLast30Days), 'Seen in 30 days', `${Math.round(s.users.seenLast30Days/s.users.active*100)}% of active accounts`)}
+    ${tile('#/accounts', fmtN(s.users.deleted), 'Deleted, restorable', `${s.users.purged} purged after 30 days`)}
+    ${tile('#/accounts', s.users.admins, 'Admins', 'Every admin can do everything')}
+  </div></div>
+  <div class="sect"><p class="cap">Weddings and guests</p><div class="stats">
+    ${tile('#/weddings', fmtN(s.weddings.total), 'Weddings', `<b>+${s.weddings.newLast7Days}</b> this week · +${s.weddings.newLast30Days} in 30 days`)}
+    ${tile('#/weddings', fmtN(s.invitations.live), 'Live invitations', `${fmtN(s.invitations.draft)} still drafts`)}
+    ${tile('#/weddings', fmtN(g.parties), 'Parties', `${fmtN(g.people)} people`)}
+    ${tile('#/weddings', s.weddings.guestsDeleted, 'Guests deleted', 'Weddings past their retention date')}
+    ${tile('#/audit', s.keepsakes.last30Days, 'Keepsakes made', `In 30 days · ${s.keepsakes.failedLast30Days} failed`)}
+  </div></div>
+  <div class="sect"><div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px"><p class="cap">Latest admin activity</p><a href="#/audit" data-preset="audit:admin" style="font-weight:700;font-size:13px">Audit log</a></div>${auditTable(AUDIT.filter(a => a.action === 'admin').slice(0,6), true)}</div>`;
+}
+
+/* ================= Accounts ================= */
+function filterUsers(){
+  const f = ST.users, q = f.search.trim().toLowerCase();
+  return USERS.filter(u => (f.role === 'all' || u.role === f.role) && (f.status === 'all' || u.status === f.status) &&
+    (!q || (u.name||'').toLowerCase().includes(q) || (u.email||'').toLowerCase().includes(q) || u.id === q || phoneHit(u.phone, q)));
+}
+function viewAccounts(){
+  const f = ST.users, list = filterUsers(), counts = s => s === 'all' ? USERS.length : USERS.filter(u => u.status === s).length;
+  return `<div class="pagehead"><div><h1>Accounts</h1><p class="sub">${fmtN(STATS.users.total)} accounts · couples, helpers and admins</p></div></div>
+  <div class="filters">
+    <div class="search">${ic('search')}<label class="sr" for="uq">Search accounts</label><input class="input" id="uq" type="search" placeholder="Name, email, phone (any format) or id" value="${esc(f.search)}" data-filter="users.search" autocomplete="off"></div>
+    <div class="seg" role="group" aria-label="Role">${[['all','All roles'],['USER','Users'],['ADMIN','Admins']].map(([k,l]) => `<button type="button" data-set="users.role:${k}" aria-pressed="${f.role===k}">${l}</button>`).join('')}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Status">${[['all','All'],['active','Active'],['suspended','Suspended'],['deleted','Deleted'],['purged','Purged']].map(([k,l]) => `<button class="chip" type="button" data-set="users.status:${k}" aria-pressed="${f.status===k}">${l} <span class="n num">${counts(k)}</span></button>`).join('')}</div>
+  </div>
+  <div class="tablewrap"><table><thead><tr><th>Account</th><th>Phone</th><th>Sign-in</th><th>Role</th><th>Status</th><th class="right">Weddings</th><th>Last seen</th><th>Joined</th></tr></thead><tbody>
+    ${list.length ? list.map(u => `<tr class="click" data-go="#/accounts/${u.id}"><td><span class="who"><span class="av">${esc(initials(u.name))}</span><span><a href="#/accounts/${u.id}">${userName(u)}</a><small>${esc(u.email || (u.status==='purged'?'Details wiped '+dateS(u.purgedAt):'No email'))}</small></span></span></td>
+      <td class="num">${esc(phoneFmt(u.phone) || '—')}</td><td>${provs(u.providers)}</td><td>${roleBadge(u.role)}</td><td>${badge(userStatus(u.status))}</td><td class="right num">${u.weddings}</td><td>${rel(u.lastSeenAt)}</td><td>${dateS(u.createdAt)}</td></tr>`).join('')
+    : `<tr><td colspan="8"><div style="padding:28px;text-align:center"><b>No accounts match</b><br><span class="muted">Search covers names, emails, phone numbers however they’re typed, and exact ids.</span></div></td></tr>`}
+  </tbody></table><div class="tfoot"><span>Showing <b class="num">${list.length}</b> of <b class="num">${f.search||f.role!=='all'||f.status!=='all' ? list.length : fmtN(STATS.users.total)}</b></span>${!f.search && f.role==='all' && f.status==='all' ? `<button class="btn ghost sm" type="button" data-act="more">Load 25 more</button>` : ''}</div></div>`;
+}
+function viewAccount(id){
+  const u = USERS.find(x => x.id === id); if (!u) return `<p>Account not found.</p>`;
+  const self = u.id === ME_ID, isAdmin = u.role === 'ADMIN', purged = u.status === 'purged';
+  const tab = ST.tab['u:'+id] || 'overview', sess = SESSIONS[id] || (u.status==='active' ? [{ id:'sx', deviceName: u.providers.includes('apple')?'iPhone 13':'Tecno Camon 20', platform: u.providers.includes('apple')?'ios':'android', lastSeenAt:u.lastSeenAt, createdAt:u.createdAt, expiresAt:NOW+20*D }] : []);
+  const mem = MEMBERSHIPS[id] || WEDDINGS.filter(w => w.owner && w.owner.userId === id).map(w => ({ memberId:'mo', weddingId:w.id, nameA:w.nameA, nameB:w.nameB, slug:w.slug, role:'owner', weddingStatus:w.status, joinedAt:w.createdAt, removedAt:null }));
+  const why = self ? 'You can’t change your own account' : purged ? 'Purged accounts can’t be changed' : null;
+  const act = (label, a, cls, extraWhy) => { const w = why || extraWhy; return w ? `<span class="tip" data-tip="${esc(w)}" tabindex="0"><button class="btn ${cls}" type="button" disabled>${label}</button></span>` : `<button class="btn ${cls}" type="button" data-act="${a}" data-id="${u.id}">${label}</button>`; };
+  const actions = [
+    isAdmin ? act('Reset password','reset-pw','ghost') + act('Reset two-step','reset-2fa','ghost', u.adminPw && u.adminPw.twoStep && !u.adminPw.twoStep.on ? 'Two-step isn’t set up yet' : null) + act('Remove admin','demote','ghost') : act('Make admin','promote','ghost', u.status !== 'active' ? 'Only an active account can be made an admin' : null),
+    act('Sign out everywhere','signout-all','ghost', !sess.length ? 'No signed-in devices' : null),
+    u.status === 'suspended' ? act('Lift suspension','unsuspend','ghost') : act('Suspend','suspend','ghost', isAdmin ? 'Remove admin first' : null),
+    act('Delete account','delete','danger ghost', isAdmin ? 'Remove admin first' : u.status === 'deleted' ? 'Already deleted; it’s purged after 30 days' : null)
+  ].join('');
+  const hist = AUDIT.filter(a => a.meta && a.meta.userId === id);
+  const tabs = [['overview','Overview'],['devices',`Devices <span class="pill num">${sess.length}</span>`],['weddings',`Weddings <span class="pill num">${mem.length}</span>`],['history','History']];
+  let body = '';
+  if (tab === 'overview') body = `<div class="two">
+      <div class="card grid"><p class="cap">Details</p><dl class="kv">
+        <dt>Name</dt><dd>${userName(u)}</dd><dt>Email</dt><dd>${esc(u.email || '—')}</dd><dt>Phone</dt><dd class="num">${esc(phoneFmt(u.phone) || '—')}</dd>
+        <dt>Time zone</dt><dd>${esc(u.timezone)}</dd><dt>Joined</dt><dd>${dateS(u.createdAt)}</dd><dt>Last seen</dt><dd>${rel(u.lastSeenAt)}</dd>${isAdmin ? `<dt>Admin password</dt><dd>${!u.adminPw ? '<span class="badge b-warn">Not set</span>' : u.adminPw.temporary ? `<span class="badge b-warn">Temporary</span> <span class="muted" style="font-weight:500">expires ${rel(NOW - (u.adminPw.expiresAt - NOW)).replace(' ago','')} from now · set by ${esc(u.adminPw.setBy)}</span>` : `Set <span class="muted" style="font-weight:500">· changed ${rel(u.adminPw.setAt)}</span>`}</dd>` : ''}${isAdmin && u.adminPw ? `<dt>Two-step sign-in</dt><dd>${u.adminPw.twoStep && u.adminPw.twoStep.on ? `<span class="badge b-ok">On</span> <span class="muted" style="font-weight:500">since ${dateS(u.adminPw.twoStep.since)} · ${u.adminPw.twoStep.codesLeft} of 10 recovery codes left</span>` : '<span class="badge b-warn">Set up at next sign-in</span>'}</dd>` : ''}<dt>Push devices</dt><dd class="num">${sess.filter(s => s.platform !== 'web').length}</dd>
+        ${u.deletedAt ? `<dt>Deleted</dt><dd>${dateS(u.deletedAt)}${u.status==='deleted'?` · purged on ${dateS(u.deletedAt + 30*D)} unless they sign in`:''}</dd>` : ''}
+      </dl></div>
+      <div class="grid" style="align-content:start">
+        ${u.status === 'suspended' ? `<div class="reason"><b>Suspended ${rel(u.suspendedAt)}</b><span>${esc(u.suspendedReason)}</span><span class="muted" style="font-size:12px">Only admins see this reason. The user sees “This account has been suspended. Contact Ona support.”</span></div>` : ''}
+        ${u.status === 'deleted' ? `<div class="note">${ic('info')}<span>Deleted by the user ${rel(u.deletedAt)}. Signing in within 30 days restores it. To keep them out, suspend it too.</span></div>` : ''}
+        ${purged ? `<div class="note">${ic('info')}<span>Name, email, phone and sign-in methods were wiped ${rel(u.purgedAt)}. The row stays for the audit log.</span></div>` : ''}
+        <div class="card grid"><p class="cap">Sign-in methods</p>${u.providers.length ? `<div class="tablewrap" style="border:0"><table><tbody>${u.providers.map(p => `<tr><td style="padding-left:0"><b>${({ apple:'Apple', google:'Google', phone:'Phone' })[p]}</b></td><td class="muted num" style="font-family:ui-monospace,Menlo,monospace;font-size:12px">${p==='phone' ? esc(phoneFmt(u.phone)) : p==='apple' ? '001284.4f9e…a71c' : '108236641029…'}</td><td class="muted">Added ${dateS(u.createdAt)}</td></tr>`).join('')}</tbody></table></div>` : '<span class="muted">None (purged)</span>'}</div>
+      </div></div>`;
+  if (tab === 'devices') body = sess.length ? `<div class="tablewrap"><table><thead><tr><th>Device</th><th>Platform</th><th>Last seen</th><th>Signed in</th><th>Expires</th><th></th></tr></thead><tbody>${sess.map(s => `<tr><td><span class="who" style="min-width:0">${ic(s.platform==='web'?'laptop':'phone')}<b>${esc(s.deviceName)}</b></span></td><td>${({ ios:'iOS', android:'Android', web:'Web' })[s.platform]}</td><td>${rel(s.lastSeenAt)}</td><td>${dateS(s.createdAt)}</td><td>${dateS(s.expiresAt)}</td><td class="right">${why ? '' : `<button class="btn ghost sm" type="button" data-act="revoke" data-id="${u.id}" data-sid="${s.id}">Sign out</button>`}</td></tr>`).join('')}</tbody></table></div><p class="muted" style="margin-top:10px">Signing out ends the session; they can sign straight back in. For a lost phone, sign out that device. To keep someone out, suspend the account.</p>` : `<div class="card muted">No signed-in devices.</div>`;
+  if (tab === 'weddings') body = mem.length ? `<div class="tablewrap"><table><thead><tr><th>Wedding</th><th>Role</th><th>Wedding status</th><th>Joined</th><th>Removed</th></tr></thead><tbody>${mem.map(m => `<tr class="click" data-go="#/weddings/${m.weddingId}"><td><span class="who"><span class="mono">${esc(m.nameA[0]+'&'+m.nameB[0])}</span><span><a href="#/weddings/${m.weddingId}">${esc(m.nameA)} &amp; ${esc(m.nameB)}</a><small>ona.app/${esc(m.slug)}</small></span></span></td><td>${memberRole(m.role)}</td><td>${badge(wedStatus(m.weddingStatus))}</td><td>${dateS(m.joinedAt)}</td><td>${m.removedAt?dateS(m.removedAt):'—'}</td></tr>`).join('')}</tbody></table></div>` : `<div class="card muted">Not part of any wedding.</div>`;
+  if (tab === 'history') body = hist.length ? auditTable(hist) : `<div class="card muted">No admin actions on this account yet. Filtered by <code>targetUserId</code>.</div>`;
+  return `<nav class="crumbs" aria-label="Breadcrumb"><a href="#/accounts">Accounts</a>${ic('right')}<span>${userName(u)}</span></nav>
+  <div class="dhead"><div class="who"><span class="av">${esc(initials(u.name))}</span><div><h1>${userName(u)}</h1><div class="tags">${badge(userStatus(u.status))}${isAdmin?'<span class="badge b-admin">Admin</span>':''}${self?'<span class="pill">You</span>':''}<button class="idcopy" type="button" data-copy="${u.id}" data-what="Account id">${u.id}</button></div></div></div><div class="acts">${actions}</div></div>
+  <div class="tabs" role="tablist">${tabs.map(([k,l]) => `<button type="button" role="tab" aria-selected="${tab===k}" data-tab="u:${id}:${k}">${l}</button>`).join('')}</div>${body}`;
+}
+
+/* ================= Weddings ================= */
+function filterWeddings(){
+  const f = ST.weddings, q = f.search.trim().toLowerCase();
+  return WEDDINGS.filter(w => (f.status === 'all' || w.status === f.status) && (!q || wname(w).toLowerCase().includes(q) || w.slug.includes(q) || w.id === q));
+}
+function viewWeddings(){
+  const f = ST.weddings, list = filterWeddings(), counts = s => s === 'all' ? WEDDINGS.length : WEDDINGS.filter(w => w.status === s).length;
+  return `<div class="pagehead"><div><h1>Weddings</h1><p class="sub">${fmtN(STATS.weddings.total)} weddings · ${fmtN(STATS.invitations.live)} live invitations</p></div></div>
+  <div class="filters">
+    <div class="search">${ic('search')}<label class="sr" for="wq">Search weddings</label><input class="input" id="wq" type="search" placeholder="Couple’s names, link name (old ones too) or id" value="${esc(f.search)}" data-filter="weddings.search" autocomplete="off"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Status">${[['all','All'],['active','Active'],['suspended','Suspended'],['offline','Offline']].map(([k,l]) => `<button class="chip" type="button" data-set="weddings.status:${k}" aria-pressed="${f.status===k}">${l} <span class="n num">${counts(k)}</span></button>`).join('')}</div>
+  </div>
+  <div class="tablewrap"><table><thead><tr><th>Wedding</th><th>Owner</th><th>Status</th><th>When</th><th class="right">Invitations</th><th class="right">Parties</th><th>Created</th></tr></thead><tbody>
+    ${list.length ? list.map(w => `<tr class="click" data-go="#/weddings/${w.id}"><td><span class="who"><span class="mono">${esc(w.nameA[0]+'&'+w.nameB[0])}</span><span><a href="#/weddings/${w.id}">${esc(wname(w))}</a><small>ona.app/${esc(w.slug)}</small></span></span></td>
+      <td>${w.owner ? `<a href="#/accounts/${w.owner.userId}" style="color:var(--text)">${esc(w.owner.name)}</a>` : '—'}</td><td>${badge(wedStatus(w.status))}</td>
+      <td>${w.state === 'past' ? `<span class="badge b-grey b-plain">Past</span> <span class="muted">${dayS(w.lastEventDate).replace(/^\w+, /,'')}</span>` : esc(dayS(w.nextEventDate))}</td>
+      <td class="right num">${w.liveInvitationCount}/${w.invitationCount} live</td><td class="right num">${w.guestsDeleted ? '<span class="muted">Deleted</span>' : fmtN(w.partyCount)}</td><td>${dateS(w.createdAt)}</td></tr>`).join('')
+    : `<tr><td colspan="7"><div style="padding:28px;text-align:center"><b>No weddings match</b><br><span class="muted">Search covers both names, current and old link names, and exact ids. Accents count: “Tolu” won’t find “Tolú”.</span></div></td></tr>`}
+  </tbody></table><div class="tfoot"><span>Showing <b class="num">${list.length}</b> of <b class="num">${f.search||f.status!=='all' ? list.length : fmtN(STATS.weddings.total)}</b></span>${!f.search && f.status==='all' ? `<button class="btn ghost sm" type="button" data-act="more">Load 25 more</button>` : ''}</div></div>`;
+}
+function weddingDetail(w){
+  if (w.id === 'w_tm') return TM_DETAIL;
+  const dates = [w.nextEventDate, w.lastEventDate].filter(Boolean);
+  const inv = Array.from({ length:w.invitationCount }, (_,i) => { const n = Math.round(w.partyCount / w.invitationCount), att = Math.round(n*.48), dec = Math.round(n*.08);
+    return { id:w.id+'i'+i, slug: i ? 'reception' : 'main', kind:i?'reception':'white', name: i ? 'Reception' : (w.id==='w_zi'?'Nikah':'White wedding'), date: dates[i] || dates[0] || null, noDateYet:false, timezone:'Africa/Lagos', state: i < w.liveInvitationCount ? 'live' : 'draft', access:'anyone', accessCode:null, capacity:null, publishedAt: i < w.liveInvitationCount ? w.createdAt + 2*D : null, url:`https://ona.app/i/${w.slug}/${i?'reception':'main'}`, replies:{ invited:n, attending:att, declined:dec, awaiting:n-att-dec } }; });
+  return { currency:'NGN', retention:'6m', timezone:'Africa/Lagos', updatedAt:w.createdAt+D, previousSlugs:[], purgeAt: w.guestsDeleted ? null : w.lastEventDate ? w.lastEventDate.replace(/^(\d{4})-(\d{2})/, (m,y,mo) => { const d = new Date(Date.UTC(+y, +mo-1+6, 1)); return d.toISOString().slice(0,7); }) : null,
+    guestSummary: w.guestsDeleted ? { events:[{ name:'Traditional engagement', invited:96, attending:79, declined:9, adults:152, children:16 },{ name:'White wedding', invited:131, attending:106, declined:14, adults:190, children:22 }], songs:[['Calm Down','Rema',5],['Last Last','Burna Boy',4],['Sungba','Asake',3]] } : null,
+    counts:{ parties:w.guestsDeleted?0:w.partyCount, removedParties:w.guestsDeleted?0:2, people:w.guestsDeleted?0:Math.round(w.partyCount*1.7), openLinks:w.invitationCount },
+    members:[{ id:'mx', userId:w.owner&&w.owner.userId, role:'owner', name:w.owner&&w.owner.name, phone:(USERS.find(u => w.owner && u.id === w.owner.userId)||{}).phone, joinedAt:w.createdAt, removedAt: w.status==='offline' ? NOW-6*D : null }].concat(w.id==='w_ao'||w.id==='w_hm'?[]:[]),
+    invitations: w.guestsDeleted ? inv.map((x,i) => Object.assign(x, { name: i ? 'White wedding' : 'Traditional engagement' })) : inv,
+    keepsakes: w.id === 'w_zi' ? [{ id:'k9', status:'done', requestedByUserId:'u_zainab', pages:14, bytes:3.4e6, createdAt:NOW-6*H, completedAt:NOW-6*H+70e3, expiresAt:NOW+18*H },{ id:'k8', status:'failed', requestedByUserId:'u_zainab', pages:null, bytes:null, createdAt:NOW-7*H, completedAt:NOW-7*H+40e3, expiresAt:null }] : w.id === 'w_cd' ? [{ id:'k2', status:'expired', requestedByUserId:'u_chioma', pages:14, bytes:3.2e6, createdAt:Date.UTC(2026,3,2), completedAt:Date.UTC(2026,3,2), expiresAt:Date.UTC(2026,3,3) }] : [] };
+}
+function viewWedding(id){
+  const w = WEDDINGS.find(x => x.id === id); if (!w) return `<p>Wedding not found.</p>`;
+  const d = weddingDetail(w), tab = ST.tab['w:'+id] || 'overview', hist = AUDIT.filter(a => a.weddingId === id);
+  const tabs = [['overview','Overview'],['people',`Hosts &amp; helpers <span class="pill num">${d.members.length}</span>`],['guests',`${ic('lock','i lock')}Guest list <span class="pill num">${d.counts.parties}</span>`],['keepsakes',`Keepsakes <span class="pill num">${d.keepsakes.length}</span>`],['history','History']];
+  let body = '';
+  if (tab === 'overview'){
+    body = `<div class="grid">
+      ${w.status === 'suspended' ? `<div class="reason"><b>Suspended ${rel(w.suspendedAt)}</b><span>${esc(w.suspendedReason)}</span><span class="muted" style="font-size:12px">Guest links answer 404 and replies are refused. Hosts and helpers can still read and export; changes get “This wedding has been suspended…”. Pending helper invites don’t work. The couple sees a “paused by Ona” banner, never this reason.</span></div>` : ''}
+      ${w.status === 'offline' ? `<div class="note">${ic('info')}<span>Offline: the owner deleted their account and no co-host could take over. It comes back if they sign in within 30 days of deleting.</span></div>` : ''}
+      <p class="cap">Events</p><div class="events">${d.invitations.map(i => { const r = i.replies, t = Math.max(1, r.invited);
+        return `<div class="card ev grid" style="gap:12px"><div class="row"><div><h3>${esc(i.name)}</h3><span class="muted">${dayS(i.date)} · ${esc(i.timezone)}</span></div>${i.date && Date.parse(i.date+'T23:59:59Z') < NOW ? '<span class="badge b-grey">Ended</span>' : i.state==='live'?'<span class="badge b-ok">Live</span>':'<span class="badge b-grey">Draft</span>'}</div>
+          ${w.guestsDeleted ? `<span class="muted">Guests deleted. Summary below.</span>` : `<div><div class="bar" role="img" aria-label="${r.attending} coming, ${r.declined} can’t come, ${r.awaiting} awaiting of ${r.invited} parties"><i style="width:${r.attending/t*100}%;background:var(--s-ok)"></i><i style="width:${r.declined/t*100}%;background:var(--s-plum)"></i><i style="width:${r.awaiting/t*100}%;background:var(--s-warn)"></i></div>
+          <div class="legend"><span><i style="background:var(--s-ok)"></i>Coming ${r.attending}</span><span><i style="background:var(--s-plum)"></i>Can’t ${r.declined}</span><span><i style="background:var(--s-warn)"></i>Awaiting ${r.awaiting}</span><span>of ${r.invited} parties</span></div></div>`}
+          <div class="urlrow"><span>${esc(i.url)}</span><button class="iconbtn" type="button" data-copy="${esc(i.url)}" data-what="Open link" aria-label="Copy open link">${ic('copy')}</button><a class="iconbtn" href="${esc(i.url)}" target="_blank" rel="noopener" aria-label="Open the invitation">${ic('ext')}</a></div>
+          <dl class="kv" style="grid-template-columns:110px 1fr"><dt>Access</dt><dd>${i.access==='code'?`Code to open · <span class="num" style="font-family:ui-monospace,Menlo,monospace">${esc(i.accessCode)}</span>`:'Anyone with the link'}</dd>${i.capacity?`<dt>Capacity</dt><dd class="num">${i.capacity}</dd>`:''}<dt>Published</dt><dd>${i.publishedAt?dateS(i.publishedAt):'Not yet'}</dd></dl></div>`; }).join('')}</div>
+      ${d.guestSummary ? `<div class="card grid"><p class="cap">What the retention purge kept</p><div class="tablewrap" style="border:0"><table><thead><tr><th style="padding-left:0">Event</th><th class="right">Parties invited</th><th class="right">Came</th><th class="right">Couldn’t</th><th class="right">Adults</th><th class="right">Children</th></tr></thead><tbody>${d.guestSummary.events.map(e => `<tr><td style="padding-left:0"><b>${esc(e.name)}</b></td><td class="right num">${e.invited}</td><td class="right num">${e.attending}</td><td class="right num">${e.declined}</td><td class="right num">${e.adults}</td><td class="right num">${e.children}</td></tr>`).join('')}</tbody></table></div><span class="muted">Top songs: ${d.guestSummary.songs.map(([t,a,n]) => `${esc(t)} (${esc(a)}) ×${n}`).join(' · ')}</span></div>` : ''}
+      <div class="two"><div class="card"><p class="cap" style="margin-bottom:12px">Settings</p><dl class="kv">
+        <dt>Link name</dt><dd>ona.app/${esc(w.slug)}${d.previousSlugs.length?`<br><span class="muted" style="font-weight:500">Was ${d.previousSlugs.map(esc).join(', ')} (still redirects)</span>`:''}</dd>
+        <dt>Currency</dt><dd>${esc(d.currency)}</dd><dt>Time zone</dt><dd>${esc(d.timezone)}</dd>
+        <dt>Guest data</dt><dd>${({ '3m':'Deleted 3 months after', '6m':'Deleted 6 months after', '12m':'Deleted a year after', keep:'Kept' })[d.retention]}${d.purgeAt?` · on ${dateS(Date.parse(d.purgeAt + (d.purgeAt.length===7?'-12':'') + 'T12:00:00Z'))}`: w.guestsDeleted ? ' · done' : ''}</dd>
+        <dt>Last changed</dt><dd>${rel(d.updatedAt)}</dd></dl></div>
+      <div class="card"><p class="cap" style="margin-bottom:12px">Counts</p><dl class="kv"><dt>Parties</dt><dd class="num">${fmtN(d.counts.parties)}${d.counts.removedParties?` <span class="muted" style="font-weight:500">+ ${d.counts.removedParties} removed in 30 days</span>`:''}</dd><dt>People</dt><dd class="num">${fmtN(d.counts.people)}</dd><dt>Open links</dt><dd class="num">${d.counts.openLinks}</dd><dt>Created</dt><dd>${dateS(w.createdAt)}</dd><dt>Owner</dt><dd>${w.owner?`<a href="#/accounts/${w.owner.userId}">${esc(w.owner.name)}</a>`:'—'}</dd></dl></div></div>
+    </div>`;
+  }
+  if (tab === 'people') body = `<div class="tablewrap"><table><thead><tr><th>Person</th><th>Role</th><th>Phone</th><th>Contributor rules</th><th>Joined</th><th>Removed</th></tr></thead><tbody>${d.members.map(m => `<tr ${m.userId?`class="click" data-go="#/accounts/${m.userId}"`:''}><td><span class="who"><span class="av">${esc(initials(m.name))}</span><span>${m.userId?`<a href="#/accounts/${m.userId}">${esc(m.name)}</a>`:`<b>${esc(m.name)}</b>`}<small>${m.userId?'Account linked':'Invited, no account yet'}</small></span></span></td><td>${memberRole(m.role)}</td><td class="num">${esc(phoneFmt(m.phone)||'—')}</td><td>${m.role==='contributor'?`Up to <b class="num">${m.quota}</b> parties · +${m.plusOneCap} each${m.requiresApproval?' · approval':''}`:'<span class="muted">—</span>'}</td><td>${m.joinedAt?dateS(m.joinedAt):`<span class="badge b-warn">Invited ${rel(m.invitedAt)}</span>`}</td><td>${m.removedAt?dateS(m.removedAt):'—'}</td></tr>`).join('')}</tbody></table></div><p class="muted" style="margin-top:10px">Helper invite links are credentials, so they’re never shown here.</p>`;
+  if (tab === 'guests'){
+    if (w.guestsDeleted) body = `<div class="card gate"><h2>Guests were deleted</h2><p class="muted" style="margin:0">The retention purge ran ${rel(NOW-57*D)}. Nothing personal is left; the summary is on Overview.</p></div>`;
+    else if (!ST.guestsOpen[id]) body = `<div class="card gate"><span class="badge b-warn b-plain">${ic('lock')}Logged</span><h2>Viewing the guest list is logged</h2><p class="muted" style="margin:0">Every page you open records your name, this wedding and how many parties you saw, like a host’s export. Searches are logged as “searched”, never the term. Guests’ personal links are never shown.</p><p style="margin:0">Open it only for a support case or an abuse report.</p><button class="btn" type="button" data-act="open-guests" data-id="${id}">Show the guest list</button></div>`;
+    else body = guestTable(w, d);
+  }
+  if (tab === 'keepsakes') body = d.keepsakes.length ? `<div class="tablewrap"><table><thead><tr><th>Requested</th><th>By</th><th>Status</th><th class="right">Pages</th><th class="right">Size</th><th>File</th></tr></thead><tbody>${d.keepsakes.map(k => `<tr><td>${dtS(k.createdAt)}</td><td>${esc((USERS.find(u => u.id === k.requestedByUserId)||{}).name || '—')}</td><td>${({ done:badge(['b-ok','Ready']), failed:badge(['b-plum','Failed']), expired:badge(['b-grey','Expired']), making:badge(['b-warn','Making']) })[k.status]}</td><td class="right num">${k.pages ?? '—'}</td><td class="right num">${k.bytes?(k.bytes/1e6).toFixed(1)+' MB':'—'}</td><td class="muted">${k.status==='done'?`Expires ${rel(k.expiresAt).replace(' ago','')}`.replace('Expires 18 h','Expires in 18 h'):k.status==='failed'?'Nothing saved':'Deleted'}</td></tr>`).join('')}</tbody></table></div><p class="muted" style="margin-top:10px">Files are never downloadable here: they hold guests’ names and notes, and expire after a day.</p>` : `<div class="card muted">No keepsakes made for this wedding.</div>`;
+  if (tab === 'history') body = hist.length ? auditTable(hist) : `<div class="card muted">Nothing logged for this wedding yet.</div>`;
+  const susp = w.status === 'suspended';
+  return `<nav class="crumbs" aria-label="Breadcrumb"><a href="#/weddings">Weddings</a>${ic('right')}<span>${esc(wname(w))}</span></nav>
+  <div class="dhead"><div class="who"><span class="mono">${esc(w.nameA[0]+'&'+w.nameB[0])}</span><div><h1>${esc(wname(w))}</h1><div class="tags">${badge(wedStatus(w.status))}${w.state==='past'?'<span class="badge b-grey b-plain">Past · read-only for the couple</span>':'<span class="badge b-grey b-plain">Upcoming</span>'}<a href="https://ona.app/${esc(w.slug)}" target="_blank" rel="noopener" style="font-size:13px">ona.app/${esc(w.slug)}</a><button class="idcopy" type="button" data-copy="${w.id}" data-what="Wedding id">${w.id}</button></div></div></div>
+    <div class="acts">${susp ? `<button class="btn ghost" type="button" data-act="w-unsuspend" data-id="${w.id}">Lift suspension</button>` : `<button class="btn ghost" type="button" data-act="w-suspend" data-id="${w.id}">${ic('pause')}Suspend wedding</button>`}</div></div>
+  <div class="tabs" role="tablist">${tabs.map(([k,l]) => `<button type="button" role="tab" aria-selected="${tab===k}" data-tab="w:${id}:${k}">${l}</button>`).join('')}</div>${body}`;
+}
+function guestTable(w, d){
+  const ps = w.id === 'w_tm' ? PARTIES : PARTIES.slice(0,4), invName = iid => (d.invitations.find(i => i.id === iid) || { name:'Event' }).name;
+  const resp = r => r.response === 'attending' ? badge(['b-ok',`Coming · ${r.attending}`]) : r.response === 'declined' ? badge(['b-plum','Can’t come']) : r.firstOpenedAt ? badge(['b-warn','Opened']) : badge(['b-warn','Awaiting']);
+  return `<div class="note blue" style="margin-bottom:12px">${ic('lock')}<span>This view is logged: <b>Ife Adebayo · ${esc(wname(w))} · ${ps.length} parties</b>. Personal and edit links are hidden.</span></div>
+  <div class="filters"><div class="search">${ic('search')}<label class="sr" for="pq">Search guests</label><input class="input" id="pq" type="search" placeholder="Any name in the party, phone, email" autocomplete="off"></div><label style="display:inline-flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox"> Include removed in the last 30 days</label></div>
+  <div class="tablewrap"><table><thead><tr><th>Party</th><th>Contact</th><th>Side</th><th>Seats</th><th>Replies</th><th>Added</th><th></th></tr></thead><tbody>
+  ${ps.map(p => { const open = ST.expand[p.id]; return `<tr class="click" data-expand="${p.id}" aria-expanded="${!!open}"><td><span class="who"><span class="av">${esc(initials(p.members[0].name))}</span><span><b>${esc(p.name)}</b><small>${p.members.length} named</small></span></span></td>
+    <td><span class="num">${esc(phoneFmt(p.phone)||'—')}</span>${p.email?`<br><span class="muted">${esc(p.email)}</span>`:''}</td><td>${({ bride:'Bride’s', groom:'Groom’s', both:'Both' })[p.side]}</td><td class="num">${p.members.length}/${1+p.allowance}</td>
+    <td><div style="display:grid;gap:4px">${p.invitations.map(r => `<span style="display:flex;gap:8px;align-items:center"><span class="muted" style="min-width:70px">${esc(invName(r.invitationId).split(' ')[0])}</span>${resp(r)}</span>`).join('')}</div></td>
+    <td>${({ host:'Host', contributor:'Contributor', 'open-link':'Open link', import:'Import' })[p.source]}<br><span class="muted">${dateS(p.createdAt)}</span></td><td class="right">${ic(open?'down':'right')}</td></tr>
+    ${open ? `<tr class="expand"><td colspan="7"><div class="two" style="gap:24px"><div class="members"><p class="cap">People</p>${p.members.map(m => `<div><b>${esc(m.name)}</b><span class="muted">${m.type==='child'?'Child':'Adult'}</span>${m.diet.length?`<span class="pill">${m.diet.map(x => x==='other'?(m.dietNote||'Other'):x).map(esc).join(', ')}</span>`:''}</div>`).join('')}</div>
+      <div class="members"><p class="cap">Per event</p>${p.invitations.map(r => `<div><b>${esc(invName(r.invitationId))}</b><span class="muted">Sent ${rel(r.sentAt)} · opened ${rel(r.firstOpenedAt)}${r.repliedAt?` · replied ${rel(r.repliedAt)}`:''}</span></div>${r.song?`<div><span class="muted">Song</span> ${esc(r.song.rawText)}</div>`:''}${r.message?`<div><span class="muted">Note</span> <i>“${esc(r.message)}”</i></div>`:''}`).join('')}</div></div></td></tr>` : ''}`; }).join('')}
+  </tbody></table><div class="tfoot"><span>Showing <b class="num">${ps.length}</b> of <b class="num">${d.counts.parties}</b> · each page you load is logged</span><button class="btn ghost sm" type="button" data-act="more">Load 25 more</button></div></div>`;
+}
+
+/* ================= Music ================= */
+function viewMusic(){
+  const list = TRACKS.slice().sort((a,b) => a.position - b.position);
+  const mmss = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+  return `<div class="pagehead"><div><h1>Music library</h1><p class="sub">The tracks couples can pick. ${list.filter(t => t.active).length} on, ${list.filter(t => !t.active).length} off.</p></div><button class="btn" type="button" data-act="track-add">${ic('plus')}Add track</button></div>
+  <div class="note" style="margin-bottom:14px">${ic('info')}<span>No uploads here: transcode first (Opus and AAC at about 96 kbps, plus a short sample), put the files on the CDN, then add the track with their links.</span></div>
+  <div class="tablewrap"><table><thead><tr><th class="right">Order</th><th>Track</th><th>Length</th><th>Licence</th><th class="right">In use</th><th>In the picker</th><th></th></tr></thead><tbody>
+  ${list.map(t => `<tr><td class="right num muted">${t.position+1}</td><td><span class="who"><button class="iconbtn" type="button" data-act="sample" data-id="${t.id}" aria-label="Play a sample of ${esc(t.title)}">${ic('play')}</button><span><b>${esc(t.title)}</b><small>${esc(t.version || 'Original')}</small></span></span></td>
+    <td class="num">${mmss(t.durationSec)}</td><td>${esc(t.license)}</td><td class="right num">${t.invitationCount ? `${fmtN(t.invitationCount)} invitation${t.invitationCount>1?'s':''}` : '<span class="muted">Not used</span>'}</td>
+    <td><button class="switch" type="button" role="switch" aria-checked="${t.active}" aria-label="${esc(t.title)} in the picker" data-act="track-toggle" data-id="${t.id}"></button></td>
+    <td class="right"><div style="display:inline-flex;gap:6px"><button class="btn ghost sm" type="button" data-act="track-edit" data-id="${t.id}">Edit</button>${t.invitationCount ? `<span class="tip" data-tip="In use: turn it off instead" tabindex="0"><button class="btn ghost sm" type="button" disabled>Delete</button></span>` : `<button class="btn danger ghost sm" type="button" data-act="track-delete" data-id="${t.id}">Delete</button>`}</div></td></tr>`).join('')}
+  </tbody></table></div>
+  <p class="muted" style="margin-top:10px">Turning a track off hides it from the picker; invitations already using it keep it, and published invitations keep a copy of its details, so guests never lose their music.</p>`;
+}
+
+/* ================= Audit log ================= */
+const OPS = { 'user.role_changed':'Role changed', 'user.admin_password_reset':'Admin password reset', 'user.admin_2fa_reset':'Two-step reset', 'user.recovery_code_used':'Recovery code used', 'user.suspended':'Account suspended', 'user.unsuspended':'Suspension lifted', 'user.signed_out':'Signed out everywhere', 'user.session_revoked':'Device signed out', 'user.deleted':'Account deleted', 'wedding.suspended':'Wedding suspended', 'wedding.unsuspended':'Wedding suspension lifted', 'wedding.guests_viewed':'Guest list viewed', 'music.created':'Track added', 'music.updated':'Track changed', 'music.deleted':'Track deleted' };
+const ACTIONS = { export:'Export', parties_merged:'Duplicates merged', retention_purge:'Guests deleted (retention)', account_export:'Download everything', keepsake:'Keepsake', admin:'Admin' };
+function auditDetail(a){
+  const m = a.meta || {}, uname = id => esc((USERS.find(u => u.id === id) || {}).name || 'an account');
+  switch (a.operation || a.action){
+    case 'export': return `“${esc(m.preset)}” preset · ${m.count} ${m.rows==='person'?'people':'parties'} · ${esc(m.invitation||'all events')}${m.contacts?' · <b>with contacts</b>':''}`;
+    case 'parties_merged': return `Merged two parties (the one that replied survives)`;
+    case 'retention_purge': return `${m.parties} parties deleted · list emailed to ${m.emailedTo} host${m.emailedTo===1?'':'s'}${m.overdueDays?` · ${m.overdueDays} days late`:''}`;
+    case 'account_export': return `${m.weddings} wedding${m.weddings===1?'':'s'}`;
+    case 'keepsake': return `${m.invitations} events · ${(m.include||[]).join(', ')} · ${esc((m.size||'').toUpperCase())}`;
+    case 'wedding.guests_viewed': return `${m.parties} parties on the page${m.searched?' · searched':''}${m.includeRemoved?' · with removed':''}`;
+    case 'user.suspended': case 'wedding.suspended': return `“${esc(m.reason)}”`;
+    case 'user.role_changed': return `${uname(m.userId)}: ${esc(m.from)} → ${esc(m.to)}`;
+    case 'user.session_revoked': return `${uname(m.userId)} · one device`;
+    case 'music.updated': return `${esc((TRACKS.find(t => t.id === m.trackId)||{}).title || 'Track')}: ${(m.fields||[]).join(', ')}`;
+    default: return '';
+  }
+}
+function auditTable(rows, compact){
+  return `<div class="tablewrap"><table><thead><tr><th>When</th><th>What</th><th>Who</th><th>Wedding or account</th><th>Details</th></tr></thead><tbody>${rows.map(a => { const target = a.weddingId ? `<a href="#/weddings/${a.weddingId}" style="color:var(--text)">${esc(a.weddingNames)}</a>` : a.meta && a.meta.userId ? `<a href="#/accounts/${a.meta.userId}" style="color:var(--text)">${esc((USERS.find(u => u.id === a.meta.userId)||{}).name || 'Account')}</a>` : '<span class="muted">—</span>';
+    return `<tr class="click" data-audit="${a.id}"><td style="white-space:nowrap">${rel(a.at)}<br><span class="muted" style="font-size:12px">${dtS(a.at)}</span></td><td><span class="badge ${a.action==='admin'?'b-admin':'b-grey'} b-plain">${ACTIONS[a.action]}</span>${a.operation?`<br><b style="font-size:13px">${OPS[a.operation]}</b>`:''}</td><td>${a.actorUserId?`<a href="#/accounts/${a.actorUserId}" style="color:var(--text)">${esc(a.actorName)}</a>`:'<span class="muted">Ona (scheduled)</span>'}</td><td>${target}</td><td style="max-width:420px">${auditDetail(a)}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
+function viewAudit(){
+  const f = ST.audit, rows = AUDIT.filter(a => (!f.action || a.action === f.action) && (!f.operation || a.operation === f.operation) && (!f.wedding || a.weddingId === f.wedding) && (!f.actor || a.actorUserId === f.actor));
+  const opt = (v, l, cur) => `<option value="${v}" ${cur===v?'selected':''}>${esc(l)}</option>`;
+  return `<div class="pagehead"><div><h1>Audit log</h1><p class="sub">Exports, merges, purges, keepsakes, and everything admins do or look at. Newest first.</p></div></div>
+  <div class="filters">
+    <label class="sr" for="fa">Action</label><select class="select" id="fa" data-filter="audit.action">${opt('','All actions',f.action)}${Object.entries(ACTIONS).map(([k,l]) => opt(k,l,f.action)).join('')}</select>
+    ${f.action==='admin' ? `<label class="sr" for="fo">Operation</label><select class="select" id="fo" data-filter="audit.operation">${opt('','Every admin operation',f.operation)}${Object.entries(OPS).map(([k,l]) => opt(k,l,f.operation)).join('')}</select>` : ''}
+    <label class="sr" for="fw">Wedding</label><select class="select" id="fw" data-filter="audit.wedding">${opt('','Any wedding',f.wedding)}${WEDDINGS.map(w => opt(w.id, wname(w), f.wedding)).join('')}</select>
+    <label class="sr" for="fu">Done by</label><select class="select" id="fu" data-filter="audit.actor">${opt('','Anyone',f.actor)}${USERS.filter(u => u.name).map(u => opt(u.id, u.name + (u.role==='ADMIN'?' (admin)':''), f.actor)).join('')}</select>
+    ${f.action||f.operation||f.wedding||f.actor ? `<button class="linkbtn" type="button" data-act="audit-clear">Clear filters</button>` : ''}
+  </div>
+  ${rows.length ? auditTable(rows) : `<div class="card muted">Nothing matches these filters.</div>`}
+  <p class="muted" style="margin-top:10px">Search terms and filter values are never logged; they can hold a guest’s name.</p>`;
+}
+
+/* ================= dialogs ================= */
+function dialog({ title, sub, body, confirm, danger, onConfirm, needs, noCancel }){
+  const root = $('#dialog-root'); const prev = document.activeElement;
+  root.innerHTML = `<div class="scrim" data-scrim><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-t"><header><h2 id="dlg-t">${title}</h2>${sub?`<p class="muted" style="margin:0">${sub}</p>`:''}</header><div class="body">${body}<p class="err" id="dlg-err" role="alert"></p></div><footer>${noCancel ? '' : '<button class="btn ghost" type="button" data-dlg="cancel">Cancel</button>'}<button class="btn ${danger?'danger':''}" type="button" data-dlg="ok" ${needs?'disabled':''}>${confirm}</button></footer></div></div>`;
+  const close = () => { root.innerHTML = ''; if (prev) prev.focus(); };
+  const ok = root.querySelector('[data-dlg="ok"]');
+  if (needs) root.addEventListener('input', () => { ok.disabled = !needs(root); });
+  const cn = root.querySelector('[data-dlg="cancel"]'); if (cn) cn.onclick = close;
+  root.querySelector('[data-scrim]').addEventListener('click', e => { if (e.target.matches('[data-scrim]')) close(); });
+  ok.onclick = () => { const err = onConfirm(root); if (typeof err === 'string'){ $('#dlg-err').textContent = err; return; } close(); };
+  root.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  setTimeout(() => (root.querySelector('textarea, input') || ok).focus(), 30);
+}
+const effects = list => `<div><p class="cap" style="margin-bottom:8px">What happens</p><ul>${list.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
+const logLine = op => `<p class="muted" style="margin:0;font-size:12px">Logged as <code>${op}</code> with your name.</p>`;
+const audit = (operation, meta, extra={}) => AUDIT.unshift(Object.assign({ id:'a'+Date.now(), action:'admin', operation, weddingId:null, weddingNames:null, actorUserId:ME_ID, actorName:'Ife Adebayo', meta, at:Date.now() > NOW ? NOW : NOW }, extra));
+const ACTS = {
+  promote(u){
+    if (!u.email && !u.phone) return dialog({ title:'Add an email or phone number first', body:`<p style="margin:0">${esc(u.name)} needs an email or phone number on their account to sign in to Ona Admin.</p>`, confirm:'OK', onConfirm(){} });
+    const has = !!u.adminPw;
+    dialog({ title:`Make ${esc(u.name)} an admin?`, body: effects(['They can see <b>all platform data</b>: every account, wedding and guest list, with contacts.','They can suspend, delete and promote others, and change the music library.', has ? 'They already have an admin password.' : `Ona makes a <b>temporary password</b> for them. You’ll see it once, on the next step; they replace it at first sign-in.`, `They sign in to Ona Admin with <b>${esc(u.email || phoneFmt(u.phone))}</b> and that password. Their app sign-in doesn’t change.`]) + logLine('user.role_changed'),
+      confirm: has ? 'Make admin' : 'Make admin and create password', onConfirm(){ u.role = 'ADMIN'; STATS.users.admins++; audit('user.role_changed', { userId:u.id, from:'USER', to:'ADMIN', temporaryPassword:!has }); const pw = tempPw(); if (!has) u.adminPw = { temporary:true, setAt:NOW, expiresAt:NOW + D, setBy:'Ife Adebayo', twoStep:{ on:false } }; rerender(); if (!has) setTimeout(() => showTemp(u, pw), 0); else toast(`${u.name} is now an admin`); } }); },
+  'reset-2fa'(u){ dialog({ title:`Reset ${esc(u.name)}’s two-step sign-in?`, sub:'For a lost or replaced phone.', body: effects(['Their authenticator set-up and recovery codes stop working, and every Ona Admin session they have ends now.','At their next sign-in they enter their password, then set up an authenticator app again and get new recovery codes.','<b>Check it’s really them first</b> (a call or in person). Someone who stole their password would ask for exactly this.']) + logLine('user.admin_2fa_reset'),
+      confirm:'Reset two-step', danger:true, onConfirm(){ u.adminPw.twoStep = { on:false }; audit('user.admin_2fa_reset', { userId:u.id }); rerender(); toast(`${u.name} will set up two-step at next sign-in`); } }); },
+  'reset-pw'(u){ dialog({ title:`Reset ${esc(u.name)}’s admin password?`, body: effects(['Their current password stops working, and every Ona Admin session they have ends now.','Ona makes a new temporary password. You’ll see it once; they replace it at first sign-in.','Use this when they’ve forgotten it or think someone else knows it.']) + logLine('user.admin_password_reset'),
+      confirm:'Reset password', danger:true, onConfirm(){ const pw = tempPw(); u.adminPw = { temporary:true, setAt:NOW, expiresAt:NOW + D, setBy:'Ife Adebayo' }; audit('user.admin_password_reset', { userId:u.id }); rerender(); setTimeout(() => showTemp(u, pw), 0); } }); },
+  demote(u){ dialog({ title:`Remove ${esc(u.name)} as admin?`, body: effects(['They lose admin access straight away.','<b>Their admin password, two-step set-up and recovery codes are deleted</b>, and every Ona Admin session ends. If they’re made an admin again, they get a new temporary password.','Their Ona account, app sign-in and weddings are untouched.']) + logLine('user.role_changed'), confirm:'Remove admin', danger:true, onConfirm(){ u.role = 'USER'; u.adminPw = null; STATS.users.admins--; audit('user.role_changed', { userId:u.id, from:'ADMIN', to:'USER' }); rerender(); toast(`${u.name} is no longer an admin`); } }); },
+  'signout-all'(u){ dialog({ title:`Sign ${esc(u.name)} out everywhere?`, body: effects([`Ends every session (${(SESSIONS[u.id]||[1]).length} device${(SESSIONS[u.id]||[1]).length===1?'':'s'}).`,'They can sign straight back in. For a lost phone this is enough; to keep someone out, suspend instead.']) + logLine('user.signed_out'), confirm:'Sign out everywhere', onConfirm(){ const n = (SESSIONS[u.id]||[1]).length; SESSIONS[u.id] = []; audit('user.signed_out', { userId:u.id, sessions:n }); rerender(); toast(`Signed out of ${n} device${n===1?'':'s'}`); } }); },
+  suspend(u){ dialog({ title:`Suspend ${esc(u.name)}?`, body: effects(['Signs out every device straight away and refuses sign-in.','Their weddings keep working: guests can still open invitations and co-hosts keep editing. <b>Suspend a wedding separately</b> if it’s the problem.','They see “This account has been suspended. Contact Ona support.” Never your reason.']) +
+      `<div class="field"><label for="d-r">Reason <span class="muted" style="font-weight:500">(admins only)</span></label><textarea class="input" id="d-r" maxlength="500" placeholder="What happened, and a support ticket number if there is one"></textarea><span class="hint">Shown to other admins on this account and in the audit log.</span></div>` + logLine('user.suspended'),
+      confirm:'Suspend account', danger:true, needs: r => r.querySelector('#d-r').value.trim().length >= 10, onConfirm(r){ u.status = 'suspended'; u.suspendedAt = NOW; u.suspendedReason = r.querySelector('#d-r').value.trim(); STATS.users.suspended++; audit('user.suspended', { userId:u.id, reason:u.suspendedReason }); rerender(); toast(`${u.name} is suspended`); } }); },
+  unsuspend(u){ dialog({ title:`Lift ${esc(u.name)}’s suspension?`, body: effects(['They can sign in again.','Old sessions stay signed out.']) + `<div class="reason"><b>Suspended for</b><span>${esc(u.suspendedReason)}</span></div>` + logLine('user.unsuspended'), confirm:'Lift suspension', onConfirm(){ u.status = 'active'; u.suspendedAt = null; u.suspendedReason = null; STATS.users.suspended--; audit('user.unsuspended', { userId:u.id }); rerender(); toast('Suspension lifted'); } }); },
+  delete(u){ const owned = WEDDINGS.filter(w => w.owner && w.owner.userId === u.id);
+    dialog({ title:`Delete ${esc(u.name)}’s account?`, sub:'The same as the user deleting it themselves.', body: effects(['Signs them out everywhere.', ...owned.map(w => w.id === 'w_tm' ? `<b>${esc(wname(w))}</b> moves to <b>Marco Romano</b>, the co-host who joined first.` : `<b>${esc(wname(w))}</b> goes offline (no co-host to take over).`), 'Name, email, phone and sign-in methods are purged after 30 days.', u.status === 'suspended' ? 'They’re suspended, so they can’t sign in to restore it.' : '<b>Signing in within 30 days restores it.</b> To keep them out for good, suspend the account as well.']) +
+      `<div class="field"><label for="d-c">Type DELETE to confirm</label><input class="input" id="d-c" autocomplete="off" autocapitalize="characters"></div>` + logLine('user.deleted'),
+      confirm:'Delete account', danger:true, needs: r => r.querySelector('#d-c').value === 'DELETE', onConfirm(){ if (u.status !== 'suspended') u.status = 'deleted'; u.deletedAt = NOW; STATS.users.deleted++; audit('user.deleted', { userId:u.id }); rerender(); toast(`${u.name}’s account is deleted`); } }); },
+  revoke(u, sid){ const s = (SESSIONS[u.id]||[]).find(x => x.id === sid) || { deviceName:'this device' };
+    dialog({ title:`Sign out ${esc(s.deviceName)}?`, body: `<p style="margin:0">${esc(u.name)} is signed out of ${esc(s.deviceName)} only. They can sign back in on it.</p>` + logLine('user.session_revoked'), confirm:'Sign out device', onConfirm(){ SESSIONS[u.id] = (SESSIONS[u.id]||[]).filter(x => x.id !== sid); audit('user.session_revoked', { userId:u.id, sessionId:sid }); rerender(); toast(`${s.deviceName} signed out`); } }); },
+  'w-suspend'(w){ dialog({ title:`Suspend ${esc(wname(w))}?`, sub:'For abuse, phishing or spam.', body: effects(['<b>Every guest link</b> (open, group, personal, edit) answers the same 404 as a dead link, and replies are refused.','Hosts and helpers can still open it and export, but every change is refused. They see a “paused by Ona” banner, never your reason.','Pending helper invites stop working. The retention purge still runs on schedule.','The owner’s account isn’t touched. Suspend it separately if needed.']) +
+      `<div class="field"><label for="d-r">Reason <span class="muted" style="font-weight:500">(admins only)</span></label><textarea class="input" id="d-r" maxlength="500" placeholder="What happened, and a support ticket number if there is one"></textarea></div>` + logLine('wedding.suspended'),
+      confirm:'Suspend wedding', danger:true, needs: r => r.querySelector('#d-r').value.trim().length >= 10, onConfirm(r){ w.status = 'suspended'; w.suspendedAt = NOW; w.suspendedReason = r.querySelector('#d-r').value.trim(); STATS.weddings.suspended++; audit('wedding.suspended', { weddingId:w.id, reason:w.suspendedReason }, { weddingId:w.id, weddingNames:wname(w) }); rerender(); toast(`${wname(w)} is suspended`); } }); },
+  'w-unsuspend'(w){ dialog({ title:`Lift the suspension on ${esc(wname(w))}?`, body: effects(['Guest links work again and replies reopen.','Hosts can make changes again; pending helper invites that were sent before still need resending.']) + `<div class="reason"><b>Suspended for</b><span>${esc(w.suspendedReason)}</span></div>` + logLine('wedding.unsuspended'), confirm:'Lift suspension', onConfirm(){ w.status = 'active'; w.suspendedAt = null; w.suspendedReason = null; STATS.weddings.suspended--; audit('wedding.unsuspended', { weddingId:w.id }, { weddingId:w.id, weddingNames:wname(w) }); rerender(); toast('Suspension lifted'); } }); },
+  'track-form'(t){ const add = !t; t = t || { title:'', version:'', durationSec:'', license:'', active:true, position:TRACKS.length };
+    const f = (id, l, v, hint, type='text') => `<div class="field"><label for="${id}">${l}</label><input class="input" id="${id}" type="${type}" value="${esc(v ?? '')}" ${type==='url'?'placeholder="https://cdn.ona.app/music/…"':''}>${hint?`<span class="hint">${hint}</span>`:''}</div>`;
+    dialog({ title: add ? 'Add a track' : `Edit ${esc(t.title)}`, body: `<div class="two" style="grid-template-columns:1fr 1fr;gap:12px">${f('t-title','Title',t.title)}${f('t-ver','Version',t.version,'Optional, e.g. “Kora and strings”')}</div>
+      <div class="two" style="grid-template-columns:1fr 1fr;gap:12px">${f('t-dur','Length in seconds',t.durationSec,'','number')}${f('t-pos','Order',t.position+1,'Lower comes first in the picker','number')}</div>
+      ${f('t-lic','Licence',t.license,'Who licensed it and on what terms')}${f('t-sample','Sample link',add?'':'https://cdn.ona.app/music/'+t.id+'-sample.mp3','A short clip for the picker','url')}${f('t-opus','Opus file',add?'':'https://cdn.ona.app/music/'+t.id+'.opus','','url')}${f('t-aac','AAC file',add?'':'https://cdn.ona.app/music/'+t.id+'.m4a','','url')}` + logLine(add?'music.created':'music.updated'),
+      confirm: add ? 'Add track' : 'Save', onConfirm(r){ const v = id => r.querySelector('#'+id).value.trim();
+        if (!v('t-title')) return 'Add a title.'; if (!(+v('t-dur') > 0)) return 'Add the length in seconds.'; if (!v('t-lic')) return 'Add the licence, so we know we can use it.';
+        for (const [id,l] of [['t-sample','sample'],['t-opus','Opus'],['t-aac','AAC']]) if (!/^https:\/\//.test(v(id))) return `The ${l} link must start with https://.`;
+        if (add){ TRACKS.push({ id:'t'+(TRACKS.length+1), title:v('t-title'), version:v('t-ver')||null, durationSec:+v('t-dur'), license:v('t-lic'), active:true, position:Math.max(0, +v('t-pos')-1), invitationCount:0 }); audit('music.created', { trackId:'new', title:v('t-title') }); toast('Track added. It’s in the picker now.'); }
+        else { Object.assign(t, { title:v('t-title'), version:v('t-ver')||null, durationSec:+v('t-dur'), license:v('t-lic'), position:Math.max(0, +v('t-pos')-1) }); audit('music.updated', { trackId:t.id, fields:['title','version'] }); toast('Track saved'); }
+        rerender(); } }); },
+  'track-delete'(t){ dialog({ title:`Delete ${esc(t.title)}?`, body:`<p style="margin:0">No invitation uses it, so it can go. The files on the CDN aren’t touched; remove them separately.</p>` + logLine('music.deleted'), confirm:'Delete track', danger:true, onConfirm(){ TRACKS.splice(TRACKS.indexOf(t),1); audit('music.deleted', { trackId:t.id, title:t.title }); rerender(); toast('Track deleted'); } }); },
+};
+function auditDrawer(a){
+  const root = $('#dialog-root'), prev = document.activeElement;
+  root.innerHTML = `<div class="scrim" data-scrim style="place-items:stretch;padding:0"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-t"><header><h2 id="dr-t" style="font-size:20px">${a.operation ? OPS[a.operation] : ACTIONS[a.action]}</h2><button class="iconbtn" type="button" data-close aria-label="Close">${ic('x')}</button></header>
+    <div class="body"><dl class="kv" style="grid-template-columns:110px 1fr"><dt>When</dt><dd>${dtS(a.at)} UTC</dd><dt>Who</dt><dd>${a.actorName ? esc(a.actorName) : 'Ona (scheduled job)'}</dd>${a.weddingNames?`<dt>Wedding</dt><dd><a href="#/weddings/${a.weddingId}">${esc(a.weddingNames)}</a></dd>`:''}<dt>Action</dt><dd><code>${a.action}</code>${a.operation?` · <code>${a.operation}</code>`:''}</dd></dl>
+    <p style="margin:0">${auditDetail(a)}</p><div><p class="cap" style="margin-bottom:6px">Raw <code>meta</code></p><pre class="meta-json">${esc(JSON.stringify(a.meta, null, 2))}</pre></div></div></aside>`;
+  const close = () => { root.innerHTML = ''; if (prev) prev.focus(); };
+  root.querySelector('[data-close]').onclick = close; root.querySelector('[data-scrim]').onclick = close;
+  root.addEventListener('keydown', e => { if (e.key === 'Escape') close(); }); root.querySelector('[data-close]').focus();
+  root.querySelectorAll('a').forEach(x => x.addEventListener('click', close));
+}
+
+/* ================= events ================= */
+document.addEventListener('click', e => {
+  const t = e.target;
+  const ui = t.closest('.theme [data-ui]'); if (ui){ setUI(ui.dataset.ui); return; }
+  const cp = t.closest('[data-copy]'); if (cp){ e.stopPropagation(); copy(cp.dataset.copy, cp.dataset.what || 'Copied'); return; }
+  const pre = t.closest('[data-preset]'); if (pre){ const [k,v] = pre.dataset.preset.split(':'); if (k==='users') ST.users.status = v; if (k==='weddings') ST.weddings.status = v; if (k==='audit') Object.assign(ST.audit, { action:v, operation:'' }); }
+  const set = t.closest('[data-set]'); if (set){ const [path, v] = set.dataset.set.split(':'); const [a,b] = path.split('.'); ST[a][b] = v; rerender(); return; }
+  const tab = t.closest('[data-tab]'); if (tab){ const [k,id,v] = tab.dataset.tab.split(':'); ST.tab[k+':'+id] = v; rerender(); return; }
+  const ex = t.closest('[data-expand]'); if (ex){ ST.expand[ex.dataset.expand] = !ST.expand[ex.dataset.expand]; rerender(); return; }
+  const au = t.closest('[data-audit]'); if (au && !t.closest('a')){ auditDrawer(AUDIT.find(a => a.id === au.dataset.audit)); return; }
+  const go = t.closest('tr[data-go]'); if (go && !t.closest('a,button')){ location.hash = go.dataset.go; return; }
+  const act = t.closest('[data-act]'); if (!act) return;
+  const a = act.dataset.act, id = act.dataset.id, u = USERS.find(x => x.id === id), w = WEDDINGS.find(x => x.id === id), tr = TRACKS.find(x => x.id === id);
+  if (a === 'refresh'){ STATS.generatedAt = NOW; rerender(); toast('Totals refreshed'); }
+  else if (a === 'more') toast('Loads the next 25 with the cursor (prototype shows the sample only).');
+  else if (a === 'my-security') dialog({ title:'Password and two-step sign-in', confirm:'Close', noCancel:true, onConfirm(){},
+      body:`<div class="card" style="display:grid;gap:8px;padding:14px 16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Password</b><span class="muted">Changed ${rel(NOW-40*D)}</span></div><button class="btn ghost sm" type="button" data-act="my-pw" style="justify-self:start">Change password</button></div>
+        <div class="card" style="display:grid;gap:8px;padding:14px 16px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Two-step sign-in</b><span class="badge b-ok">On</span></div><span class="muted">Authenticator app since ${dateS(NOW-40*D)} · <b style="color:var(--text)">8 of 10</b> recovery codes left</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" type="button" data-act="my-codes">Get new recovery codes</button><button class="btn ghost sm" type="button" data-act="my-move">Move to a new phone</button></div></div>
+        <p class="muted" style="margin:0;font-size:12px">Lost your phone and your codes? Ask another admin to reset your two-step sign-in.</p>` });
+  else if (a === 'my-codes') dialog({ title:'Get new recovery codes', sub:'Your old codes stop working.', body: pwField('s-pw','Password','current-password') + '<div class="field"><label for="s-code">Code from your app</label><input class="input otp" id="s-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></div>', confirm:'Show new codes', onConfirm(r){ if (!r.querySelector('#s-pw').value) return 'Enter your password.'; if (r.querySelector('#s-code').value.length < 6) return 'Enter the 6-digit code from your app.'; setTimeout(() => dialog({ title:'Your new recovery codes', sub:'Shown once. Your old codes no longer work.', noCancel:true, confirm:'I’ve saved them', onConfirm(){ toast('New recovery codes saved'); }, body:`<div class="codes">${REC_CODES.map(x => `<code>${x}</code>`).join('')}</div><div style="display:flex;gap:8px"><button class="btn ghost sm" type="button" data-copy="${REC_CODES.join('\n')}" data-what="Recovery codes">${ic('copy')}Copy all</button></div>` }), 0); } });
+  else if (a === 'my-move') dialog({ title:'Move to a new phone', sub:'Set up the app on your new phone, then confirm here.', body: pwField('s-pw','Password','current-password') + `<div class="qrwrap">${qrSVG()}<div><span class="cap">Or enter this key</span><code class="key">${TOTP_KEY.match(/.{1,4}/g).join(' ')}</code></div></div><div class="field"><label for="s-code">Code from the new phone</label><input class="input otp" id="s-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></div><p class="muted" style="margin:0;font-size:12px">Your old phone’s codes stop working once this is confirmed.</p>`, confirm:'Switch to this phone', onConfirm(r){ if (!r.querySelector('#s-pw').value) return 'Enter your password.'; if (r.querySelector('#s-code').value.length < 6) return 'Enter the 6-digit code from your new phone.'; toast('Two-step sign-in moved to your new phone'); } });
+  else if (a === 'my-pw') dialog({ title:'Change your password', body: pwField('c-cur','Current password','current-password') + pwField('c-new','New password','new-password', rulesList('c-new')) + pwField('c-new2','Type it again','new-password') + '<p class="muted" style="margin:0;font-size:12px">Your other Ona Admin sessions are signed out. This one stays signed in.</p>', confirm:'Change password', onConfirm(r){ if (!r.querySelector('#c-cur').value) return 'Enter your current password.'; if (!checkRules('c-new')) return 'Your new password needs to meet each rule.'; if (r.querySelector('#c-new').value !== r.querySelector('#c-new2').value) return 'The two new passwords don’t match.'; toast('Password changed. Your other sessions are signed out.'); } });
+  else if (a === 'signout') dialog({ title:'Sign out of Ona Admin?', body:'<p style="margin:0">You’ll need to sign in again to come back. Other devices stay signed in.</p>', confirm:'Sign out', onConfirm(){ setTimeout(() => showAuth('signedout'), 0); } });
+  else if (a === 'open-guests'){ ST.guestsOpen[id] = true; audit('wedding.guests_viewed', { weddingId:id, parties:6, searched:false, includeRemoved:false }, { weddingId:id, weddingNames:wname(w) }); rerender(); }
+  else if (a === 'audit-clear'){ Object.assign(ST.audit, { action:'', operation:'', wedding:'', actor:'' }); rerender(); }
+  else if (a === 'sample') toast(`Plays the 20-second sample of ${tr.title}`);
+  else if (a === 'track-toggle'){ tr.active = !tr.active; audit('music.updated', { trackId:tr.id, fields:['active'] }); rerender(); toast(tr.active ? `${tr.title} is back in the picker` : `${tr.title} is hidden from the picker${tr.invitationCount?`. ${tr.invitationCount} invitations keep it.`:''}`, () => { tr.active = !tr.active; rerender(); }); }
+  else if (a === 'track-add') ACTS['track-form']();
+  else if (a === 'track-edit') ACTS['track-form'](tr);
+  else if (a === 'track-delete') ACTS['track-delete'](tr);
+  else if (a === 'revoke') ACTS.revoke(u, act.dataset.sid);
+  else if (ACTS[a]) ACTS[a](u || w);
+});
+document.addEventListener('input', e => {
+  const f = e.target.dataset && e.target.dataset.filter; if (!f || e.target.tagName === 'SELECT') return;
+  const [a,b] = f.split('.'); ST[a][b] = e.target.value; const pos = e.target.selectionStart; rerender(); const n = document.querySelector(`[data-filter="${f}"]`); if (n){ n.focus(); n.setSelectionRange(pos,pos); }
+});
+document.addEventListener('change', e => { const f = e.target.dataset && e.target.dataset.filter; if (!f || e.target.tagName !== 'SELECT') return; const [a,b] = f.split('.'); ST[a][b] = e.target.value; if (b === 'action') ST.audit.operation = ''; rerender(); });
+
+/* global search: one box, both searches in parallel (debounced in the real portal) */
+const gq = $('#gq'), gres = $('#gres'); let ghi = 0;
+function gsearch(){
+  const q = gq.value.trim().toLowerCase(); if (!q){ gres.classList.remove('on'); gq.setAttribute('aria-expanded','false'); return; }
+  const us = USERS.filter(u => (u.name||'').toLowerCase().includes(q) || (u.email||'').toLowerCase().includes(q) || u.id === q || phoneHit(u.phone, q)).slice(0,5);
+  const ws = WEDDINGS.filter(w => wname(w).toLowerCase().includes(q) || w.slug.includes(q) || w.id === q).slice(0,5);
+  gres.innerHTML = (us.length ? `<h4>Accounts</h4>${us.map(u => `<a href="#/accounts/${u.id}" role="option"><span class="av">${esc(initials(u.name))}</span><span><b>${userName(u)}</b><br><span class="muted" style="font-size:12px">${esc(u.email || phoneFmt(u.phone) || '')}</span></span><small>${userStatus(u.status)[1]}</small></a>`).join('')}` : '') +
+    (ws.length ? `<h4>Weddings</h4>${ws.map(w => `<a href="#/weddings/${w.id}" role="option"><span class="mono">${esc(w.nameA[0]+'&'+w.nameB[0])}</span><span><b>${esc(wname(w))}</b><br><span class="muted" style="font-size:12px">ona.app/${esc(w.slug)}</span></span><small>${wedStatus(w.status)[1]}</small></a>`).join('')}` : '') ||
+    `<div class="empty">No accounts or weddings match “${esc(gq.value)}”. Phone numbers work in any format; ids must be exact.</div>`;
+  ghi = 0; hiSet(); gres.classList.add('on'); gq.setAttribute('aria-expanded','true');
+}
+function hiSet(){ gres.querySelectorAll('a').forEach((a,i) => a.classList.toggle('hi', i === ghi)); }
+gq.addEventListener('input', gsearch);
+gq.addEventListener('keydown', e => { const items = gres.querySelectorAll('a');
+  if (e.key === 'ArrowDown'){ e.preventDefault(); ghi = Math.min(items.length-1, ghi+1); hiSet(); }
+  else if (e.key === 'ArrowUp'){ e.preventDefault(); ghi = Math.max(0, ghi-1); hiSet(); }
+  else if (e.key === 'Enter' && items[ghi]){ location.hash = items[ghi].getAttribute('href'); gq.value = ''; gsearch(); gq.blur(); }
+  else if (e.key === 'Escape'){ gq.value = ''; gsearch(); gq.blur(); } });
+gres.addEventListener('click', e => { if (e.target.closest('a')){ gq.value = ''; setTimeout(gsearch, 0); } });
+document.addEventListener('click', e => { if (!e.target.closest('.gsearch')) gres.classList.remove('on'); });
+document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.closest('input,textarea,select')){ e.preventDefault(); gq.focus(); } });
+
+
+/* ================= sign-in and access states ================= */
+/* Admins sign in exactly like the apps (phone code, Apple, Google; platform: 'web'). The role check happens after:
+   a 403 FORBIDDEN is refreshed once (a new promotion), then shown as "no admin access". */
+const AUTH = { state:'in', id:'', returnTo:null, tries:0 };
+/* Admin sign-in: email or phone number + password (DESIGN §19.19, decided 10 Nov 2026). Only admins have a password,
+   and it signs in to the portal only, never the apps. Errors never say which part was wrong, or whether an account exists. */
+const DEMO = `<div class="demo"><b>Prototype states</b><button type="button" data-auth="totp">Two-step code</button><button type="button" data-auth="temp">First sign-in (temporary password, then set-up)</button><button type="button" data-auth="locked">Too many attempts</button><button type="button" data-auth="removed">Admin access removed</button><button type="button" data-auth="suspended">Suspended</button><button type="button" data-auth="expired">Session expired</button><button type="button" data-auth="signin">Sign-in page</button></div>`;
+const PW_RULES = [['len','At least 12 characters', v => v.length >= 12],['common','Not a common or leaked password', v => v.length >= 6 && !/^(password|ona|qwerty|123456|letmein|admin)/i.test(v)],['name','Doesn’t contain your name or email', v => v.length > 0 && !/ife|adebayo/i.test(v)]];
+const pwField = (id, label, auto, hint='') => `<div class="field"><label for="${id}">${label}</label><div class="pw"><input class="input" id="${id}" type="password" autocomplete="${auto}" spellcheck="false"><button class="pwshow" type="button" data-pwshow="${id}" aria-label="Show password" aria-pressed="false">Show</button></div>${hint}</div>`;
+const rulesList = id => `<ul class="pwrules" id="${id}-rules" aria-live="polite">${PW_RULES.map(([k,l]) => `<li data-rule="${k}">${l}</li>`).join('')}</ul>`;
+function authView(){
+  const a = AUTH.state;
+  let c = '';
+  if (['signin','signedout','expired','bad','locked'].includes(a)) c = `
+    ${a === 'signedout' ? `<div class="note blue">${ic('info')}<span>You’re signed out.</span></div>` : ''}
+    ${a === 'expired' ? `<div class="note blue">${ic('info')}<span>Your session ended. Sign in again to go back to where you were.</span></div>` : ''}
+    ${a === 'locked' ? `<div class="note">${ic('lock')}<span><b>Too many attempts.</b> For your safety, sign-in is paused for 15 minutes. If you’ve forgotten your password, ask another admin to reset it.</span></div>` : ''}
+    <div><h1>Sign in</h1></div>
+    <form class="stack" data-auth-form="signin" novalidate>
+      <div class="field"><label for="a-id">Email or phone number</label><input class="input" id="a-id" type="text" inputmode="email" autocomplete="username" spellcheck="false" autocapitalize="off" value="${esc(AUTH.id)}" ${a==='locked'?'disabled':''}></div>
+      ${pwField('a-pw','Password','current-password').replace('spellcheck="false">', a==='locked' ? 'spellcheck="false" disabled>' : 'spellcheck="false">')}
+      <p class="err" id="a-err" role="alert">${a === 'bad' ? 'That email or phone number and password don’t match an admin account.' : ''}</p>
+      <button class="btn" type="submit" ${a==='locked'?'disabled':''}>${a==='locked'?'Try again in 15 minutes':'Sign in'}</button></form>
+    <p class="foot">Forgot your password? Ask another admin to reset it. There’s no sign-up: an admin gives your account access.</p>`;
+  if (a === 'temp') c = `<span class="steps-mini">Step 1 of 3</span><div><h1>Choose your password</h1></div>
+    <p class="lede">You signed in with a temporary password. Choose your own to continue; only you will know it. Next, you’ll set up two-step sign-in.</p>
+    <form class="stack" data-auth-form="newpw" novalidate>${pwField('n-pw','New password','new-password', rulesList('n-pw'))}${pwField('n-pw2','Type it again','new-password')}<p class="err" id="n-err" role="alert"></p><button class="btn" type="submit">Save and continue</button></form>
+    <p class="foot">A password manager is the easiest way to keep a long, unique password.</p>`;
+
+  if (a === 'totp' || a === 'totp-bad') c = `<button class="linkbtn" type="button" data-auth="signin" style="justify-self:start">← Back</button><div><h1>Two-step sign-in</h1></div>
+    <p class="lede">Open your authenticator app and enter the 6-digit code for <b>Ona Admin</b>.</p>
+    <form class="stack" data-auth-form="totp" novalidate><div class="field"><label for="t-c">Code</label><input class="input otp" id="t-c" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"><span class="hint">Any 6 digits but 000000 work in this prototype.</span></div>
+      <p class="err" id="t-err" role="alert">${a === 'totp-bad' ? 'That code didn’t work. Use the newest code, and check your phone sets its time automatically.' : ''}</p><button class="btn" type="submit">Continue</button></form>
+    <p class="foot">No access to your app? <button class="linkbtn" type="button" data-auth="recovery">Use a recovery code</button>. Lost both? Ask another admin to reset your two-step sign-in.</p>`;
+  if (a === 'recovery') c = `<button class="linkbtn" type="button" data-auth="totp" style="justify-self:start">← Use my app instead</button><div><h1>Use a recovery code</h1></div>
+    <p class="lede">Enter one of the recovery codes you saved when you set up two-step sign-in. Each one works once.</p>
+    <form class="stack" data-auth-form="recovery" novalidate><div class="field"><label for="r-c">Recovery code</label><input class="input" id="r-c" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="XXXXX-XXXXX" style="font-family:ui-monospace,Menlo,monospace;letter-spacing:.08em"></div><p class="err" id="r-err" role="alert"></p><button class="btn" type="submit">Continue</button></form>`;
+  if (a === 'enroll') c = `<span class="steps-mini">Step 2 of 3</span><div><h1>Set up two-step sign-in</h1></div>
+    <p class="lede">Every admin signs in with a password <b>and</b> a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password or similar).</p>
+    <ol class="enroll"><li><span>Scan this with your app.</span><div class="qrwrap">${qrSVG()}<div><span class="cap">Or enter this key</span><code class="key">${TOTP_KEY.match(/.{1,4}/g).join(' ')}</code><button class="linkbtn" type="button" data-copy="${TOTP_KEY}" data-what="Set-up key">Copy key</button></div></div></li>
+      <li><span>Enter the 6-digit code it shows.</span><form class="stack" data-auth-form="enroll" novalidate><input class="input otp" id="e-c" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" aria-label="Code from your app"><p class="err" id="e-err" role="alert"></p><button class="btn" type="submit">Turn on two-step sign-in</button></form></li></ol>`;
+  if (a === 'codes') c = `<span class="steps-mini">Step 3 of 3</span><div><h1>Save your recovery codes</h1></div>
+    <p class="lede">If you lose your phone, each of these lets you sign in once. They’re shown <b>only now</b>.</p>
+    <div class="codes">${REC_CODES.map(x => `<code>${x}</code>`).join('')}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" type="button" data-copy="${REC_CODES.join('\n')}" data-what="Recovery codes">${ic('copy')}Copy all</button><button class="btn ghost sm" type="button" data-toast-msg="Downloads ona-admin-recovery-codes.txt">Download .txt</button></div>
+    <p class="lede" style="font-size:13px">Keep them in your password manager or somewhere offline. Not in email or chat.</p>
+    <label class="check"><input type="checkbox" id="c-ok"> I’ve saved my recovery codes</label>
+    <button class="btn" type="button" id="c-go" disabled data-auth-done>Continue to Ona Admin</button>`;
+  if (a === 'removed') c = `<span class="mark" style="background:var(--s-warn-t);color:var(--s-warn)">${ic('lock')}</span><div><h1>Your admin access was removed</h1></div>
+    <p class="lede">You’ve been signed out of Ona Admin, and your admin password no longer works. Your Ona account and the app aren’t affected.</p>
+    <p class="lede" style="font-size:14px">If you think this is a mistake, ask another admin.</p><button class="btn ghost" type="button" data-auth="signin">Back to sign in</button>`;
+  if (a === 'suspended') c = `<span class="mark" style="background:var(--s-blue-t);color:var(--s-blue)">${ic('pause')}</span><div><h1>This account is suspended</h1></div>
+    <p class="lede">It can’t sign in to Ona, including the admin portal. If you think this is a mistake, contact another admin.</p>
+    <button class="btn ghost" type="button" data-auth="signin">Back to sign in</button>`;
+  return `<header class="auth-top"><span class="brand"><span class="strip" aria-hidden="true"><i style="background:#B4532A"></i><i style="background:var(--text)"></i><i style="background:#D9A441"></i></span><span class="word">Ona</span><span class="tag">Admin</span></span></header><main class="auth-main"><div class="auth-card">${c}${DEMO}</div></main><footer class="auth-foot">Everything you look at and change in Ona Admin is recorded in the audit log.</footer>`;
+}
+function showAuth(state){
+  AUTH.state = state; const auth = $('#auth'), app = document.querySelector('.app');
+  $('#dialog-root').innerHTML = '';
+  if (state === 'in'){ auth.hidden = true; app.hidden = false; auth.innerHTML = ''; return; }
+  app.hidden = true; auth.hidden = false; auth.innerHTML = authView();
+  document.title = 'Sign in · Ona Admin';
+  const f = auth.querySelector(state === 'bad' ? '#a-pw' : 'input:not([disabled])');
+  if (f) f.focus({ preventScroll:true }); else { const h = auth.querySelector('h1'); h.setAttribute('tabindex','-1'); h.focus(); }
+}
+function signedIn(){ const back = AUTH.returnTo; AUTH.returnTo = null; AUTH.tries = 0; showAuth('in'); if (back && back !== location.hash) location.hash = back; else route(); toast('Signed in as Ife Adebayo'); }
+function checkRules(inputId){ const v = ($('#'+inputId) || {}).value || '', ul = $('#'+inputId+'-rules'); if (!ul) return true; let ok = true; PW_RULES.forEach(([k,,f]) => { const pass = f(v); ok = ok && pass; ul.querySelector(`[data-rule="${k}"]`).classList.toggle('ok', pass); }); return ok; }
+document.addEventListener('click', e => {
+  const sh = e.target.closest('[data-pwshow]'); if (sh){ const i = $('#'+sh.dataset.pwshow), on = i.type === 'password'; i.type = on ? 'text' : 'password'; sh.textContent = on ? 'Hide' : 'Show'; sh.setAttribute('aria-pressed', String(on)); sh.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); i.focus(); return; }
+  const t = e.target.closest('[data-auth],[data-toast-msg]'); if (!t) return;
+  if (t.dataset.toastMsg){ toast(t.dataset.toastMsg); return; }
+  const v = t.dataset.auth;
+  if (v === 'expired') AUTH.returnTo = location.hash || '#/home';
+  showAuth(v);
+});
+document.addEventListener('submit', e => {
+  const f = e.target.closest('[data-auth-form]'); if (!f) return; e.preventDefault();
+  if (f.dataset.authForm === 'signin'){
+    const id = $('#a-id').value.trim(), pw = $('#a-pw').value; AUTH.id = id;
+    if (!id || !pw){ $('#a-err').textContent = !id ? 'Enter your email or phone number.' : 'Enter your password.'; (!id ? $('#a-id') : $('#a-pw')).focus(); return; }
+    const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Signing in…';
+    setTimeout(() => { if (pw.length < 8){ AUTH.tries++; showAuth(AUTH.tries >= 5 ? 'locked' : 'bad'); } else showAuth('totp'); }, 500);
+  }
+  if (f.dataset.authForm === 'newpw'){
+    const a = $('#n-pw').value, b = $('#n-pw2').value;
+    if (!checkRules('n-pw')) { $('#n-err').textContent = 'Your password needs to meet each rule above.'; $('#n-pw').focus(); return; }
+    if (a !== b) { $('#n-err').textContent = 'The two passwords don’t match.'; $('#n-pw2').focus(); return; }
+    showAuth('enroll'); setTimeout(() => toast('Password saved'), 50);
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'n-pw' || e.target.id === 'c-new') checkRules(e.target.id);
+  if (['t-c','e-c','s-code'].includes(e.target.id)){ const el = e.target; el.value = el.value.replace(/\D/g,'').slice(0,6); if (el.value.length === 6 && el.id !== 's-code') el.form.requestSubmit(); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'c-ok') $('#c-go').disabled = !e.target.checked; });
+document.addEventListener('click', e => { if (e.target.closest('[data-auth-done]')){ signedIn(); setTimeout(() => toast('Two-step sign-in is on'), 50); } });
+document.addEventListener('submit', e => {
+  const f = e.target.closest('[data-auth-form]'); if (!f) return; const k = f.dataset.authForm;
+  if (k === 'totp'){ e.preventDefault(); const v = $('#t-c').value; if (v.length < 6){ $('#t-err').textContent = 'Enter all 6 digits.'; return; } if (v === '000000'){ AUTH.tries++; showAuth(AUTH.tries >= 5 ? 'locked' : 'totp-bad'); return; } signedIn(); }
+  if (k === 'recovery'){ e.preventDefault(); const v = $('#r-c').value.replace(/[^A-Z0-9]/gi,''); if (v.length !== 10){ $('#r-err').textContent = 'Recovery codes are 10 letters and numbers, like ABCDE-12345.'; return; } signedIn(); setTimeout(() => toast('Recovery code used. 7 left: get new ones under Security.'), 50); }
+  if (k === 'enroll'){ e.preventDefault(); const v = $('#e-c').value; if (v.length < 6 || v === '000000'){ $('#e-err').textContent = 'That code didn’t match. Use the newest code your app shows; if it keeps failing, check your phone sets its time automatically.'; return; } showAuth('codes'); }
+});
+
+/* Temporary passwords are made by Ona, never typed by an admin: long, random, shown once. */
+/* Prototype-only TOTP visuals: a set-up key, a QR-like picture and recovery codes. The real ones come from the API. */
+const TOTP_KEY = 'JBSWY3DPEHPK3PXPJ7Q2LMNA';
+const REC_CODES = ['K7Q2M-9TXRA','B4N8W-LP3DE','ZC6YH-2RVQK','T9EF5-MW8NB','Q3JX7-HD4PC','R8LV2-YA6TG','W5KB9-NE3QZ','H2PD6-CX7MU','M6TZ4-FJ9WE','G3AR8-UQ5LY'];
+function qrSVG(){
+  const n = 25, cell = 6, seed = [...TOTP_KEY].reduce((a,c) => a*31 + c.charCodeAt(0) >>> 0, 7); let x = seed; const rnd = () => (x = (x * 1103515245 + 12345) >>> 0) / 4294967296;
+  const finder = (r,c) => [[0,0],[0,n-7],[n-7,0]].some(([fr,fc]) => r >= fr && r < fr+7 && c >= fc && c < fc+7);
+  const fOn = (r,c) => { for (const [fr,fc] of [[0,0],[0,n-7],[n-7,0]]){ if (r >= fr && r < fr+7 && c >= fc && c < fc+7){ const y = r-fr, z = c-fc; return y===0||y===6||z===0||z===6||(y>=2&&y<=4&&z>=2&&z<=4); } } return false; };
+  let rects = ''; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++){ const on = finder(r,c) ? fOn(r,c) : rnd() > .52; if (on) rects += `<rect x="${c*cell}" y="${r*cell}" width="${cell}" height="${cell}"/>`; }
+  return `<svg class="qr" viewBox="-12 -12 ${n*cell+24} ${n*cell+24}" role="img" aria-label="QR code for setting up Ona Admin in your authenticator app"><rect x="-12" y="-12" width="${n*cell+24}" height="${n*cell+24}" fill="#fff"/><g fill="#111">${rects}</g></svg>`;
+}
+const tempPw = () => { const w = ['amber','kola','indigo','raffia','cowrie','adire','brass','talking','woven','palm','lagos','gold']; const r = () => w[Math.floor(Math.random()*w.length)]; return `${r()}-${r()}-${r()}-${Math.floor(1000 + Math.random()*9000)}`; };
+function showTemp(u, pw){
+  dialog({ title:`Temporary password for ${esc(u.name)}`, sub:'Shown once. You can’t see it again after you close this.', confirm:'Done',
+    body:`<div class="temppw"><code id="tp">${esc(pw)}</code><button class="btn ghost sm" type="button" data-copy="${esc(pw)}" data-what="Temporary password">${ic('copy')}Copy</button></div>
+      ${effects([`Give it to ${esc(u.name.split(' ')[0])} privately: in person or on a call. Not in a group chat or email thread.`, 'It works once and expires in 24 hours.', `At first sign-in they choose their own password, so you never know it, and set up two-step sign-in with an authenticator app. They sign in with <b>${esc(u.email || phoneFmt(u.phone))}</b>.`])}`,
+    onConfirm(){}, noCancel:true });
+}
+
+/* appearance */
+function setUI(v){ document.documentElement.dataset.ui = v; document.querySelectorAll('.theme [data-ui]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ui === v))); try { localStorage.setItem('ona-admin:ui', v); } catch(e){} }
+let saved = 'system'; try { saved = localStorage.getItem('ona-admin:ui') || 'system'; } catch(e){}
+setUI(saved);
+if (location.hash) route(); else showAuth('signin');
+window.addEventListener('hashchange', () => { if (AUTH.state !== 'in') showAuth('in'); });
+})();
+</script>
+</body>
+</html>

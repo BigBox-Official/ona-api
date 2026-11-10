@@ -1,5 +1,7 @@
 # Design sync: DESIGN.md v1.8.1 → v1.9.1 (9 Nov 2026)
 
+> **Status, 10 Nov 2026:** items 1–8 and 10–16 and 18 shipped (see BUILD-PLAN M8 and M9). Item 9 is waiting on the image only (the `og` block shipped). Item 18's routes live under `/api/v1/admin/auth`, not `/auth/admin`.
+
 What the API needs so it matches the design. Checked against the code and `docs/API-SPEC.md` as of today. Work it as **milestone 8**: fold the items into `BUILD-PLAN.md`, update `API-SPEC.md` as each one ships, and stop and ask where a choice is marked **(decide)**.
 
 Already matching (no work): Edit guest PATCH semantics and `409 REMOVES_REPLIES` (DESIGN §17.5); The day keeps the couple's order (§19.6); approval gating and "your guest was approved" pushes; duplicates hidden from contributors; account deletion restore and co-host handover; retention reminders, purge and `guestSummary` (it already has invited / attending / declined parties and adults / children per event, plus top songs, which is all the past-wedding screen needs); the opened beacon skips every signed-in request, contributors included; `UNTRACED_PATHS` already matches guest paths with or without `/api`.
@@ -91,3 +93,96 @@ Today the look lives on Wedding (with `themeOverride`/`paletteOverride` on Invit
 
 ### Suggested order
 1, 12 (quick), 2, 4 + 5, 6, 3, 10, 11, 8, then 7 and 9 once the file storage and Next.js decisions are made.
+
+---
+
+## Follow-ups from DESIGN v1.9.3 (10 Nov 2026)
+Found while matching the design to what M8 built. Small; work them as M8b.
+
+## 13. Switcher stat after the purge
+`GET /weddings` gives a host "0 of 0" once the guests are deleted. For a purged past wedding, return `stat: { came }` from `guestSummary` (adults + children on the last event, or across events; **decide**) plus `purged: true`, so the row reads "212 came" or "Summary only".
+
+## 14. Keepsake job details
+- **A failed render shouldn't use up one of the 5 a day.** Otherwise a Gotenberg outage locks the couple out until tomorrow. **(decide)**
+- `GET …/keepsakes/:jobId` returns `expiresAt`, so Save to Files can say the copy has expired instead of a dead link failing (skip if it's already there).
+- The `429` for the daily limit uses the copy "You've made 5 keepsakes today. Try again tomorrow."
+
+## 15. Suspension messages (DESIGN §19.18)
+- **(decide)** `suspendedReason` stays internal (admins only), and users see a fixed message. Recommended over a second user-facing field for v1.
+- `GET /weddings` carries `suspended`, so the switcher can mark the wedding "Paused".
+- Copy:
+  - `ACCOUNT_SUSPENDED`: "Your account is paused. If you think this is a mistake, contact us."
+  - `WEDDING_SUSPENDED`: "This wedding is paused by Ona, so nothing can be changed. Contact us if you think this is a mistake."
+
+## 16. Ended guest page: visual pass
+Designed (DESIGN §19.17, `prototypes/ona-keepsake.html`): replace the placeholder styles. The page model stays as it is (names, date, message, greeting, look). The fallback message is "Thank you for celebrating with us." Add "Made with Ọ̀nà" linking to ona.app at the foot. Also restyle the 404 page to the "Invitation not available" design (DESIGN §19.16): same page, same status and same size for every dead link.
+
+## 17. Not the API's, tracked here so nothing is lost
+- Preview image (item 9): waits for the Next.js decision.
+- Admin portal: Angular, repo `ona-admin` (decided 10 Nov 2026). Designed: DESIGN §19.19, `docs/reference/ona-admin.html`. A few API gaps turned up against the design and were built with M9 (deletion preview, replies split, keepsakes list, reason length, `ended`).
+
+## 18. Admin sign-in: email or phone + password (DESIGN §19.19, 10 Nov 2026)
+Replaces phone-code sign-in for the portal. **The password is an admin-only credential**: only admins have one, it opens the admin portal only, and the apps keep phone / Apple / Google.
+
+**Model:** `AdminCredential { userId (unique), passwordHash (argon2id), temporary, expiresAt?, setByUserId, changedAt, failedAttempts, lockedUntil? }`.
+- It's a separate table, not a sign-in identity, so it never counts towards "can't remove the last sign-in method".
+- `Session.method` records `phone | apple | google | admin_password`.
+
+**Sign-in:** `POST /auth/admin/sign-in { identifier, password, deviceName, deviceId? }`.
+- `identifier` is an email (case-insensitive) or a phone number (normalised like the rest of the API).
+- Success returns tokens, with `mustChangePassword: true` when the password is temporary.
+- **One error for every failure:** `401 INVALID_CREDENTIALS`, "That email or phone number and password don't match an admin account." That covers an unknown account, a non-admin, no credential and a wrong password. Compare against a dummy hash when there's no credential, so response timing doesn't give it away.
+- `403 ACCOUNT_SUSPENDED` only after a correct password.
+- **Lockout:** 5 failures per identifier → `429 SIGN_IN_LOCKED` with `retryAfter` (15 min). The identifier key is hashed and works whether or not it exists. Add a per-IP limit and a Redis-backed check that fails closed.
+- **Temporary password:** it works once and expires after 24 hours. Its session can only call `POST /auth/admin/password` until it's changed (`403 PASSWORD_CHANGE_REQUIRED` elsewhere).
+
+**Admin routes accept only `admin_password` sessions** (`403 ADMIN_PASSWORD_SIGN_IN` otherwise). An admin's app session (phone, Apple, Google) can't reach `/admin`. This settles the old "(decide)".
+
+**Own password:** `POST /auth/admin/password { currentPassword?, newPassword }`.
+- `currentPassword` is required unless the session is a temporary-password one.
+- Rules: at least 12 characters, no maximum under 64, not in a bundled common or leaked password list (no third-party call), and not containing the account's name or email. No composition rules.
+- It ends the admin's other admin sessions.
+
+**Making and removing admins:**
+- `PATCH /admin/users/:id/role { role: 'ADMIN' }`:
+  - needs an email or phone on the account (`409 ADMIN_NEEDS_CONTACT`)
+  - if there's no credential, the server **generates** a temporary password and returns it **once** in the response as `temporaryPassword`; it's never stored in plain text, logged, or retrievable again
+  - an admin can't choose it
+- `POST /admin/users/:id/admin-password/reset` (another admin only; `409 CANNOT_ACT_ON_SELF` for yourself): makes a new temporary password, ends all their admin sessions, and returns it once. Audit `user.admin_password_reset`.
+- **Demotion** (`role: 'USER'`), in one transaction:
+  - **delete the AdminCredential**
+  - end every `admin_password` session (denylisted, through `SessionsService`)
+  - clear lockout state
+  - audit `user.role_changed` with `passwordRemoved: true`
+  - their app sessions are untouched
+- **Admin detail** returns `adminPassword: { state: 'set' | 'temporary' | 'none', changedAt?, expiresAt?, setByUserId? }` and never the hash.
+- **Logs:** never log a password, temporary or not. Make sure `redact()` and Observe both mask `password`, `newPassword`, `currentPassword` and `temporaryPassword`.
+
+**Admin sessions:** shorter than the apps'. Proposed: refresh tokens last 12 hours (absolute) with a 30-minute idle timeout, so a forgotten browser tab doesn't stay signed in to every guest list.
+
+**The first admin:** set by hand, as now, plus a one-off script (`npm run admin:set-password -- <userId>`) that prints a temporary password. That's also the way back in if every admin is locked out.
+
+**Two-step sign-in with an authenticator app (TOTP), required for every admin** (decided 10 Nov 2026; DESIGN §19.19)
+- **Model:**
+  - `AdminCredential` gains `totpSecret` (encrypted at rest with AES-256-GCM, key from env, never returned after set-up), `totpEnabledAt`, `totpLastStep` (blocks reuse of a code).
+  - `AdminRecoveryCode { credentialId, codeHash, usedAt? }`, ×10. Codes are random and 50-bit; SHA-256 is enough since they're high-entropy.
+- **TOTP:** RFC 6238, SHA-1, 6 digits, 30 seconds (what every authenticator app supports). Accept ±1 step for clock drift, and reject a step at or before `totpLastStep`.
+  - otpauth URI: `otpauth://totp/Ona%20Admin:<email or phone>?secret=…&issuer=Ona%20Admin`.
+  - One small dependency (`otplib` or similar), or about 40 lines of HMAC code.
+- **Sign-in becomes two calls:**
+  - `POST /auth/admin/sign-in` no longer returns tokens. After a correct password it returns `{ next: 'totp' | 'change_password' | 'enroll', challengeToken }`. The challenge is single-use, lasts 5 minutes, and is bound to the user and device.
+  - `POST /auth/admin/sign-in/totp { challengeToken, code }` returns tokens.
+  - `POST /auth/admin/sign-in/recovery { challengeToken, recoveryCode }` returns tokens plus `recoveryCodesLeft`. It marks the code used, emails the admin, and audits `user.recovery_code_used`.
+  - Wrong codes share the identifier's lockout (5 → 15 minutes), with the same generic error style: `401 INVALID_CODE`.
+- **Enrolment** (first sign-in, after a reset, and existing admins at next sign-in):
+  - `POST /auth/admin/totp/setup { challengeToken }` → `{ otpauthUri, secret }` (pending until confirmed)
+  - `POST /auth/admin/totp/confirm { challengeToken, code }` → `{ recoveryCodes: [10] }` **once**, then tokens
+  - The temporary-password flow is: sign-in → `next: change_password` → `POST /auth/admin/password` → `next: enroll` → set up and confirm → tokens. No admin session exists until all three are done.
+- **Self-service (signed in):**
+  - `GET /auth/admin/security` → `{ passwordChangedAt, totpEnabledAt, recoveryCodesLeft }`
+  - `POST /auth/admin/recovery-codes { password, code }` → 10 new codes once; the old ones are deleted
+  - `POST /auth/admin/totp/replace` (`{ password }` → pending secret, then `{ code }` from the new phone to confirm; the old secret dies on confirm)
+- **Admin action:** `POST /admin/users/:id/admin-2fa/reset` (not on yourself) clears the secret and codes, ends their admin sessions, and audits `user.admin_2fa_reset`. Their next sign-in goes to `next: enroll`. The admin detail's `adminPassword` gains `twoStep: { state: 'on' | 'pending', enabledAt?, recoveryCodesLeft? }`.
+- **Demotion** deletes the credential with its TOTP secret and recovery codes, in the same transaction as before.
+- **Never log** codes, secrets, recovery codes or otpauth URIs. Add them to `redact()` and Observe's masks (`code`, `recoveryCode`, `secret`, `otpauthUri`, `recoveryCodes`).
+- **The first-admin script** prints a temporary password. The admin enrols at first sign-in, so there's no TOTP secret on the server console.

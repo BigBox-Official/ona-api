@@ -12,6 +12,7 @@ import {
 import { ApiDoc } from '@common/decorators/api/api.decorator';
 import { CurrentUser } from '@common/decorators/current-user/current-user.decorator';
 import { DeleteMeDto } from '@domains/global/users/dto/delete-me.dto';
+import { DeletionPreviewWeddingEntity } from '@domains/global/users/entities/deletion-preview.entity';
 import type { AuthUser } from '@utils/types/auth-user.type';
 import { AdminBaseController } from '../admin-base.controller';
 import { SuspendDto } from '../dto/suspend.dto';
@@ -21,7 +22,9 @@ import { ChangeRoleDto } from './dto/change-role.dto';
 import {
   AdminUserDetailEntity,
   AdminUserEntity,
+  RoleChangedEntity,
   SignedOutEntity,
+  TemporaryPasswordEntity,
 } from './entities/admin-user.entity';
 
 @Controller('users')
@@ -56,8 +59,8 @@ export class AdminUsersController extends AdminBaseController {
   @ApiDoc({
     summary: 'Make an account an admin, or a user again',
     description:
-      'Not your own. Only an active account can be made an admin; it takes effect at their next token refresh. A demotion applies at once.',
-    type: AdminUserDetailEntity,
+      'Not your own. Making an admin needs an active account with an email or phone (`409 ADMIN_NEEDS_CONTACT`) and returns `temporaryPassword` once: they sign in to Ona Admin with it, choose their own, then set up two-step. Removing an admin deletes their admin password and two-step set-up and ends their Ona Admin sessions at once; their app sign-in is untouched.',
+    type: RoleChangedEntity,
   })
   changeRole(
     @CurrentUser() admin: AuthUser,
@@ -65,6 +68,47 @@ export class AdminUsersController extends AdminBaseController {
     @Body() dto: ChangeRoleDto,
   ) {
     return this.users.changeRole(admin, id, dto.role);
+  }
+
+  @Post(':id/admin-password/reset')
+  @ApiDoc({
+    summary: 'Reset another admin’s password',
+    description:
+      'A new temporary password, returned once, and every Ona Admin session they have ends. Two-step stays set up. Not your own (`409 CANNOT_ACT_ON_SELF`); admins only (`409 NOT_AN_ADMIN`). Audit: `user.admin_password_reset`.',
+    status: 200,
+    type: TemporaryPasswordEntity,
+  })
+  resetAdminPassword(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.users.resetAdminPassword(admin, id);
+  }
+
+  @Post(':id/admin-2fa/reset')
+  @ApiDoc({
+    summary: 'Reset another admin’s two-step sign-in',
+    description:
+      'For a lost phone and lost recovery codes: both stop working, their Ona Admin sessions end, and they set it up again at their next sign-in. Check it’s really them first. Not your own. Audit: `user.admin_2fa_reset`.',
+    status: 204,
+  })
+  resetTwoStep(
+    @CurrentUser() admin: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.users.resetTwoStep(admin, id);
+  }
+
+  @Get(':id/deletion-preview')
+  @ApiDoc({
+    summary: 'What deleting this account would do to each wedding',
+    description:
+      'The same as `GET /me/deletion-preview`, from the same rule `DELETE /admin/users/:id` uses: `transfers` (to `successorName`, the co-host who joined first), `offline`, or `leaves`.',
+    type: DeletionPreviewWeddingEntity,
+    isArray: true,
+  })
+  deletionPreview(@Param('id', ParseUUIDPipe) id: string) {
+    return this.users.deletionPreview(id);
   }
 
   @Post(':id/suspend')

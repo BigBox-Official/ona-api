@@ -94,7 +94,7 @@ export const API_DOCUMENTS: ApiDocument[] = [
     path: 'admin-api-docs',
     title: 'Ona Admin API',
     description:
-      'For the admin portal: platform admin routes (ADMIN role), plus sign-in, the account and health. Guide: docs/ADMIN-API.md.',
+      'For the admin portal: Ona Admin sign-in (password, then an authenticator code), the platform admin routes, the account (/me) and health. Guide: docs/ADMIN-API.md.',
     modules: [...ADMIN_MODULES, ...ACCOUNT_MODULES],
     signedIn: true,
   },

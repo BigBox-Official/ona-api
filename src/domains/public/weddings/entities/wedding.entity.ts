@@ -57,6 +57,18 @@ export class WeddingStatEntity {
     description: 'Contributor: how many they may add; null for no limit',
   })
   quota?: number | null;
+
+  @ApiPropertyOptional({
+    description:
+      'True once the retention purge has deleted the guests: no replied/invited/added any more. Show "212 came" (came) for hosts, "Summary only" otherwise.',
+  })
+  purged?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Purged, hosts only: people who came to the biggest event (from the stored summary)',
+  })
+  came?: number;
 }
 
 /** A contributor's "My guests" header (DESIGN §19.14). */

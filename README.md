@@ -18,6 +18,8 @@ npm run start:dev
 
 The API runs on `http://localhost:3000`, with `/api/health` and Swagger (not in production) at `/api-docs` for the couple's apps, `/admin-api-docs` for the admin portal and `/guest-api-docs` for the guest invite.
 
+To sign in to the admin portal, make an admin first: sign in to the app once (any method), then `npm run admin:set-password -- <your email or phone>` prints a temporary password. The first sign-in asks for your own password and an authenticator app (`docs/ADMIN-API.md` §1).
+
 ## Checks
 
 ```bash

@@ -9,6 +9,13 @@ import {
   type CryptoKey,
 } from 'jose';
 import request from 'supertest';
+import { AdminCredentialsService } from '../../src/domains/admin/auth/admin-credentials.service';
+import { hashPassword } from '../../src/domains/admin/auth/utils/password-hash';
+import {
+  currentStep,
+  newTotpSecret,
+  totpCode,
+} from '../../src/domains/admin/auth/utils/totp';
 import { AppModule } from '../../src/app.module';
 import { setupApp } from '../../src/app.setup';
 import { IDENTITY_JWKS } from '@domains/global/auth/services/identity-tokens.service';
@@ -256,5 +263,93 @@ export async function signInWithPhone(
     access,
     userId: user.id,
     auth: { Authorization: `Bearer ${access}` },
+  };
+}
+
+export const ADMIN_TEST_PASSWORD = 'correct-horse-battery-staple-42';
+
+export interface SignedInAdmin extends SignedIn {
+  refresh: string;
+  sessionId: string;
+  totpSecret: string;
+}
+
+/**
+ * The current code for an admin's authenticator. Clears the replay guard
+ * first, so a test can sign the same admin in twice within 30 seconds.
+ */
+export async function currentAdminCode(
+  ctx: TestContext,
+  userId: string,
+  secret: string,
+): Promise<string> {
+  await ctx.db.adminCredential.update({
+    where: { userId },
+    data: { totpLastStep: null },
+  });
+  return totpCode(secret, currentStep());
+}
+
+/**
+ * An admin with a password and two-step already set up, signed in to Ona Admin
+ * through the API (password, then code). The account is made with a phone
+ * code first, as an app user would be; the set-up is written directly, since
+ * the first-time flow has its own tests.
+ */
+export async function signInAsAdmin(
+  ctx: TestContext,
+  phone: string,
+): Promise<SignedInAdmin> {
+  const app = await signInWithPhone(ctx, phone);
+  const credentials = ctx.app.get(AdminCredentialsService);
+  const existing = await ctx.db.adminCredential.findUnique({
+    where: { userId: app.userId },
+  });
+  let totpSecret = existing?.totpSecret
+    ? credentials.open(existing.totpSecret)
+    : '';
+  if (!totpSecret) {
+    totpSecret = newTotpSecret();
+    await ctx.db.user.update({
+      where: { id: app.userId },
+      data: { role: 'ADMIN' },
+    });
+    await ctx.db.adminCredential.upsert({
+      where: { userId: app.userId },
+      create: {
+        userId: app.userId,
+        passwordHash: await hashPassword(ADMIN_TEST_PASSWORD),
+        temporary: false,
+        totpSecret: credentials.seal(totpSecret),
+        totpEnabledAt: new Date(),
+      },
+      update: {},
+    });
+  }
+
+  const start = await ctx
+    .http()
+    .post('/api/v1/admin/auth/sign-in')
+    .send({ identifier: phone, password: ADMIN_TEST_PASSWORD })
+    .expect(200);
+  const res = await ctx
+    .http()
+    .post('/api/v1/admin/auth/sign-in/totp')
+    .send({
+      challengeToken: start.body.data.challengeToken,
+      code: await currentAdminCode(ctx, app.userId, totpSecret),
+    })
+    .expect(200);
+  const { access, refresh } = res.body.data as {
+    access: string;
+    refresh: string;
+  };
+  return {
+    access,
+    refresh,
+    sessionId: refresh.split('.')[0],
+    userId: app.userId,
+    auth: { Authorization: `Bearer ${access}` },
+    totpSecret,
   };
 }

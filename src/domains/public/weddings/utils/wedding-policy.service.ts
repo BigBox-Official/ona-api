@@ -34,7 +34,7 @@ export const weddingSuspended = () =>
   new ForbiddenException({
     code: 'WEDDING_SUSPENDED',
     message:
-      "This wedding has been suspended, so it can't be changed. Contact Ona support to find out more.",
+      'This wedding is paused by Ona, so nothing can be changed. Contact us if you think this is a mistake.',
   });
 
 const FORBIDDEN_MESSAGES: Record<WeddingAction, string> = {

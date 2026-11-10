@@ -1924,6 +1924,8 @@ textarea.input {
   text-align: center;
 }
 .unlock .hero-band {
+  /* In the grid's first row, not over it as on the hero. */
+  position: relative;
   height: 64px;
 }
 .unlock-card {
@@ -1947,20 +1949,64 @@ textarea.input {
   width: 100%;
 }
 
-/* After the event: the thank-you page */
-.ended .emblem {
-  width: 72px;
-  height: 72px;
+/* After the event: the thank-you page (DESIGN §19.17), signed like a card */
+.ended .unlock-card {
+  gap: var(--s3);
 }
-.ended-for {
-  font-size: 15px;
+.ended-ring {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--gold);
+  font: italic 400 19px/1 var(--f-display);
+  margin-bottom: 4px;
+}
+.ended .names {
+  font-size: calc(46px * var(--names-scale));
+  line-height: 1.05;
+}
+.ended .names .amp {
+  display: inline;
+  margin: 0 0.15em;
+}
+.ended-when {
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ended-rule {
+  width: 96px;
+  height: 8px;
+  margin: 6px 0;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--gold) 0 6px,
+    transparent 6px 9px
+  );
+}
+.ended-dear {
+  font: italic 300 17px/1.4 var(--f-display);
+  margin-top: 4px;
 }
 .ended-thanks {
-  font-family: var(--f-display);
-  font-size: 20px;
-  line-height: 1.4;
+  font: italic 300 19px/1.55 var(--f-display);
+  max-width: 300px;
   white-space: pre-line;
 }
-.ended .hint {
-  margin-top: 0;
+.ended-sig {
+  font-family: var(--f-names);
+  font-style: var(--names-it);
+  font-size: calc(28px * var(--names-scale));
+  margin-top: 2px;
+}
+.ended-made {
+  margin-top: 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ended-made a {
+  color: inherit;
 }

@@ -8,6 +8,7 @@ import type { GuestPage } from '../../pages/guest-pages.service';
 import {
   colourName,
   DRESS_PALETTES,
+  eventLabel,
   sectionReady,
   type InvitationContent,
   type ToggleSectionKey,
@@ -19,6 +20,7 @@ import {
   fullDate,
   groupDigits,
   initial,
+  longDate,
   money,
   numericDate,
   shortDate,
@@ -921,9 +923,12 @@ function lockedPage(
 }
 
 /**
- * After the event: the names, the date and the couple's thank-you, with no
- * RSVP and no script. Behind an unentered code, only the names, as the code
- * screen would show.
+ * After the event (DESIGN §19.17): signed like a card, in the invitation's
+ * look. Their monogram, "With thanks", the names, the event and date, then on
+ * a personal link the greeting the couple typed, their message and their names
+ * again. No RSVP, no details and no script. Behind an unentered code, only the
+ * names, as the code screen would show. Doesn't link to other events: another
+ * event's open link may be private.
  */
 function endedPage(model: InvitePageModel): string {
   const { snapshot } = model;
@@ -932,28 +937,29 @@ function endedPage(model: InvitePageModel): string {
     (!model.locked && snapshot.content.thanks.message) ||
     'Thank you for celebrating with us.';
   const { title, description } = model.og;
-  const monogram = `${initial(snapshot.nameA)}&${initial(snapshot.nameB)}`;
   return (
     '<!doctype html>' +
     html`<html ${rootAttributes(snapshot)}>
       ${head(model, title, description)}
       <body class="locked-body">
-        ${sharedDefs(monogram)}
         <main class="unlock ended">
           ${WEAVE_BAND}
           <div class="unlock-card">
-            <svg class="emblem" viewBox="0 0 120 120" aria-hidden="true">
-              <use href="#em-${snapshot.emblem}" />
-            </svg>
+            <span class="ended-ring" aria-hidden="true"
+              >${initial(snapshot.nameA)}&amp;${initial(snapshot.nameB)}</span
+            >
             <p class="eyebrow">With thanks</p>
             ${namesHeading(snapshot)}
-            ${date ? html`<p class="date-line"><span>${fullDate(date)}</span></p>` : ''}
-            ${model.greeting ? html`<p class="ended-for">For <b>${model.greeting}</b></p>` : ''}
+            ${date ? html`<p class="ended-when">${eventLabel(snapshot.event)} · ${longDate(date)}</p>` : ''}
+            <span class="ended-rule" aria-hidden="true"></span>
+            ${model.greeting ? html`<p class="ended-dear">Dear ${model.greeting},</p>` : ''}
             <p class="ended-thanks">${thanks}</p>
-            <p class="hint">
-              This celebration has passed, so replies are closed.
+            <p class="ended-sig" aria-hidden="true">
+              ${snapshot.nameA} &amp; ${snapshot.nameB}
             </p>
-            <p class="made">Invitation made with <b>Ọ̀nà</b></p>
+            <p class="ended-made">
+              Made with <a href="https://ona.app" rel="noopener">Ọ̀nà</a>
+            </p>
           </div>
         </main>
       </body>

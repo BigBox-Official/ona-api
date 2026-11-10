@@ -355,7 +355,10 @@ describe('Guest book keepsake (e2e)', () => {
     // Refused requests don't count; five made ones do.
     for (let i = 0; i < 5; i++) await request().expect(202);
     const limited = await request().expect(429);
-    expect(limited.body.code).toBe('TOO_MANY_REQUESTS');
+    expect(limited.body).toMatchObject({
+      code: 'TOO_MANY_REQUESTS',
+      message: "You've made 5 keepsakes today. Try again tomorrow.",
+    });
   });
 
   it('says it failed when the PDF can’t be made, and keeps no file', async () => {
@@ -368,6 +371,9 @@ describe('Guest book keepsake (e2e)', () => {
       downloadUrl: null,
     });
     expect((await ctx.db.keepsake.findFirstOrThrow()).fileKey).toBeNull();
+    // A failure on our side doesn't use up one of the day's five.
+    for (let i = 0; i < 5; i++) await request().expect(202);
+    await request().expect(429);
   });
 
   it('deletes the file when the download expires, and with the guests at the purge', async () => {

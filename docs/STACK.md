@@ -9,6 +9,7 @@ Status: **decided** · 2026-11-06 · Owner: Niel
 | Couple app (iOS, Android) | **React Native + Expo** | TypeScript end to end with NestJS, EAS builds and OTA updates, native modules we need (Apple/Google sign-in, contacts, notifications, sharing). |
 | Couple web app (dashboard + builder) | **Angular** | Niel's strongest stack; best fit for desktop tables, filters and forms. Accepted cost: two host UIs. |
 | Guest invite page | **NestJS renders HTML + a small Vite-built TS bundle** | One template, per-guest preview tags in the same request, tiny JS, no extra framework. The locked prototype ports almost 1:1. |
+| Admin portal (Ona staff) | **Angular, repo `ona-admin`** (decided 10 Nov 2026) | Same stack as the couple web app; generates its SDK from `/admin-api-docs`. API guide: `ona-api/docs/ADMIN-API.md`. Design: DESIGN §19.19. |
 | API | **NestJS** | Already decided. |
 
 Rejected:
@@ -30,6 +31,7 @@ Separate repos, chosen over a monorepo to keep stock Expo and stock Angular CLI 
 | `ona-api` | NestJS API, `InviteRender` module, `invite/` (template, CSS, TS entry for opening, music and RSVP; built with Vite) | Publishing `openapi.json` on every release (CI artifact + `@ona/contract`) |
 | `ona-web` | Angular dashboard + builder | Generating its own TS client from `openapi.json` |
 | `ona-app` | Expo couple app (iOS, Android) | Generating its own TS client from `openapi.json` |
+| `ona-admin` | Angular admin portal for Ona staff | Generating its own TS client from `/admin-api-docs/swagger/api-json`; tokens from `@ona/tokens` |
 | `ona-shared` | `@ona/tokens`, `@ona/domain` | GitHub Packages (private npm), versioned with Changesets |
 
 - **`@ona/domain`:** plain TS with no framework imports. RSVP status logic, filters and matching, headcount and seat counting, CSV column presets, phone and paste parsing, validation messages, copy strings. Used by both clients and the API. Unit-tested once. Keep it small and stable, because every change means a publish.

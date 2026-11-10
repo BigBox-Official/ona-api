@@ -34,3 +34,9 @@ export const accountPurged = () =>
 /** The UUID format, for searches that may be an exact id. */
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const notAnAdmin = () =>
+  new ConflictException({
+    code: 'NOT_AN_ADMIN',
+    message: "This account isn't an admin, so it has no Ona Admin password.",
+  });

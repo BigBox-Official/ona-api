@@ -1,8 +1,18 @@
-import { html } from './html';
+import { html, raw } from './html';
+
+// Ona's own woven strips: the page has no couple to borrow a look from.
+const MARK = raw(
+  '<span class="mark" aria-hidden="true"><i style="background:#B4532A"></i><i style="background:#1F1B16"></i><i style="background:#D9A441"></i><i style="background:#E9DFCC"></i><i style="background:#7A8B6F"></i></span>',
+);
+const BRAND = raw(
+  '<span class="brand"><span class="mark small" aria-hidden="true"><i style="background:#B4532A"></i><i style="background:#1F1B16"></i><i style="background:#D9A441"></i></span>Ona</span>',
+);
 
 /**
- * A plain page for a link that doesn't lead anywhere. It never says whether the
- * link once worked, was removed or never existed.
+ * A page for a link that doesn't lead anywhere (DESIGN §19.16), in Ona's own
+ * look and always light. Fully static, with no third-party fonts: every dead
+ * link gets the same bytes, so it never says whether the link once worked,
+ * was removed or never existed.
  */
 export function statusPage(title: string, message: string): string {
   return (
@@ -13,6 +23,7 @@ export function statusPage(title: string, message: string): string {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="referrer" content="no-referrer" />
         <meta name="robots" content="noindex, nofollow" />
+        <meta name="color-scheme" content="light" />
         <title>${title} · Ona</title>
         <style>
           body {
@@ -23,53 +34,83 @@ export function statusPage(title: string, message: string): string {
             background: #faf6ee;
             color: #1f1b16;
             font:
-              16px/1.6 'Segoe UI',
+              15px/1.55 Manrope,
+              'Segoe UI',
               system-ui,
               -apple-system,
               sans-serif;
-            padding: 24px;
+            padding: 24px 16px;
           }
           main {
-            max-width: 420px;
+            max-width: 340px;
             text-align: center;
             display: grid;
-            gap: 12px;
+            justify-items: center;
+            gap: 14px;
+          }
+          .mark {
+            display: flex;
+            gap: 4px;
+            height: 34px;
+          }
+          .mark i {
+            width: 9px;
+            border-radius: 2px;
+          }
+          .mark.small {
+            height: 18px;
+            gap: 3px;
+          }
+          .mark.small i {
+            width: 5px;
           }
           h1 {
             font:
-              400 30px/1.2 'Iowan Old Style',
+              400 26px/1.2 Fraunces,
+              'Iowan Old Style',
               'Palatino Linotype',
               Georgia,
               serif;
-            margin: 0;
+            margin: 6px 0 0;
+            text-wrap: balance;
           }
           p {
             margin: 0;
+            max-width: 280px;
             color: #6e6358;
           }
-          b {
-            color: #9a4421;
-            font-weight: 700;
-            letter-spacing: 0.18em;
-            text-transform: uppercase;
-            font-size: 12px;
+          .brand {
+            font:
+              400 18px Fraunces,
+              'Iowan Old Style',
+              Georgia,
+              serif;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 22px;
           }
         </style>
       </head>
       <body>
         <main>
-          <b>Ona</b>
+          ${MARK}
           <h1>${title}</h1>
           <p>${message}</p>
+          ${BRAND}
         </main>
       </body>
     </html>`.value
   );
 }
 
+/**
+ * Every dead link: mistyped, removed, unpublished, suspended, or a token that
+ * matches nothing. Never names a reason; each would tell a stranger something.
+ */
 export const LINK_NOT_WORKING = statusPage(
-  "This link isn't working",
-  'Ask the couple to send you the invitation again.',
+  "This invitation isn't available",
+  'The link may be mistyped, or it may have changed. Ask whoever sent it to you for a new one.',
 );
 
 export const SERVER_TROUBLE = statusPage(

@@ -730,29 +730,37 @@ describe('Auth (e2e)', () => {
       await ctx.http().get('/api/v1/probe-admin').expect(401);
     });
 
-    it('lets platform admins in from their next refresh', async () => {
+    it('carries a role change at the next refresh, but never lets an app session into admin routes', async () => {
       const { access, refresh, user } = await signInPhone();
       await ctx.db.user.update({
         where: { id: user.id },
         data: { role: 'ADMIN' },
       });
       // The role travels in the token, so the old one still says USER.
-      await ctx
+      const before = await ctx
         .http()
         .get('/api/v1/probe-admin')
         .set(bearer(access))
         .expect(403);
+      expect(before.body.code).toBe('FORBIDDEN');
 
       const res = await ctx
         .http()
         .post('/api/v1/auth/refresh')
         .send({ refresh })
         .expect(200);
-      await ctx
+      const fresh = res.body.data.access as string;
+      const claims = JSON.parse(
+        Buffer.from(fresh.split('.')[1], 'base64url').toString(),
+      ) as Record<string, unknown>;
+      expect(claims.role).toBe('ADMIN');
+      // Admin routes want an Ona Admin session (password and code).
+      const after = await ctx
         .http()
         .get('/api/v1/probe-admin')
-        .set(bearer(res.body.data.access as string))
-        .expect(200);
+        .set(bearer(fresh))
+        .expect(403);
+      expect(after.body.code).toBe('ADMIN_PASSWORD_SIGN_IN');
     });
 
     it('never lets a client set its own role', async () => {

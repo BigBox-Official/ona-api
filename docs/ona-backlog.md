@@ -14,7 +14,13 @@ _Last updated: 1 Nov 2026_
 - [x] DESIGN.md with the locked guest-side decisions
 - [x] Couple dashboard IA, status colours and components (DESIGN.md §17 v1.3) and prototype (`prototypes/ona-host-dashboard.html`)
 - [x] Invitation builder and couple app designed (DESIGN.md §19 v1.5, `prototypes/ona-app.html`)
-- [ ] Builder: decide pricing for the paywall slot, and whether each invitation can have its own look
+- [ ] Builder: decide pricing for the paywall slot
+- [x] Each invitation has its own look, name style, music and emblem; wedding details save instantly (decided 9 Nov 2026, DESIGN.md §19.13)
+- [ ] **API:** move look, name style, music and emblem onto Invitation (draft + snapshot); serve names, slug and currency live (out of the snapshot) and purge cached guest pages on a name change (DESIGN.md §19.13)
+- [ ] **API:** `GET /weddings` with next event date and reply counts for the wedding switcher (DESIGN.md §19.14)
+- [x] Wedding switcher, contributor app and helper-invite account states designed (DESIGN.md §19.14, §17.7a)
+- [ ] **API:** past weddings: read-only after last event + 7 days (`409 WEDDING_ENDED`), ended invitation page (thank-you, RSVP closed; personal links resolve to it after the purge), `WeddingMember.hiddenAt` for "Remove from my weddings" (DESIGN.md §19.17)
+- [ ] Guest page: open-link "This number has already replied" state, and the `og:image` preview (DESIGN.md §19.16), when guest-side work reopens
 - [ ] Builder: long-press drag to reorder list items (not prototyped)
 - [ ] Check all three name styles (Great Vibes, Pinyon Script, Fraunces italic) with Yoruba diacritics on real Android and iPhone
 - [x] Name style picker in the builder (DESIGN.md §4.3)
@@ -129,7 +135,7 @@ _Last updated: 1 Nov 2026_
 - [ ] Invitation **version history** for hosts
 
 ## Couple keepsakes
-- [ ] **Guest book keepsake (PDF).** A designed PDF of the guest book after the wedding: who came to each event, the notes guests wrote, the song requests, in the couple's theme and name style. A memento, not the data export (that stays JSON for portability). Build it before the retention purge deletes guests, and remind couples to save it alongside the guest-list download. Possible paid feature. (Niel, 8 Nov 2026)
+- [ ] **Guest book keepsake (PDF)** (designed 9 Nov 2026: DESIGN.md §19.15, `prototypes/ona-keepsake.html`; build next). A designed PDF of the guest book after the wedding: who came to each event, the notes guests wrote, the song requests, in the couple's theme and name style. A memento, not the data export (that stays JSON for portability). Build it before the retention purge deletes guests, and remind couples to save it alongside the guest-list download. Possible paid feature. (Niel, 8 Nov 2026)
 
 ## Monetisation (designed, not built)
 - [ ] Paywall slot in the publish flow. Not implementing until we're ready for revenue.
@@ -142,3 +148,16 @@ _Last updated: 1 Nov 2026_
 - [ ] RSVP completion time with real users (target: under 2 minutes)
 - [ ] Page length: with all sections on, the invite is long. Consider a small section index or "Jump to RSVP" chip once real couples fill them in.
 - [ ] Opened tracking: confirm WhatsApp's link-preview fetch doesn't trigger the open beacon (test on Android and iOS)
+
+## From the API, 10 Nov 2026
+- [x] Design: ended guest page (thank-you) and "not available" page (DESIGN.md §19.16–19.17)
+- [x] Design: suspended account and paused wedding (DESIGN.md §19.18)
+- [x] Admin portal stack: Angular, repo `ona-admin` (10 Nov 2026)
+- [x] Design: admin portal (DESIGN.md §19.19, `prototypes/ona-admin.html`, 10 Nov 2026)
+- [x] API: admin sign-in with email or phone + password, Ona-generated temporary passwords, reset, password deleted on demotion (DESIGN-SYNC 18)
+- [x] Decided: admin two-step sign-in with an authenticator app, required (10 Nov 2026)
+- [x] API: admin TOTP sign-in, enrolment, recovery codes, reset (DESIGN-SYNC 18)
+- [ ] Build `ona-admin` (Angular): SDK from `/admin-api-docs`, shell, Home, Accounts, Weddings, Music, Audit log
+- [x] Prototype: keepsake latest-copy card, failed, limit and expired states (DESIGN.md §19.15)
+- [x] Decided: suspension reason internal-only (DESIGN-SYNC 15)
+- [ ] Decide: file storage (Cloudflare R2 or Supabase), Next.js for the invite, push provider, messaging and email providers

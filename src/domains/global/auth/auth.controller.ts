@@ -85,7 +85,8 @@ export class AuthController {
   @Post('refresh')
   @ApiDoc({ summary: 'Swap a refresh token', type: AuthTokensEntity })
   refresh(@Body() dto: AuthRefreshDto) {
-    return this.sessions.refresh(dto.refresh);
+    // Ona Admin sessions refresh through /admin/auth/refresh.
+    return this.sessions.refresh(dto.refresh, 'app');
   }
 
   @Post('logout')

@@ -333,7 +333,11 @@ describe('Guest side (e2e)', () => {
         bodies.add(res.text);
       }
       expect(bodies.size).toBe(1);
-      expect([...bodies][0]).toContain('This link isn&#39;t working');
+      expect([...bodies][0]).toContain('This invitation isn&#39;t available');
+      // No reason given, and nothing loaded from anyone else.
+      expect([...bodies][0]).not.toMatch(
+        /removed|suspended|expired|fonts\.googleapis/i,
+      );
 
       // A removed party's link stops working; restoring brings it back.
       await page(`/i/tolu-marco/p/${token}`).expect(200);
@@ -935,7 +939,8 @@ describe('Guest side (e2e)', () => {
       ]) {
         const res = await page(path).expect(200);
         expect(res.text).toContain('Thank you for dancing with us.');
-        expect(res.text).toContain('replies are closed');
+        expect(res.text).toContain('With thanks');
+        expect(res.text).toContain('Made with <a href="https://ona.app"');
         expect(res.text).not.toContain('id="rsvp-form"');
         expect(res.text).not.toContain('The Ọ̀rẹ́ Gardens');
         expect(res.text).not.toContain('GTBank');
@@ -944,7 +949,10 @@ describe('Guest side (e2e)', () => {
         expect(res.text).toContain('Tolu &amp; Marco · Thank you');
       }
       const personal = await page(`/i/tolu-marco/p/${token}`);
-      expect(personal.text).toContain('Mr &amp; Mrs Okafor');
+      expect(personal.text).toContain('Dear Mr &amp; Mrs Okafor,');
+      expect(personal.text).toMatch(/Traditional · \d{1,2} \w+ \d{4}/);
+      const open = await page('/i/tolu-marco/trad');
+      expect(open.text).not.toContain('Dear ');
       expect(personal.headers['cache-control']).toBe('private, no-store');
 
       const json = await pageJson(`personal/tolu-marco/${token}`).expect(200);

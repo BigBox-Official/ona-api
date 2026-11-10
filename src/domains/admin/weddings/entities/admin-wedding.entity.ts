@@ -184,6 +184,12 @@ export class AdminInvitationEntity {
 
   @ApiProperty({
     description:
+      'From the day after its date, where it happens: guests see the thank-you page and replies are closed. Show Live, Draft or Ended.',
+  })
+  ended!: boolean;
+
+  @ApiProperty({
+    description:
       'The open link. It works only while the invitation is live and the wedding active.',
   })
   url!: string;

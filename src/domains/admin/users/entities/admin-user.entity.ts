@@ -4,6 +4,7 @@ import { ExposeSwagger } from '@common/decorators/expose-swagger/expose-swagger.
 import {
   AuthProvider,
   Platform,
+  SessionMethod,
   UserRole,
   WeddingRole,
 } from '@prisma-generated/client';
@@ -93,7 +94,19 @@ export class AdminSessionEntity {
   @ApiProperty({ enum: Platform, enumName: 'Platform' })
   platform!: Platform;
 
-  @ApiProperty()
+  @ApiProperty({
+    enum: SessionMethod,
+    enumName: 'SessionMethod',
+    nullable: true,
+    description:
+      'How it signed in. admin_password is Ona Admin. Null for sessions from before 10 Nov 2026 (app sign-ins).',
+  })
+  method!: SessionMethod | null;
+
+  @ApiProperty({
+    description:
+      'App sessions: the last refresh. Ona Admin sessions: the last admin request.',
+  })
   lastSeenAt!: Date;
 
   @ApiProperty()
@@ -134,6 +147,55 @@ export class AdminMembershipEntity {
 }
 
 @ExposeSwagger()
+export class AdminTwoStepEntity {
+  @ApiProperty({
+    enum: ['on', 'pending'],
+    description: 'pending: set up at their next sign-in',
+  })
+  state!: 'on' | 'pending';
+
+  @ApiProperty({ type: Date, nullable: true })
+  enabledAt!: Date | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  recoveryCodesLeft!: number | null;
+}
+
+/** The account's Ona Admin password and two-step sign-in. Never the hash or secret. */
+@ExposeSwagger()
+export class AdminPasswordEntity {
+  @ApiProperty({
+    enum: ['set', 'temporary', 'none'],
+    description:
+      'temporary: made by Ona, waiting for their first sign-in (works until expiresAt)',
+  })
+  state!: 'set' | 'temporary' | 'none';
+
+  @ApiProperty({ type: Date, nullable: true })
+  changedAt!: Date | null;
+
+  @ApiProperty({ type: Date, nullable: true, description: 'Temporary only' })
+  expiresAt!: Date | null;
+
+  @ApiProperty({
+    type: 'string',
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Temporary only: the admin who made it; null from the set-up script',
+  })
+  setByUserId!: string | null;
+
+  @ApiProperty({
+    type: () => AdminTwoStepEntity,
+    nullable: true,
+    description: 'Null when there is no admin password',
+  })
+  @Type(() => AdminTwoStepEntity)
+  twoStep!: AdminTwoStepEntity | null;
+}
+
+@ExposeSwagger()
 export class AdminUserDetailEntity extends AdminUserEntity {
   @ApiProperty({
     type: 'string',
@@ -167,6 +229,35 @@ export class AdminUserDetailEntity extends AdminUserEntity {
 
   @ApiProperty({ description: 'Devices registered for push' })
   pushDevices!: number;
+
+  @ApiProperty({ type: () => AdminPasswordEntity })
+  @Type(() => AdminPasswordEntity)
+  adminPassword!: AdminPasswordEntity;
+}
+
+@ExposeSwagger()
+export class TemporaryPasswordEntity {
+  @ApiProperty({
+    description:
+      'Shown once: Ona keeps only a hash. Give it to them privately; it works until expiresAt and must be changed at first sign-in.',
+    example: 'K7QPM-4XWRT-9HNBD-2LCVE',
+  })
+  temporaryPassword!: string;
+
+  @ApiProperty()
+  expiresAt!: Date;
+}
+
+@ExposeSwagger()
+export class RoleChangedEntity extends AdminUserDetailEntity {
+  @ApiProperty({
+    type: () => TemporaryPasswordEntity,
+    nullable: true,
+    description:
+      'On a promotion with no admin password yet: the temporary password, shown once. Null otherwise.',
+  })
+  @Type(() => TemporaryPasswordEntity)
+  temporaryPassword!: TemporaryPasswordEntity | null;
 }
 
 @ExposeSwagger()

@@ -9,11 +9,13 @@ import { UsersService } from '@domains/global/users/users.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { sanitizeToClass } from '@utils/functions/serialization';
 import type { AuthUser } from '@utils/types/auth-user.type';
+import { AdminCredentialsService } from '../auth/admin-credentials.service';
 import { AdminAuditService } from '../utils/admin-audit.service';
 import {
   accountNotFound,
   accountPurged,
   cannotActOnSelf,
+  notAnAdmin,
   targetIsAdmin,
   UUID,
 } from '../utils/admin-errors';
@@ -26,7 +28,9 @@ import type {
 import {
   AdminUserDetailEntity,
   AdminUserEntity,
+  RoleChangedEntity,
   SignedOutEntity,
+  TemporaryPasswordEntity,
 } from './entities/admin-user.entity';
 
 export const STATUS_WHERE: Record<UserStatus, Prisma.UserWhereInput> = {
@@ -83,6 +87,7 @@ export class AdminUsersService {
     private readonly sessions: SessionsService,
     private readonly users: UsersService,
     private readonly audit: AdminAuditService,
+    private readonly credentials: AdminCredentialsService,
   ) {}
 
   async list(filter: AdminUserFilterDto) {
@@ -111,6 +116,13 @@ export class AdminUsersService {
   }
 
   async detail(userId: string) {
+    return sanitizeToClass(
+      AdminUserDetailEntity,
+      await this.detailFields(userId),
+    );
+  }
+
+  private async detailFields(userId: string) {
     const now = new Date();
     const user = await this.db.user.findUnique({
       where: { id: userId },
@@ -144,12 +156,15 @@ export class AdminUsersService {
       },
     });
     if (!user) throw accountNotFound();
-    const sessions = await this.db.session.findMany({
-      where: { userId, revokedAt: null, expiresAt: { gt: now } },
-      orderBy: { lastSeenAt: 'desc' },
-    });
+    const [sessions, credential] = await Promise.all([
+      this.db.session.findMany({
+        where: { userId, revokedAt: null, expiresAt: { gt: now } },
+        orderBy: { lastSeenAt: 'desc' },
+      }),
+      this.credentials.find(userId),
+    ]);
 
-    return sanitizeToClass(AdminUserDetailEntity, {
+    return {
       ...user,
       status: userStatus(user),
       providers: [...new Set(user.identities.map((i) => i.provider))],
@@ -166,12 +181,15 @@ export class AdminUsersService {
         weddingStatus: weddingStatus(wedding),
       })),
       pushDevices: user._count.pushTokens,
-    });
+      adminPassword: AdminCredentialsService.describe(credential),
+    };
   }
 
   /**
-   * A promotion reaches the account's token at its next refresh (up to 15
-   * minutes); a demotion applies at once, since `AdminGuard` reads the database.
+   * Making an admin gives them a temporary password, returned once, which they
+   * replace at their first Ona Admin sign-in (then set up two-step). Removing
+   * an admin deletes the password and two-step set-up and ends their Ona Admin
+   * sessions at once; their app sessions are untouched.
    */
   async changeRole(admin: AuthUser, userId: string, role: User['role']) {
     if (userId === admin.id) throw cannotActOnSelf();
@@ -183,19 +201,121 @@ export class AdminUsersService {
         message: 'Only an active account can be made an admin.',
       });
     }
-    if (user.role !== role) {
+    if (role === 'ADMIN' && !user.email && !user.phone) {
+      throw new ConflictException({
+        code: 'ADMIN_NEEDS_CONTACT',
+        message:
+          'This account has no email or phone number to sign in to Ona Admin with.',
+      });
+    }
+
+    let temporaryPassword: TemporaryPasswordEntity | null = null;
+    if (user.role !== role && role === 'ADMIN') {
+      const existing = await this.credentials.find(userId);
+      const prepared = existing
+        ? null
+        : await this.credentials.prepareTemporaryPassword();
       await this.db.$transaction(async (tx) => {
         await tx.user.update({ where: { id: userId }, data: { role } });
+        if (prepared) {
+          await this.credentials.saveTemporaryPassword(
+            userId,
+            prepared,
+            admin.id,
+            tx,
+          );
+        }
         await this.audit.log(
           admin.id,
           'user.role_changed',
           { userId },
-          { from: user.role, to: role },
+          { from: user.role, to: role, temporaryPassword: !!prepared },
           tx,
         );
       });
+      temporaryPassword = prepared?.issued ?? null;
+    } else if (user.role !== role) {
+      const ended = await this.db.$transaction(async (tx) => {
+        await tx.user.update({ where: { id: userId }, data: { role } });
+        const passwordRemoved = await this.credentials.remove(userId, tx);
+        const sessionIds = await this.credentials.endAdminSessions(userId, tx);
+        await this.audit.log(
+          admin.id,
+          'user.role_changed',
+          { userId },
+          { from: user.role, to: role, passwordRemoved },
+          tx,
+        );
+        return sessionIds;
+      });
+      await this.credentials.denylist(ended);
     }
-    return this.detail(userId);
+    return sanitizeToClass(RoleChangedEntity, {
+      ...(await this.detailFields(userId)),
+      temporaryPassword,
+    });
+  }
+
+  /**
+   * A forgotten or exposed password: a new temporary one, shown once, and
+   * every Ona Admin session they have ends. Two-step stays as it is.
+   */
+  async resetAdminPassword(admin: AuthUser, userId: string) {
+    if (userId === admin.id) throw cannotActOnSelf();
+    const user = await this.find(userId);
+    if (user.role !== 'ADMIN') throw notAnAdmin();
+    const prepared = await this.credentials.prepareTemporaryPassword();
+    const ended = await this.db.$transaction(async (tx) => {
+      await this.credentials.saveTemporaryPassword(
+        userId,
+        prepared,
+        admin.id,
+        tx,
+      );
+      const sessionIds = await this.credentials.endAdminSessions(userId, tx);
+      await this.audit.log(
+        admin.id,
+        'user.admin_password_reset',
+        { userId },
+        { sessions: sessionIds.length },
+        tx,
+      );
+      return sessionIds;
+    });
+    await this.credentials.denylist(ended);
+    return sanitizeToClass(TemporaryPasswordEntity, prepared.issued);
+  }
+
+  /**
+   * A lost phone and lost recovery codes: they set two-step up again at their
+   * next sign-in. Check it's really them first: a password thief would ask
+   * for exactly this.
+   */
+  async resetTwoStep(admin: AuthUser, userId: string): Promise<void> {
+    if (userId === admin.id) throw cannotActOnSelf();
+    const user = await this.find(userId);
+    if (user.role !== 'ADMIN' || !(await this.credentials.find(userId))) {
+      throw notAnAdmin();
+    }
+    const ended = await this.db.$transaction(async (tx) => {
+      await this.credentials.resetTwoStep(userId, tx);
+      const sessionIds = await this.credentials.endAdminSessions(userId, tx);
+      await this.audit.log(
+        admin.id,
+        'user.admin_2fa_reset',
+        { userId },
+        { sessions: sessionIds.length },
+        tx,
+      );
+      return sessionIds;
+    });
+    await this.credentials.denylist(ended);
+  }
+
+  /** What deleting the account would do to each wedding, as `DELETE /me` will. */
+  async deletionPreview(userId: string) {
+    await this.find(userId);
+    return this.users.deletionPreview(userId);
   }
 
   /**

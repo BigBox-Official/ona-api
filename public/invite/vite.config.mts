@@ -9,7 +9,8 @@ export default defineConfig({
   base: '/assets/invite/',
   publicDir: false,
   build: {
-    outDir: '../build/invite',
+    // From public/invite: the repo's build/invite, where the server reads it.
+    outDir: '../../build/invite',
     emptyOutDir: true,
     manifest: true,
     assetsDir: '',

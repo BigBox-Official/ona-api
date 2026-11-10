@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ona Keepsake &amp; Guest States</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..500&family=Manrope:wght@400;600;700&family=Great+Vibes&family=Pinyon+Script&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F7F1E6; --surface:#FFFFFF; --sunken:#EFE7D9; --text:#1F1B16; --muted:#6E6358; --line:#E3D7C3; --line-strong:#CDBDA3;
+  --accent:#B4532A; --accent-text:#9A4421; --accent-tint:#F6E6DC; --gold-tint:#F7EBD0;
+  --f-display:'Fraunces',Georgia,serif; --f-body:'Manrope',system-ui,sans-serif; color-scheme:light;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#17130F; --surface:#221D18; --sunken:#2B241E; --text:#F3ECE2; --muted:#B8AB9B; --line:#3A3229; --line-strong:#4E4438;
+  --accent:#E2805A; --accent-text:#F2A986; --accent-tint:#3E271B; --gold-tint:#332A1B; color-scheme:dark; } }
+:root[data-theme="dark"]{
+  --bg:#17130F; --surface:#221D18; --sunken:#2B241E; --text:#F3ECE2; --muted:#B8AB9B; --line:#3A3229; --line-strong:#4E4438;
+  --accent:#E2805A; --accent-text:#F2A986; --accent-tint:#3E271B; --gold-tint:#332A1B; color-scheme:dark; }
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 15px/1.55 var(--f-body);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:32px 16px 80px}
+header.top h1{font:400 clamp(32px,6vw,52px)/1.05 var(--f-display);margin:0 0 8px}
+header.top p{margin:0;color:var(--muted);max-width:640px}
+.controls{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:14px 0;margin:20px 0 8px;border-bottom:1px solid var(--line)}
+.controls .lab{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.seg{display:inline-flex;padding:3px;border-radius:999px;background:var(--sunken);gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:none;color:var(--muted);font:600 13px var(--f-body);padding:7px 12px;border-radius:999px;min-height:34px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+:root[data-theme="dark"] .seg button[aria-pressed="true"]{background:#4A4036}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .seg button[aria-pressed="true"]{background:#4A4036} }
+section{margin-top:44px}
+section>h2{font:400 30px/1.15 var(--f-display);margin:0 0 6px}
+section>p.lede{margin:0 0 20px;color:var(--muted);max-width:680px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:0 0 24px;padding:0;list-style:none}
+.rules li{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:14px}
+.rules b{display:block;font-size:13px}
+
+/* ---------- PDF pages (fixed colours: they're the couple's theme, never the viewer's) ---------- */
+.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:24px}
+.pg{margin:0;container-type:inline-size}
+.pg figcaption{font-size:12px;color:var(--muted);margin-top:8px;font-weight:600}
+.page{position:relative;aspect-ratio:1/1.4142;border-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.12),0 12px 30px rgba(0,0,0,.14);overflow:hidden;display:flex;flex-direction:column;padding:9cqi 8cqi 7cqi;background:var(--p-bg);color:var(--p-fg)}
+.page .band{position:absolute;left:0;right:0;top:0;height:6cqi;display:flex;gap:.6cqi}.page .band i{flex:1}
+.page .band.bot{top:auto;bottom:0}
+.page .folio{position:absolute;bottom:3.4cqi;left:0;right:0;text-align:center;font-size:2.6cqi;letter-spacing:.2em;text-transform:uppercase;opacity:.55}
+.page .eyebrow{font-size:2.8cqi;letter-spacing:.22em;text-transform:uppercase;color:var(--p-acc);font-weight:700}
+.page h3{font:400 8cqi/1.05 var(--f-display);margin:1.5cqi 0 1cqi}
+.page .sub{font-size:3cqi;opacity:.75}
+.names{font-family:var(--names);font-style:var(--names-it);font-size:calc(14cqi * var(--names-scale));line-height:1.05;color:var(--p-fg)}
+.cover{align-items:center;text-align:center;justify-content:center}
+.cover .mono{width:22cqi;height:22cqi;border-radius:50%;display:grid;place-items:center;border:.6cqi solid var(--p-gold);font:italic 400 7cqi/1 var(--f-display);margin-bottom:6cqi;color:var(--p-fg)}
+.cover .names{margin:0 0 4cqi}
+.cover .msg{font:italic 300 4.2cqi/1.4 var(--f-display);max-width:70cqi;opacity:.9}
+.cover .div{width:30cqi;height:2.2cqi;margin:5cqi auto;background:repeating-linear-gradient(90deg,var(--p-gold) 0 2cqi,transparent 2cqi 3cqi)}
+.cover .when{font-size:2.8cqi;letter-spacing:.2em;text-transform:uppercase;opacity:.75}
+.cols{columns:3;column-gap:4cqi;font-size:2.75cqi;line-height:1.55;margin-top:3cqi}
+.cols span{display:block;break-inside:avoid}
+.evhead{display:flex;justify-content:space-between;align-items:baseline;border-bottom:.3cqi solid var(--p-line);padding-bottom:1cqi;margin-top:4cqi}
+.evhead b{font:400 4.2cqi/1.2 var(--f-display)}.evhead span{font-size:2.6cqi;letter-spacing:.14em;text-transform:uppercase;opacity:.7}
+.quote{margin:4cqi 0 0;font:italic 300 4.1cqi/1.45 var(--f-display)}
+.quote cite{display:block;font:600 2.7cqi/1.4 var(--f-body);font-style:normal;letter-spacing:.12em;text-transform:uppercase;opacity:.65;margin-top:1.2cqi}
+.songs{list-style:none;margin:4cqi 0 0;padding:0;display:grid;gap:2.2cqi}
+.songs li{display:grid;grid-template-columns:7cqi 1fr auto;gap:2cqi;align-items:center;font-size:3.1cqi}
+.songs .n{font:400 4cqi/1 var(--f-display);color:var(--p-acc)}.songs small{display:block;opacity:.7;font-size:2.6cqi}
+.songs .x{font-size:2.6cqi;font-weight:700;color:var(--p-acc)}
+.tl{margin:3cqi 0 0;padding:0;list-style:none;display:grid;gap:2cqi;font-size:3cqi}
+.tl li{display:grid;grid-template-columns:14cqi 1fr;gap:2cqi}.tl time{font-weight:700;color:var(--p-acc)}
+.stat{display:flex;gap:6cqi;margin:3cqi 0 1cqi}.stat b{display:block;font:400 9cqi/1 var(--f-display)}.stat span{font-size:2.6cqi;letter-spacing:.14em;text-transform:uppercase;opacity:.7}
+.back{align-items:center;justify-content:center;text-align:center}
+.back .made{font:italic 300 3.6cqi var(--f-display);opacity:.8}
+.back .names{font-size:calc(9cqi * var(--names-scale));margin-bottom:3cqi}
+
+/* ---------- link preview ---------- */
+.chats{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px}
+.chat{background:var(--sunken);border-radius:20px;padding:18px 14px;display:grid;gap:8px;align-content:start}
+.chat .cap{font-size:12px;font-weight:700;color:var(--muted)}
+.bubble{justify-self:end;max-width:340px;width:100%;background:#D9F2CF;color:#111;border-radius:12px 12px 4px 12px;padding:4px 4px 8px;box-shadow:0 1px 1px rgba(0,0,0,.1)}
+:root[data-theme="dark"] .bubble{background:#1F4A33;color:#EDEDED}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .bubble{background:#1F4A33;color:#EDEDED} }
+.lp{border-radius:8px;overflow:hidden;background:rgba(0,0,0,.06)}
+.lp .t{padding:6px 10px 8px;font-size:13px}.lp .t b{display:block}.lp .t span{opacity:.7;font-size:12px}
+.bubble .msg{padding:6px 8px 0;font-size:14px;word-break:break-word}.bubble .msg a{color:#0B6E99}
+:root[data-theme="dark"] .bubble .msg a{color:#7FC4E8}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .bubble .msg a{color:#7FC4E8} }
+.og{position:relative;aspect-ratio:1200/630;container-type:inline-size;display:flex;justify-content:space-between;background:var(--p-bg);color:var(--p-fg);overflow:hidden}
+.og .strips{width:20%;display:flex;gap:.5cqi}.og .strips i{flex:1}
+.og .txt{position:absolute;left:23.75%;right:23.75%;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1.1cqi}
+.og .mono{width:9cqi;height:9cqi;border-radius:50%;display:grid;place-items:center;border:.45cqi solid var(--p-gold);font:italic 400 3.2cqi/1 var(--f-display);margin-bottom:.8cqi}
+.og .eyebrow{font-size:2.1cqi;letter-spacing:.24em;text-transform:uppercase;color:var(--p-acc);font-weight:700}
+.og .names{font-size:calc(7.4cqi * var(--names-scale));white-space:nowrap}
+.og .meta{font-size:2.3cqi;opacity:.82}
+.og .for{margin-top:.8cqi;font-size:2.2cqi;font-weight:700;padding:.7cqi 1.8cqi;border-radius:999px;background:var(--p-tint);color:var(--p-fg)}
+.safe{position:absolute;inset:0;pointer-events:none;display:none}
+.showsafe .safe{display:block}
+.safe::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:52.5%;transform:translateX(-50%);outline:2px dashed #E2805A;outline-offset:-2px}
+.safe::after{content:"Square crop";position:absolute;left:50%;top:6px;transform:translateX(-50%);font:700 10px var(--f-body);background:#E2805A;color:#fff;padding:2px 6px;border-radius:4px}
+
+/* ---------- guest state ---------- */
+.gstate{display:grid;grid-template-columns:minmax(0,380px) 1fr;gap:28px;align-items:start}
+@media (max-width:760px){ .gstate{grid-template-columns:1fr} }
+.phone{border-radius:36px;border:10px solid #1F1B16;overflow:hidden;background:var(--p-bg);color:var(--p-fg);max-width:380px}
+.phone .ph-band{height:18px;display:flex;gap:3px}.phone .ph-band i{flex:1}
+.phone .in{padding:22px 20px 26px;display:grid;gap:14px}
+.phone .ey{font-size:11px;letter-spacing:.22em;text-transform:uppercase;font-weight:700;color:var(--p-acc)}
+.phone h4{font:400 28px/1.15 var(--f-display);margin:0}
+.phone p{margin:0;font-size:15px;line-height:1.55}
+.phone .box{border:1.5px solid var(--p-line);border-radius:16px;padding:14px;display:grid;gap:10px;background:var(--p-card)}
+.phone .chk{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--p-tint);color:var(--p-acc)}
+.pbtn{min-height:52px;border-radius:14px;border:0;font:700 15px var(--f-body);background:var(--p-fg);color:var(--p-bg);width:100%}
+.pbtn.ghost{background:none;color:var(--p-fg);border:1.5px solid var(--p-line)}
+.pbtn[disabled]{opacity:.55}
+.phone .small{font-size:13px;opacity:.75}
+.notes{display:grid;gap:12px}
+.notes .n{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.notes .n b{display:block;margin-bottom:4px}
+.notes .n.warn{border-color:var(--accent);background:var(--accent-tint)}
+.duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px;align-items:start}
+.duo figure{margin:0}.duo figcaption{font-size:12px;color:var(--muted);margin-top:10px;font-weight:600}
+.phone.tall .in{min-height:620px;align-content:start}
+.ended{text-align:center;justify-items:center;padding:34px 24px 30px !important;gap:12px !important}
+.ended .ring{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--p-gold);font:italic 400 19px/1 var(--f-display);margin-bottom:4px}
+.ended .names{font-size:calc(46px * var(--names-scale));line-height:1.05}
+.ended .when{font-size:11px;letter-spacing:.2em;text-transform:uppercase;opacity:.75}
+.ended .rule{width:96px;height:8px;background:repeating-linear-gradient(90deg,var(--p-gold) 0 6px,transparent 6px 9px);margin:6px 0}
+.ended .dear{font:italic 300 17px/1.4 var(--f-display);margin-top:4px}
+.ended .msg{font:italic 300 19px/1.55 var(--f-display);max-width:300px}
+.ended .sig{font-family:var(--names);font-style:var(--names-it);font-size:calc(28px * var(--names-scale));margin-top:2px}
+.ended .made{margin-top:18px;font-size:12px;opacity:.7}.ended .made a{color:inherit}
+.na{background:#FAF6EE;color:#1F1B16}
+.phone.na .in{min-height:560px;align-content:center;text-align:center;justify-items:center;gap:14px}
+.na .mark{display:flex;gap:4px;height:34px}.na .mark i{width:9px;border-radius:2px}
+.na h4{font:400 26px/1.2 var(--f-display);margin:6px 0 0}
+.na p{max-width:280px;color:#6E6358}
+.na .brand{font:400 18px var(--f-display);display:flex;align-items:center;gap:8px;margin-top:22px;color:#1F1B16}
+footer{margin-top:56px;color:var(--muted);font-size:13px}
+@media (max-width:520px){ .pages{grid-template-columns:1fr 1fr;gap:14px} }
+@media (prefers-reduced-motion: no-preference){ .page,.og{transition:background .25s} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Keepsake, previews and guest states</h1>
+    <p>Pieces outside the couple app: the guest book keepsake PDF, the WhatsApp link preview image, and the guest page’s edge states (already replied, the thank-you page after the event, and an invitation that isn’t available). The couple’s pieces use the invitation’s own look, never the viewer’s light or dark mode.</p>
+  </header>
+
+  <div class="controls" role="group" aria-label="Look">
+    <span class="lab">Look</span>
+    <div class="seg" id="look">
+      <button type="button" data-look="woven-clay" aria-pressed="true">Woven · Clay</button>
+      <button type="button" data-look="woven-forest" aria-pressed="false">Woven · Forest</button>
+      <button type="button" data-look="indigo-clay" aria-pressed="false">Indigo · Clay</button>
+      <button type="button" data-look="indigo-forest" aria-pressed="false">Indigo · Forest</button>
+    </div>
+    <span class="lab">Names</span>
+    <div class="seg" id="names">
+      <button type="button" data-names="vibes" aria-pressed="true">Great Vibes</button>
+      <button type="button" data-names="pinyon" aria-pressed="false">Pinyon</button>
+      <button type="button" data-names="fraunces" aria-pressed="false">Fraunces italic</button>
+    </div>
+  </div>
+
+  <section aria-labelledby="s1">
+    <h2 id="s1">Guest book keepsake (PDF)</h2>
+    <p class="lede">A memento, not a data export: who came to each event, what guests wrote and the songs they asked for. A4 or US Letter for printing, or a phone-screen size for sharing. Made on the server from the invitation’s look and name style.</p>
+    <ul class="rules">
+      <li><b>Only what’s warm</b>Names, notes, songs and the day. Never phone numbers, emails or dietary needs.</li>
+      <li><b>Before the purge</b>Prompted in the retention reminders. Once guests are deleted, it can’t be made again.</li>
+      <li><b>Pages grow</b>“Who came” flows onto as many pages as needed: about 40 names per A4 page in three columns.</li>
+      <li><b>Paid feature candidate</b>Sits behind the paywall slot if we charge for it. Price not decided.</li>
+    </ul>
+    <div class="pages" id="pages"></div>
+  </section>
+
+  <section aria-labelledby="s2">
+    <h2 id="s2">WhatsApp link preview</h2>
+    <p class="lede">The first thing every guest sees. Generated per invitation (open link) and per guest (personal link) with Next.js’s Open Graph image generation, 1200×630. Everything that matters sits in the centre square, because some chat apps crop the preview to a square thumbnail. The strips frame it and can be cropped away. Keep the image small (aim under 300 KB); WhatsApp is known to drop large preview images.</p>
+    <label style="display:inline-flex;gap:8px;align-items:center;margin:0 0 14px;font-size:14px;font-weight:600"><input type="checkbox" id="safe"> Show the square-crop safe area</label>
+    <div class="chats" id="chats"></div>
+  </section>
+
+  <section aria-labelledby="s3">
+    <h2 id="s3">Guest page: already replied (open link)</h2>
+    <p class="lede">When someone replies on an open link with a phone number or email that has already replied, the API returns <code>409 ALREADY_REPLIED</code> and sends a fresh edit link to that contact. The page must not show the existing reply: whoever typed the number might not own it.</p>
+    <div class="gstate">
+      <div class="phone" id="phone"></div>
+      <div class="notes">
+        <div class="n"><b>Say what happened, not what went wrong</b>“This number has already replied” is a fact, not an error. No red, no warning icon.</div>
+        <div class="n warn"><b>Never reveal the reply</b>No “Ngozi, party of 2, coming”. Anyone can type someone else’s number into an open link. The edit link goes to the contact itself, so only its owner sees the answers.</div>
+        <div class="n"><b>Resend with a cooldown</b>“Send it again” is disabled for 60 seconds after each send, matching the API’s rate limit. Each message costs money.</div>
+        <div class="n"><b>A way out for shared numbers</b>Families share phones. “Someone else in my family” starts a fresh reply with a different contact, which the host sees as a possible duplicate (never merged automatically).</div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s4">
+    <h2 id="s4">Guest page: thank-you, after the event</h2>
+    <p class="lede">Each invitation turns into this the day after its own event, and its RSVP closes. No details, no RSVP, no script: no opens are recorded and no music plays, so it stays tiny. It’s the couple’s look, names and thank-you message, and nothing that needs updating.</p>
+    <div class="duo">
+      <figure><div class="phone tall" id="end1"></div><figcaption>Personal link: their greeting, then the couple’s message</figcaption></figure>
+      <figure><div class="phone tall" id="end2"></div><figcaption>Open link, or a personal link after guest details are deleted: no greeting</figcaption></figure>
+      <div class="notes">
+        <div class="n"><b>Past tense, warm, short</b>The eyebrow reads “With thanks”, then the event and date. The message is the one the couple wrote in Thank-you; without one, “Thank you for celebrating with us.”</div>
+        <div class="n"><b>Signed like a card</b>The couple’s names close the message in their name style. The emblem ring at the top is their monogram, so it’s theirs even with no photo.</div>
+        <div class="n"><b>One small Ona line</b>“Made with Ọ̀nà” at the foot links to ona.app. It’s the only place a guest learns where the invitation came from, and it’s plain text, not a banner.</div>
+        <div class="n"><b>Other events stay open</b>The Trad can be ended while the White wedding still takes replies. Each guest’s own White wedding link is unaffected; the ended page doesn’t link across, since the open link of another event may be private.</div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="s5">
+    <h2 id="s5">Guest page: invitation not available</h2>
+    <p class="lede">One page for every dead link: mistyped, removed, unpublished, suspended, or a token that no longer exists before the purge. It must not say which, so it can’t be used to probe whether a wedding or guest exists. With no couple to borrow from, it wears Ona’s own look, and it never follows the guest’s phone into dark mode either.</p>
+    <div class="duo">
+      <figure><div class="phone na tall" aria-label="Invitation not available page">
+        <div class="in"><span class="mark" aria-hidden="true"><i style="background:#B4532A"></i><i style="background:#1F1B16"></i><i style="background:#D9A441"></i><i style="background:#E9DFCC"></i><i style="background:#7A8B6F"></i></span>
+          <h4>This invitation isn’t available</h4>
+          <p>The link may be mistyped, or it may have changed. Ask whoever sent it to you for a new one.</p>
+          <span class="brand"><span class="mark" aria-hidden="true" style="height:18px"><i style="background:#B4532A;width:5px"></i><i style="background:#1F1B16;width:5px"></i><i style="background:#D9A441;width:5px"></i></span>Ona</span></div></div>
+        <figcaption>Every dead link, the same page (HTTP 404)</figcaption></figure>
+      <div class="notes">
+        <div class="n"><b>No reason given</b>“Mistyped or changed” covers every case honestly. Never “removed”, “suspended” or “expired”: each of those tells a stranger something about the couple.</div>
+        <div class="n"><b>A next step a guest can take</b>Ask the person who sent it. There’s no search box: finding an invitation by names would leak who’s getting married.</div>
+        <div class="n warn"><b>Same page, same status, same size</b>Removed and never-existed links must be indistinguishable, including the HTTP status and response size, so the page is fully static.</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>Ona · design reference for DESIGN.md v1.9.4 (§19.15–19.17). Fonts and colours follow the guest invitation tokens.</footer>
+</div>
+
+<script>
+(() => {
+  const LOOKS = {
+    'woven-clay':   { bg:'#FAF6EE', fg:'#1F1B16', acc:'#9A4421', gold:'#D9A441', line:'#E3D7C3', tint:'#F6E6DC', card:'#FFFFFF', dark:'#1F1B16', strips:['#B4532A','#1F1B16','#D9A441','#E9DFCC','#7A8B6F','#8E3F1F'] },
+    'woven-forest': { bg:'#FAF6EE', fg:'#1F1B16', acc:'#3E5A36', gold:'#C9A24B', line:'#E3D7C3', tint:'#E6EDE0', card:'#FFFFFF', dark:'#1F1B16', strips:['#4F6B45','#1F1B16','#C9A24B','#E9DFCC','#6E4A5E','#2F4A35'] },
+    'indigo-clay':  { bg:'#141A33', fg:'#F4EFE6', acc:'#E3A06F', gold:'#C9A24B', line:'#2E3866', tint:'#26305C', card:'#1B2242', dark:'#0F1430', strips:['#1E2A5A','#0F1430','#C9A24B','#F4EFE6','#3A4A8C','#B5643C'] },
+    'indigo-forest':{ bg:'#141A33', fg:'#F4EFE6', acc:'#A9C79A', gold:'#9DBB8E', line:'#2E3866', tint:'#26305C', card:'#1B2242', dark:'#0F1430', strips:['#1E2A5A','#0F1430','#9DBB8E','#F4EFE6','#3A4A8C','#4F6B45'] }
+  };
+  const NAMES = { vibes:["'Great Vibes',Georgia,serif",'normal',1], pinyon:["'Pinyon Script',Georgia,serif",'normal',.92], fraunces:["'Fraunces',Georgia,serif",'italic',.8] };
+  const S = { look:'woven-clay', names:'vibes' };
+  try { const v = JSON.parse(localStorage.getItem('ona-keepsake') || '{}'); if (LOOKS[v.look]) S.look = v.look; if (NAMES[v.names]) S.names = v.names; } catch(e){}
+
+  const GUESTS = ['Amara Okafor','Chidi Okafor','Bisi Adeyemi','Femi Adeyemi','Ngozi Eze','Kelechi Eze','Halima Danjuma','Musa Danjuma','Funke Bello','Yemi Bello','Grace Ibe','Tunde Okoro','Ify Okoro','Sola Martins','Kemi Oduya','Dayo Ajayi','Chioma Ajayi','Ada Nwosu','Ikenna Nwosu','Zainab Bello','Idris Bello','Marco Romano','Giulia Romano','Luca Romano','Pastor Ade','Bola Ade','Aunty Funmi','Uche Mohammed','Ibrahim Mohammed','Ọlá Adéṣínà','Tọ́lá Adéṣínà','Obinna Oyelaran','Ella Oyelaran','Prof. Zainab Obi','Engr. Kunle Obi','Ireti Okafor','Yetunde Ibekwe','Chinedu Eze','Ada Okeke','Ifeoma Adebayo'];
+  const NOTES = [['We’ve watched you two grow into each other. Thank you for letting us be part of it.','Aunty Funmi'],['Sorry we’ll miss it! Sending love from Toronto. Save us some jollof.','Uche'],['First trip to Lagos! Any hotel tips? Can’t wait to dance with you both.','Giulia'],['From the hostel to the altar. Proud of you, sis.','Ngozi']];
+  const SONGS = [['Ye','Burna Boy',3],['Essence','Wizkid ft. Tems',2],['Love Nwantiti','CKay',2],['Ojuelegba','Wizkid',1],['Calm Down','Rema',1],['Infinity','Olamide ft. Omah Lay',1],['Perfect','Ed Sheeran',1]];
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' })[c]);
+
+  function vars(){
+    const L = LOOKS[S.look], N = NAMES[S.names];
+    return `--p-bg:${L.bg};--p-fg:${L.fg};--p-acc:${L.acc};--p-gold:${L.gold};--p-line:${L.line};--p-tint:${L.tint};--p-card:${L.card};--p-dark:${L.dark};--names:${N[0]};--names-it:${N[1]};--names-scale:${N[2]}`;
+  }
+  const band = (cls='') => `<span class="band ${cls}" aria-hidden="true">${LOOKS[S.look].strips.map(c=>`<i style="background:${c}"></i>`).join('')}</span>`;
+  const couple = `Tolu <span style="font-size:.6em">&amp;</span> Marco`;
+
+  function pages(){
+    const v = vars(), p = (cap, cls, inner) => `<figure class="pg"><div class="page ${cls}" style="${v}">${inner}</div><figcaption>${cap}</figcaption></figure>`;
+    const half = Math.ceil(GUESTS.length * .55);
+    return [
+      p('1 · Cover', 'cover', `${band()}<span class="mono">T&amp;M</span><span class="names">${couple}</span><span class="msg">Thank you for celebrating with us</span><span class="div" aria-hidden="true"></span><span class="when">Traditional · White wedding · June 2027</span>${band('bot')}`),
+      p('2 · Who came (flows over pages)', '', `${band()}<span class="eyebrow">Who came</span><h3>153 people</h3><div class="stat"><div><b>73</b><span>Traditional</span></div><div><b>80</b><span>White wedding</span></div></div>
+        <div class="evhead"><b>Traditional engagement</b><span>11 June 2027</span></div><div class="cols">${GUESTS.slice(0,half).map(n=>`<span>${esc(n)}</span>`).join('')}</div><span class="folio">2</span>`),
+      p('3 · In their words', '', `${band()}<span class="eyebrow">In their words</span><h3>Notes from your guests</h3>${NOTES.slice(0,3).map(([q,c])=>`<blockquote class="quote">“${esc(q)}”<cite>${esc(c)}</cite></blockquote>`).join('')}<span class="folio">6</span>`),
+      p('4 · Songs you asked for', '', `${band()}<span class="eyebrow">The dance floor</span><h3>Songs you asked for</h3><ol class="songs">${SONGS.map(([t,a,x],i)=>`<li><span class="n">${i+1}</span><span>${esc(t)}<small>${esc(a)}</small></span>${x>1?`<span class="x">×${x}</span>`:'<span></span>'}</li>`).join('')}</ol><span class="folio">8</span>`),
+      p('5 · The day', '', `${band()}<span class="eyebrow">The day</span><h3>White wedding</h3><span class="sub">Saturday, 12 June 2027 · Cathedral Church of Christ, Lagos</span><ol class="tl"><li><time>3:30 pm</time>Guests arrive</li><li><time>4:00 pm</time>Ceremony</li><li><time>6:30 pm</time>Reception at Eko Hotel</li><li><time>10:00 pm</time>After-party</li></ol><span class="folio">9</span>`),
+      p('6 · Back cover', 'back', `${band()}<span class="names">${couple}</span><span class="made">Made with Ọ̀nà</span>${band('bot')}`)
+    ].join('');
+  }
+  function og(personal){
+    const L = LOOKS[S.look];
+    return `<div class="og" style="${vars()}" role="img" aria-label="Preview image: Tolu and Marco, White wedding, 12 June 2027${personal?', for Amara Okafor and 2 guests':''}">
+      <div class="strips">${L.strips.map(c=>`<i style="background:${c}"></i>`).join('')}</div><div class="strips">${L.strips.slice().reverse().map(c=>`<i style="background:${c}"></i>`).join('')}</div>
+      <div class="txt"><span class="mono">T&amp;M</span><span class="eyebrow">You’re invited</span><span class="names">${couple}</span><span class="meta">White wedding · 12 June 2027</span>${personal?'<span class="for">For Amara + 2</span>':'<span class="meta">Reply by 1 May</span>'}</div>
+      <span class="safe" aria-hidden="true"></span></div>`;
+  }
+  function chats(){
+    const card = (cap, personal, url, title, desc, msg) => `<div class="chat"><span class="cap">${cap}</span><div class="bubble"><div class="lp">${og(personal)}<div class="t"><b>${title}</b><span>${desc}</span><br><span>ona.app</span></div></div><div class="msg">${msg} <a href="#" onclick="return false">${url}</a></div></div></div>`;
+    return card('Personal link, sent by the couple', true, 'ona.app/i/tolu-marco/p/k7Qx2…', 'Tolu &amp; Marco · You’re invited', 'For Amara Okafor + 2 · White wedding, 12 June 2027', 'Hi Amara! Tolu &amp; Marco would love you to join them for the White wedding. Your invitation:')
+         + card('Open link, shared in a group', false, 'ona.app/i/tolu-marco/white', 'Tolu &amp; Marco · You’re invited', 'White wedding · 12 June 2027 · Reply by 1 May', 'Here’s the invite for everyone from church 🎉');
+  }
+  function phone(){
+    const L = LOOKS[S.look];
+    return `<div style="${vars()};background:var(--p-bg);color:var(--p-fg)"><div class="ph-band" aria-hidden="true">${L.strips.map(c=>`<i style="background:${c}"></i>`).join('')}</div>
+      <div class="in"><span class="ey">White wedding · RSVP</span>
+        <div class="box"><span class="chk" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9.5 18 20 6"/></svg></span>
+          <h4>This number has already replied</h4>
+          <p>We’ve sent a link to change that reply by WhatsApp to the number ending <b>4521</b>.</p>
+          <p class="small">Didn’t get it? Check WhatsApp, then try again in a minute.</p></div>
+        <button class="pbtn" type="button" disabled>Send it again · 0:48</button>
+        <button class="pbtn ghost" type="button">Someone else in my family is replying</button>
+        <p class="small" style="text-align:center">Questions? Ask Tolu &amp; Marco.</p></div></div>`;
+  }
+  function ended(greet){
+    const L = LOOKS[S.look];
+    return `<div style="${vars()};background:var(--p-bg);color:var(--p-fg)"><div class="ph-band" aria-hidden="true">${L.strips.map(c=>`<i style="background:${c}"></i>`).join('')}</div>
+      <div class="in ended"><span class="ring">T&amp;M</span><span class="ey">With thanks</span><span class="names">${couple}</span><span class="when">White wedding · 12 June 2027</span><span class="rule" aria-hidden="true"></span>
+        ${greet ? '<span class="dear">Dear Amara,</span>' : ''}<p class="msg">Thank you for dancing, praying and eating with us. Our day was fuller because you were in it.</p><span class="sig">${couple}</span>
+        <span class="made">Made with <a href="#" onclick="return false">Ọ̀nà</a></span></div></div>`;
+  }
+  function render(){
+    document.getElementById('end1').innerHTML = ended(true);
+    document.getElementById('end2').innerHTML = ended(false);
+    document.getElementById('pages').innerHTML = pages();
+    document.getElementById('chats').innerHTML = chats();
+    document.getElementById('phone').innerHTML = phone();
+    document.querySelectorAll('[data-look]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.look === S.look)));
+    document.querySelectorAll('[data-names]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.names === S.names)));
+    try { localStorage.setItem('ona-keepsake', JSON.stringify(S)); } catch(e){}
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-look],[data-names]'); if (!b) return;
+    if (b.dataset.look) S.look = b.dataset.look; else S.names = b.dataset.names; render();
+  });
+  document.getElementById('safe').addEventListener('change', e => document.getElementById('chats').classList.toggle('showsafe', e.target.checked));
+  render();
+})();
+</script>
+</body>
+</html>

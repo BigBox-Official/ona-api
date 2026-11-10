@@ -81,8 +81,17 @@ export class GuestStatsEntity {
   @ApiProperty()
   declined!: number;
 
-  @ApiProperty({ description: 'Replies in the last 7 days' })
+  @ApiProperty({
+    description:
+      'Replies in the last 7 days (their latest answer): attending + declined',
+  })
   repliesLast7Days!: number;
+
+  @ApiProperty({ description: 'Of those, coming' })
+  attendingLast7Days!: number;
+
+  @ApiProperty({ description: 'Of those, can’t come' })
+  declinedLast7Days!: number;
 }
 
 @ExposeSwagger()

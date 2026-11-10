@@ -28,7 +28,7 @@ export const accountSuspended = () =>
   new ForbiddenException({
     code: 'ACCOUNT_SUSPENDED',
     message:
-      'This account has been suspended. Contact Ona support to find out more.',
+      'Your account is paused. If you think this is a mistake, contact us.',
   });
 
 type SignedInUser = { user: User; restored: boolean };
@@ -81,7 +81,7 @@ export class AuthService {
 
   private async signIn(identity: NewIdentity, device: DeviceDto) {
     const { user, restored } = await this.findOrCreateUser(identity);
-    const tokens = await this.sessions.create(user, device);
+    const tokens = await this.sessions.create(user, device, identity.provider);
     return { ...tokens, user: sanitizeToClass(UserEntity, user), restored };
   }
 

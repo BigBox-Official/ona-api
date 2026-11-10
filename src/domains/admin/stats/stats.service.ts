@@ -41,7 +41,8 @@ export class StatsService {
       people,
       attending,
       declined,
-      recentReplies,
+      recentAttending,
+      recentDeclined,
       keepsakes30,
       failedKeepsakes30,
     ] = await Promise.all([
@@ -80,7 +81,18 @@ export class StatsService {
         where: { ...liveParty, response: 'declined' },
       }),
       db.partyInvitation.count({
-        where: { ...liveParty, repliedAt: { gte: since(7) } },
+        where: {
+          ...liveParty,
+          response: 'attending',
+          repliedAt: { gte: since(7) },
+        },
+      }),
+      db.partyInvitation.count({
+        where: {
+          ...liveParty,
+          response: 'declined',
+          repliedAt: { gte: since(7) },
+        },
       }),
       db.keepsake.count({ where: { createdAt: { gte: since(30) } } }),
       db.keepsake.count({
@@ -115,7 +127,9 @@ export class StatsService {
         people,
         attending,
         declined,
-        repliesLast7Days: recentReplies,
+        repliesLast7Days: recentAttending + recentDeclined,
+        attendingLast7Days: recentAttending,
+        declinedLast7Days: recentDeclined,
       },
       keepsakes: {
         last30Days: keepsakes30,
