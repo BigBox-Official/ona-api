@@ -27,7 +27,11 @@ export const EventKindField = (options: { optional?: boolean } = {}) =>
 /** Required for `other`, optional otherwise. Null clears it on update. */
 export const EventNameField = () =>
   applyDecorators(
-    ApiPropertyOptional({ maxLength: EVENT_NAME_MAX, nullable: true }),
+    ApiPropertyOptional({
+      type: String,
+      maxLength: EVENT_NAME_MAX,
+      nullable: true,
+    }),
     ValidateIf(
       (dto: { kind?: string; name?: unknown }) =>
         dto.kind === 'other' || (dto.name !== undefined && dto.name !== null),
@@ -43,6 +47,7 @@ export const EventNameField = () =>
 export const EventDateField = () =>
   applyDecorators(
     ApiPropertyOptional({
+      type: String,
       format: 'date',
       example: '2027-06-12',
       nullable: true,

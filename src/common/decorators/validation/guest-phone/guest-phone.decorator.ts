@@ -14,7 +14,11 @@ import {
  */
 export function GuestPhoneField(): PropertyDecorator {
   return applyDecorators(
-    ApiPropertyOptional({ example: '+2348012345678', nullable: true }),
+    ApiPropertyOptional({
+      type: String,
+      example: '+2348012345678',
+      nullable: true,
+    }),
     Transform(({ value }: { value: unknown }) =>
       typeof value === 'string' ? normalizePhone(value) : value,
     ),

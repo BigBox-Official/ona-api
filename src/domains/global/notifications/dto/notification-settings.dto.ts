@@ -51,12 +51,12 @@ export class UpdateNotificationSettingsDto {
   @IsBoolean()
   email?: boolean;
 
-  @ApiPropertyOptional({ example: '22:00', nullable: true })
+  @ApiPropertyOptional({ type: String, example: '22:00', nullable: true })
   @ValidateIf((_, value) => value !== undefined && value !== null)
   @Matches(LOCAL_TIME, { message: QUIET_MESSAGE })
   quietFrom?: string | null;
 
-  @ApiPropertyOptional({ example: '07:00', nullable: true })
+  @ApiPropertyOptional({ type: String, example: '07:00', nullable: true })
   @ValidateIf((_, value) => value !== undefined && value !== null)
   @Matches(LOCAL_TIME, { message: QUIET_MESSAGE })
   quietTo?: string | null;

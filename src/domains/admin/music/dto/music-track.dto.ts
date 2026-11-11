@@ -22,6 +22,7 @@ export class CreateMusicTrackDto {
   title!: string;
 
   @ApiPropertyOptional({
+    type: String,
     example: 'Solo piano',
     maxLength: 120,
     nullable: true,

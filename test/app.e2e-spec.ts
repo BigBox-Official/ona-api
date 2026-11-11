@@ -161,6 +161,67 @@ describe('App (e2e)', () => {
       expect(res.body.security).toEqual([{ 'access-token': [] }]);
     });
 
+    it('resolves every schema reference in each document', async () => {
+      for (const doc of ['api-docs', 'admin-api-docs', 'guest-api-docs']) {
+        const { body } = await http().get(`/${doc}/swagger/api-json`);
+        const schemas = body.components.schemas as Record<string, unknown>;
+        const refs: string[] = [];
+        const walk = (node: unknown) => {
+          if (Array.isArray(node)) return node.forEach(walk);
+          if (!node || typeof node !== 'object') return;
+          for (const [key, value] of Object.entries(node)) {
+            if (key === '$ref') refs.push(String(value));
+            else walk(value);
+          }
+        };
+        walk(body);
+        const broken = refs.filter(
+          (ref) => !schemas[ref.replace('#/components/schemas/', '')],
+        );
+        expect(broken, doc).toEqual([]);
+
+        // `string | null` reflects as Object, so a nullable field without an
+        // explicit `type` comes out as an object. Only real JSON may be one
+        // (a nullable reference is `object` + `allOf`, which is fine).
+        const freeForm = ['BaseResponseDto.data', 'ActivityEntity.meta'];
+        const untyped = Object.entries(schemas).flatMap(([name, schema]) =>
+          Object.entries(
+            ((schema as { properties?: object }).properties ?? {}) as Record<
+              string,
+              {
+                type?: string;
+                properties?: object;
+                additionalProperties?: unknown;
+                allOf?: unknown;
+              }
+            >,
+          )
+            .filter(
+              ([, prop]) =>
+                prop.type === 'object' &&
+                !prop.properties &&
+                !prop.additionalProperties &&
+                !prop.allOf,
+            )
+            .map(([key]) => `${name}.${key}`)
+            .filter((path) => !freeForm.includes(path)),
+        );
+        expect(untyped, doc).toEqual([]);
+      }
+      // Helpers that pass a type function (List, Section) are read lazily.
+      const { body } = await http().get('/api-docs/swagger/api-json');
+      const content = body.components.schemas.InvitationContentDto;
+      expect(content.properties.where.$ref).toBe(
+        '#/components/schemas/WhereSectionDto',
+      );
+      expect(body.components.schemas.DaySectionDto.properties.items).toEqual(
+        expect.objectContaining({
+          type: 'array',
+          items: { $ref: '#/components/schemas/DayItemDto' },
+        }),
+      );
+    });
+
     it('keeps one document per client, each with only its own routes', async () => {
       const paths = async (doc: string) =>
         Object.keys(

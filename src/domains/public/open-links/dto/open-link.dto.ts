@@ -38,6 +38,7 @@ export class CreateOpenLinkDto {
   label!: string;
 
   @ApiPropertyOptional({
+    type: Number,
     minimum: 0,
     maximum: PARTY_LIMITS.allowance,
     nullable: true,
@@ -53,6 +54,7 @@ export class CreateOpenLinkDto {
   plusOnes?: number | null;
 
   @ApiPropertyOptional({
+    type: Number,
     minimum: 1,
     maximum: OPEN_LINK_LIMITS.partyLimit,
     nullable: true,
@@ -89,7 +91,7 @@ export class UpdateOpenLinkDto {
   })
   label?: string;
 
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ type: Number, nullable: true })
   @nullable()
   @IsInt({ message: 'Choose how many plus-ones.' })
   @Min(0, { message: 'Choose how many plus-ones.' })
@@ -98,7 +100,7 @@ export class UpdateOpenLinkDto {
   })
   plusOnes?: number | null;
 
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ type: Number, nullable: true })
   @nullable()
   @IsInt({ message: 'Set the limit as a whole number.' })
   @Min(1, { message: 'Set a limit of at least 1, or none.' })

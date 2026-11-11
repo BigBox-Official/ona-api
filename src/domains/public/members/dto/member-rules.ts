@@ -22,6 +22,7 @@ const nullable = () =>
 export const QuotaField = () =>
   applyDecorators(
     ApiPropertyOptional({
+      type: Number,
       minimum: 1,
       maximum: PARTY_LIMITS.importRows,
       nullable: true,
@@ -54,6 +55,7 @@ export const AllowedEventsField = () =>
 export const PlusOneCapField = () =>
   applyDecorators(
     ApiPropertyOptional({
+      type: Number,
       minimum: 0,
       maximum: PARTY_LIMITS.allowance,
       nullable: true,

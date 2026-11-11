@@ -54,7 +54,11 @@ export const PartyNameField = (options: { optional?: boolean } = {}) =>
 
 export const PartyEmailField = () =>
   applyDecorators(
-    ApiPropertyOptional({ maxLength: PARTY_LIMITS.email, nullable: true }),
+    ApiPropertyOptional({
+      type: String,
+      maxLength: PARTY_LIMITS.email,
+      nullable: true,
+    }),
     Transform(({ value }: { value: unknown }) =>
       typeof value === 'string' ? value.trim().toLowerCase() : value,
     ),
@@ -127,7 +131,11 @@ export class MemberInputDto {
   @IsIn(DIETS, { each: true, message: 'Pick dietary needs from the list.' })
   diet?: Diet[];
 
-  @ApiPropertyOptional({ maxLength: PARTY_LIMITS.note, nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    maxLength: PARTY_LIMITS.note,
+    nullable: true,
+  })
   @trim()
   @nullable()
   @IsString()
@@ -136,7 +144,11 @@ export class MemberInputDto {
   })
   dietNote?: string | null;
 
-  @ApiPropertyOptional({ maxLength: PARTY_LIMITS.note, nullable: true })
+  @ApiPropertyOptional({
+    type: String,
+    maxLength: PARTY_LIMITS.note,
+    nullable: true,
+  })
   @trim()
   @nullable()
   @IsString()

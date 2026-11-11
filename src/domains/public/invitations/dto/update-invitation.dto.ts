@@ -70,7 +70,7 @@ export class UpdateInvitationDto {
   emblem?: Emblem;
 
   /** From GET /music. Null for no music. */
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @IsUUID('all', {
     message: 'Pick a track from the library, or choose no music.',
@@ -78,7 +78,12 @@ export class UpdateInvitationDto {
   musicTrackId?: string | null;
 
   /** Venue capacity, for the seats meter. Null clears it. Never shown to guests. */
-  @ApiPropertyOptional({ minimum: 1, maximum: 100000, nullable: true })
+  @ApiPropertyOptional({
+    type: Number,
+    minimum: 1,
+    maximum: 100000,
+    nullable: true,
+  })
   @ValidateIf((_, value) => value !== undefined && value !== null)
   @IsInt({ message: 'Set the capacity as a whole number.' })
   @Min(1, { message: 'Set a capacity of at least 1, or none.' })

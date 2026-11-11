@@ -70,7 +70,8 @@ const RequiredText = (max: number, message: string) =>
 
 const List = (item: () => new () => object, noun: string) =>
   applyDecorators(
-    ApiProperty({ type: item, isArray: true }),
+    // Swagger reads `type` lazily only when the function is itself named `type`.
+    ApiProperty({ type: () => item(), isArray: true }),
     IsArray(),
     ArrayMaxSize(CONTENT_LIMITS.items, {
       message: `That's a lot of ${noun}. Keep it to ${CONTENT_LIMITS.items}.`,
@@ -351,7 +352,7 @@ export class ThanksSectionDto implements ThanksSection {
 
 const Section = (dto: () => new () => object) =>
   applyDecorators(
-    ApiProperty({ type: dto }),
+    ApiProperty({ type: () => dto() }),
     ValidateNested(),
     Type(dto),
     IsDefined({ message: 'Send every section.' }),
@@ -401,7 +402,7 @@ export class InvitationContentDto implements InvitationContent {
 
 const OptionalSection = (dto: () => new () => object) =>
   applyDecorators(
-    ApiPropertyOptional({ type: dto }),
+    ApiPropertyOptional({ type: () => dto() }),
     IsOptional(),
     ValidateNested(),
     Type(dto),

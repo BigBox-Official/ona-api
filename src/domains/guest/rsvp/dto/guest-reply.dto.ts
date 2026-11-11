@@ -127,7 +127,7 @@ export class GuestContactDto {
   @GuestPhoneField()
   phone?: string | null;
 
-  @ApiPropertyOptional({ maxLength: GUEST_REPLY_LIMITS.email })
+  @ApiPropertyOptional({ type: String, maxLength: GUEST_REPLY_LIMITS.email })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim().toLowerCase() || null : value,
   )
