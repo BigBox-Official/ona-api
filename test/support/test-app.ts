@@ -23,6 +23,8 @@ import {
   type CatalogueSong,
   SongCatalogue,
 } from '../../src/domains/guest/songs/providers/song-provider';
+import { BankDirectory } from '../../src/domains/global/banks/providers/bank-directory';
+import { StubBankDirectory } from '../../src/domains/global/banks/providers/stub.directory';
 import { DatabaseService } from '../../src/shared/database/database.service';
 import { JobsService } from '../../src/shared/jobs/jobs.service';
 import {
@@ -167,6 +169,7 @@ export interface TestContext {
   redis: RedisService;
   messaging: CapturingMessaging;
   songs: FakeSongCatalogue;
+  banks: StubBankDirectory;
   push: CapturingPush;
   jobs: JobsService;
   apple: FakeIdentityProvider;
@@ -179,6 +182,7 @@ export async function createTestApp(
 ): Promise<TestContext> {
   const messaging = new CapturingMessaging();
   const songs = new FakeSongCatalogue();
+  const banks = new StubBankDirectory();
   const push = new CapturingPush();
   const apple = await FakeIdentityProvider.create();
   const google = await FakeIdentityProvider.create();
@@ -191,6 +195,8 @@ export async function createTestApp(
     .useValue(messaging)
     .overrideProvider(SongCatalogue)
     .useValue(songs)
+    .overrideProvider(BankDirectory)
+    .useValue(banks)
     .overrideProvider(PushProvider)
     .useValue(push)
     .overrideProvider(IDENTITY_JWKS)
@@ -211,6 +217,7 @@ export async function createTestApp(
     redis: app.get(RedisService),
     messaging,
     songs,
+    banks,
     push,
     jobs: app.get(JobsService),
     apple,

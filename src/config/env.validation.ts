@@ -110,6 +110,17 @@ export class Env {
   })
   GOTENBERG_URL?: string;
 
+  /**
+   * Paystack secret key, for bank lists and account name lookups. Unset,
+   * development and tests use a stub; production won't start without it.
+   */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @Matches(/^sk_(test|live)_[A-Za-z0-9]+$/, {
+    message: 'Set it to a Paystack secret key (sk_test_… or sk_live_…).',
+  })
+  PAYSTACK_SECRET_KEY?: string;
+
   @IsString()
   @MinLength(1)
   LOG_DIR: string = 'logs';
@@ -152,6 +163,11 @@ export function parseEnv(raw: Record<string, string | undefined>): Env {
     if (!env.ADMIN_TOTP_KEY) {
       problems.push(
         '  ADMIN_TOTP_KEY: Required in production (openssl rand -hex 32).',
+      );
+    }
+    if (!env.PAYSTACK_SECRET_KEY?.startsWith('sk_live_')) {
+      problems.push(
+        '  PAYSTACK_SECRET_KEY: Required in production, and it must be a live key (sk_live_…).',
       );
     }
     for (const key of ['JWT_ACCESS_SECRET', 'OTP_SECRET'] as const) {

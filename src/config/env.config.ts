@@ -23,6 +23,7 @@ export default registerAs('env', () => {
     push: { expoAccessToken: env.EXPO_ACCESS_TOKEN },
     storage: { dir: env.FILE_STORAGE_DIR },
     pdf: { gotenbergUrl: env.GOTENBERG_URL },
+    banks: { paystackSecretKey: env.PAYSTACK_SECRET_KEY },
     auth: {
       jwtAccessSecret: env.JWT_ACCESS_SECRET,
       otpSecret: env.OTP_SECRET,

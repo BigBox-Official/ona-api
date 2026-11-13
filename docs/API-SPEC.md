@@ -272,6 +272,16 @@ Export presets: `selected, view, full, caterer, dj, door, headcount`. Columns ar
 - **Merge:** members with the same name become one person; the rest join. For an event both were invited to, the record that replied survives (the most recent reply if both did); the other's link stops working. Contact fields fill gaps, history moves across, the merged party is soft-deleted and can't be restored, and the merge is audit-logged.
 - **Realtime** (named `live` until 10 Nov 2026; renamed so it can't be confused with a wedding's events or the guest page's `live` state): `EventSource` can't send headers, so the app trades its access token for a one-minute single-use ticket; a guard spends it before the stream starts. Events carry ids and counts only. Delivered across instances through Redis pub/sub; a session signed out mid-stream is cut off at the next heartbeat. `?ticket=` is masked in telemetry.
 
+### Banks (open: no sign-in needed)
+```
+GET    /banks?country=NG|GH|KE|ZA         → [{ name, code }] sorted by name; any letter case; `Cache-Control: private, max-age=3600`
+POST   /banks/resolve { country, bankCode, accountNumber }   → { status: verified|unverified, accountName|null }
+```
+- Open because the wizard (the gifts bank account) runs before sign-up (decided 13 Nov 2026). `resolve` uses `@OptionalAuth()`: a valid token is limited by account, anything else (no token, or a bad one) by address.
+- Through Paystack behind `BankDirectory` (`src/domains/global/banks`; `PAYSTACK_SECRET_KEY`, a stub without it, required in production as a live key). Country rules are in `src/ona-domain/banks.ts`.
+- **List:** Paystack's cursor pages are followed to the end; inactive banks and Ghana's mobile money channels are dropped. Cached in Redis for a day, plus a 30-day copy served if Paystack is down (`503 BANKS_UNAVAILABLE` only when there's neither). One provider fetch per country at a time.
+- **Resolve:** Nigeria and Ghana only (`422 COUNTRY_NOT_SUPPORTED`; Paystack can't look up accounts in Kenya or South Africa). Nigerian numbers are exactly 10 digits. **Never cached**: the holder's name is personal data and accounts change. No such account is `422 ACCOUNT_NOT_FOUND`; if Paystack can't answer (timeout, 5xx, key or quota trouble) the reply is `200 unverified`, so a host can still save the account (decided 13 Nov 2026). 10 a minute per address for everyone, and an hourly cap in Redis (fails closed): 20 per account when signed in, 10 per address when not (addresses are hashed in the key). A public name lookup is an oracle for guessing account holders, so these caps are the control; a platform-wide cap on anonymous lookups is the next step if abuse shows up. Account numbers are masked by `redact()`, never logged and never in Observe (bodies aren't captured).
+
 ### Platform admin (`/api/v1/admin`, ADMIN role)
 ```
 POST   /admin/auth/sign-in { identifier, password }  → { next: change_password|enroll|totp, challengeToken } (never tokens); every failure 401 INVALID_CREDENTIALS;

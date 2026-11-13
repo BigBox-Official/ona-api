@@ -24,6 +24,8 @@ export default defineConfig({
       // Keepsake files, outside the project; the PDF renderer is the stub.
       FILE_STORAGE_DIR: join(tmpdir(), 'ona-test-storage'),
       GOTENBERG_URL: '',
+      // Never the real Paystack, whatever .env holds: the stub bank directory.
+      PAYSTACK_SECRET_KEY: '',
       JWT_ACCESS_SECRET: 'test-jwt-access-secret-long-enough-for-validation',
       OTP_SECRET: 'test-otp-secret-long-enough-for-the-validation-rule',
       APPLE_CLIENT_IDS: 'app.ona.ios',
