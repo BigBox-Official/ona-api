@@ -72,7 +72,7 @@ export const RECOMMENDED_SECTIONS: Record<
   other: ['where', 'day'],
 };
 
-export const CURRENCIES = ['NGN', 'USD', 'GBP', 'EUR', 'CAD'] as const;
+export const CURRENCIES = ['NGN', 'USD', 'GBP', 'EUR', 'CAD', 'GHS', 'EGP', 'MAD', 'AUD', 'JPY', 'ZAR', 'KES', 'INR', 'CNY', 'ZMW', 'RWF', 'XOF', 'XAF', 'MXN', 'AED', 'BRL', 'CHF', 'SGD', 'UGX', 'TZS'] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
 export const GIFT_ICONS = [

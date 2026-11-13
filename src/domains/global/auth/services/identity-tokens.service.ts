@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { CustomConfigService } from '@shared/config/config.service';
+import { LoggerService } from '@shared/logger/logger.service';
+import { logger } from '@brakebein/prisma-generator-nestjs-dto/dist/utils';
 
 export type SocialProvider = 'apple' | 'google';
 
@@ -36,6 +38,7 @@ export class IdentityTokensService {
   constructor(
     @Inject(IDENTITY_JWKS) private readonly jwks: IdentityJwks,
     private readonly config: CustomConfigService,
+    private logger:LoggerService,
   ) {}
 
   async verify(
@@ -72,7 +75,8 @@ export class IdentityTokensService {
             : undefined,
         name: typeof payload.name === 'string' ? payload.name : undefined,
       };
-    } catch {
+    } catch (e) {
+      this.logger.error(e, IdentityTokensService.name);
       throw new UnauthorizedException({
         code: 'INVALID_IDENTITY_TOKEN',
         message: "We couldn't confirm that sign-in. Try again.",
