@@ -1,5 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { CustomConfigService } from '@shared/config/config.service';
+import { DatabaseService } from '@shared/database/database.service';
 import { LoggerService } from '@shared/logger/logger.service';
 
 export interface EmailAttachment {
@@ -14,6 +15,8 @@ export interface EmailMessage {
   subject: string;
   text: string;
   html?: string;
+  /** Where a reply goes, when it isn't the sender (a contact message). */
+  replyTo?: string;
   attachments?: EmailAttachment[];
 }
 
@@ -26,6 +29,7 @@ export class EmailService implements OnModuleInit {
   constructor(
     private readonly config: CustomConfigService,
     private readonly logger: LoggerService,
+    private readonly db: DatabaseService,
   ) {}
 
   /**
@@ -51,5 +55,47 @@ export class EmailService implements OnModuleInit {
       EmailService.name,
     );
     return Promise.resolve();
+  }
+
+  /**
+   * Tells whoever looks after the platform that something needs attention:
+   * the addresses in `ALERT_EMAILS`, else every active admin with an email.
+   * Never throws (an alert must not break what raised it) and never carries
+   * guest or account details, only counts and settings.
+   */
+  async sendPlatformAlert(subject: string, text: string): Promise<void> {
+    try {
+      const configured = this.config.env.alerts.emails;
+      const recipients = configured.length
+        ? configured
+        : (
+            await this.db.user.findMany({
+              where: {
+                role: 'ADMIN',
+                email: { not: null },
+                deletedAt: null,
+                suspendedAt: null,
+              },
+              select: { email: true },
+            })
+          ).flatMap((user) => (user.email ? [user.email] : []));
+
+      if (!recipients.length) {
+        this.logger.warn(
+          `Platform alert has no one to tell: ${subject}`,
+          EmailService.name,
+        );
+        return;
+      }
+
+      for (const to of recipients) {
+        await this.send({ to, subject: `[Ona] ${subject}`, text });
+      }
+    } catch (error) {
+      this.logger.error(
+        `Platform alert not sent: ${error instanceof Error ? error.message : String(error)}`,
+        EmailService.name,
+      );
+    }
   }
 }

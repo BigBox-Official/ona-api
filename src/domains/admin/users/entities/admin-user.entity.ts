@@ -9,6 +9,7 @@ import {
   WeddingRole,
 } from '@prisma-generated/client';
 import { USER_STATUSES, type UserStatus } from '../dto/admin-user-filter.dto';
+import { Constants } from '@utils/constants/constants';
 
 /** One account in the admin list. */
 @ExposeSwagger()
@@ -98,14 +99,12 @@ export class AdminSessionEntity {
     enum: SessionMethod,
     enumName: 'SessionMethod',
     nullable: true,
-    description:
-      'How it signed in. admin_password is Ona Admin. Null for sessions from before 10 Nov 2026 (app sign-ins).',
+    description: `How it signed in. admin_password is ${Constants.APP_NAME} Admin. Null for sessions from before 10 Nov 2026 (app sign-ins).`,
   })
   method!: SessionMethod | null;
 
   @ApiProperty({
-    description:
-      'App sessions: the last refresh. Ona Admin sessions: the last admin request.',
+    description: `App sessions: the last refresh. ${Constants.APP_NAME} Admin sessions: the last admin request.`,
   })
   lastSeenAt!: Date;
 
@@ -166,8 +165,7 @@ export class AdminTwoStepEntity {
 export class AdminPasswordEntity {
   @ApiProperty({
     enum: ['set', 'temporary', 'none'],
-    description:
-      'temporary: made by Ona, waiting for their first sign-in (works until expiresAt)',
+    description: `temporary: made by ${Constants.APP_NAME}, waiting for their first sign-in (works until expiresAt)`,
   })
   state!: 'set' | 'temporary' | 'none';
 
@@ -238,8 +236,7 @@ export class AdminUserDetailEntity extends AdminUserEntity {
 @ExposeSwagger()
 export class TemporaryPasswordEntity {
   @ApiProperty({
-    description:
-      'Shown once: Ona keeps only a hash. Give it to them privately; it works until expiresAt and must be changed at first sign-in.',
+    description: `Shown once: ${Constants.APP_NAME} keeps only a hash. Give it to them privately; it works until expiresAt and must be changed at first sign-in.`,
     example: 'K7QPM-4XWRT-9HNBD-2LCVE',
   })
   temporaryPassword!: string;

@@ -6,6 +6,7 @@ import { Constants } from '../src/utils/constants/constants';
 import {
   clearDatabase,
   createTestApp,
+  signInAndRestore,
   signInWithPhone,
   type SignedIn,
   type TestContext,
@@ -1558,7 +1559,7 @@ describe('Weddings and invitations (e2e)', () => {
       // Another deleted account's wedding stays deleted when this one returns.
       await deleteMe(other);
 
-      const back = await signInWithPhone(ctx, OWNER_PHONE);
+      const back = await signInAndRestore(ctx, OWNER_PHONE);
       const res = await ctx
         .http()
         .get(`/api/v1/weddings/${wedding.id}`)

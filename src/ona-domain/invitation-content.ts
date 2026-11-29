@@ -72,7 +72,33 @@ export const RECOMMENDED_SECTIONS: Record<
   other: ['where', 'day'],
 };
 
-export const CURRENCIES = ['NGN', 'USD', 'GBP', 'EUR', 'CAD', 'GHS', 'EGP', 'MAD', 'AUD', 'JPY', 'ZAR', 'KES', 'INR', 'CNY', 'ZMW', 'RWF', 'XOF', 'XAF', 'MXN', 'AED', 'BRL', 'CHF', 'SGD', 'UGX', 'TZS'] as const;
+export const CURRENCIES = [
+  'NGN',
+  'USD',
+  'GBP',
+  'EUR',
+  'CAD',
+  'GHS',
+  'EGP',
+  'MAD',
+  'AUD',
+  'JPY',
+  'ZAR',
+  'KES',
+  'INR',
+  'CNY',
+  'ZMW',
+  'RWF',
+  'XOF',
+  'XAF',
+  'MXN',
+  'AED',
+  'BRL',
+  'CHF',
+  'SGD',
+  'UGX',
+  'TZS',
+] as const;
 export type Currency = (typeof CURRENCIES)[number];
 
 export const GIFT_ICONS = [
@@ -161,6 +187,8 @@ export const LOCAL_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Size limits for what a couple can type, so one draft stays well under the body limit. */
 export const CONTENT_LIMITS = {
   title: 120,
+  /** A section's name on the guest page: a small label, not a sentence. */
+  sectionTitle: 40,
   line: 300,
   text: 2000,
   items: 30,
@@ -235,6 +263,8 @@ export interface Money {
 
 export interface AsoebiSection {
   shown: boolean;
+  /** What the guest page calls the section ("Family colours"); empty means "Aso-ebi". */
+  title?: string;
   fabric?: string;
   price?: Money;
   /** What the price is for: "per set", "per 4 yards". */

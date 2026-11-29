@@ -15,6 +15,7 @@ type ApiDocOptions = {
   /** The class of the response's `data`, or of the whole body when `raw`. */
   type?: Type<unknown>;
   isArray?: boolean;
+  /** A paginated list: `data` is an array, and the body has `pagination`. */
   isPaginated?: boolean;
   /**
    * Sends the result without the global response wrapper, and documents it that
@@ -24,7 +25,12 @@ type ApiDocOptions = {
 };
 
 /** Documents a route, including the global response wrapper around its result. */
-export function ApiDoc(options: ApiDocOptions) {
+export function ApiDoc(rawOptions: ApiDocOptions) {
+  // A page of results is always a list.
+  const options = {
+    ...rawOptions,
+    isArray: rawOptions.isArray || rawOptions.isPaginated,
+  };
   const status = options.status ?? HttpStatus.OK;
   const description = options.description ?? 'Success';
 

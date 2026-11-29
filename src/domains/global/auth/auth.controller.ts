@@ -1,4 +1,10 @@
-import { Body, Controller, Post, UnauthorizedException } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Ip,
+  Post,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ApiDoc } from '@common/decorators/api/api.decorator';
@@ -18,6 +24,7 @@ import {
 } from './entities/authorized-user.entity';
 import { OtpService } from './services/otp.service';
 import { SessionsService } from './services/sessions.service';
+import { AllowPendingDeletion } from '@common/decorators/allow-pending-deletion/allow-pending-deletion.decorator';
 import { IsPublic } from '@common/decorators/api/is-public.decorator';
 
 const perMinute = (limit: number) => ({
@@ -57,6 +64,7 @@ export class AuthController {
   async phoneStart(
     @Body() dto: AuthPhoneStartDto,
     @CurrentUser() user?: AuthUser,
+    @Ip() ip?: string,
   ): Promise<void> {
     if (dto.purpose === 'change-phone' && !user) {
       throw new UnauthorizedException({
@@ -67,8 +75,13 @@ export class AuthController {
 
     await this.otp.start(
       dto.phone,
-      dto.purpose === 'signin' ? OtpPurpose.signin : OtpPurpose.change_phone,
+      // signup and invite use the same code as signin: the account decision
+      // is made at verify, after the code proves the number.
+      dto.purpose === 'change-phone'
+        ? OtpPurpose.change_phone
+        : OtpPurpose.signin,
       dto.channel,
+      ip,
     );
   }
 
@@ -90,6 +103,7 @@ export class AuthController {
   }
 
   @Post('logout')
+  @AllowPendingDeletion()
   @ApiDoc({ summary: 'Sign out this device', status: 204, raw: true })
   async logout(@CurrentUser('sessionId') sessionId: string): Promise<void> {
     await this.sessions.revoke(sessionId);

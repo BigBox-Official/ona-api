@@ -13,7 +13,16 @@ export class StubPdfRenderer extends PdfRenderer {
     const pages = Math.max(1, html.match(/\bdata-page\b/g)?.length ?? 0);
     return Promise.resolve({ pdf: blankPdf(pages), pages });
   }
+
+  /** A valid 1×1 PNG, whatever the size asked for. */
+  renderImage(html: string): Promise<Buffer> {
+    this.lastHtml = html;
+    return Promise.resolve(Buffer.from(TINY_PNG, 'base64'));
+  }
 }
+
+const TINY_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 function blankPdf(pages: number): Buffer {
   const objects: string[] = [];

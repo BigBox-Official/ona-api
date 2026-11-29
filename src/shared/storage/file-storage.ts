@@ -14,9 +14,9 @@ export interface DownloadOptions {
  * flat (`[\w.-]+`) and unguessable. Callers delete what they put: nothing here
  * holds a file past the caller's own expiry.
  *
- * Today: `LocalFileStorage` (disk, development and tests). Planned: Cloudflare
- * R2 (S3 API, presigned GET URLs, a 1-day lifecycle rule as a backstop) or
- * Supabase Storage (signed URLs). Either is a new class here and a line in
+ * `R2FileStorage` (Cloudflare R2, presigned GET links) when the `R2_*`
+ * settings are set, required in production; otherwise `LocalFileStorage`
+ * (disk, development and tests). A new provider is a class here and a line in
  * `StorageModule`; callers don't change.
  */
 export abstract class FileStorage {
@@ -24,6 +24,9 @@ export abstract class FileStorage {
 
   /** A link anyone holding it can download from until `expiresAt`. */
   abstract downloadUrl(key: string, options: DownloadOptions): Promise<string>;
+
+  /** The file's bytes, or null when it isn't there. */
+  abstract get(key: string): Promise<Buffer | null>;
 
   /** Deleting a file that isn't there is fine. */
   abstract delete(key: string): Promise<void>;

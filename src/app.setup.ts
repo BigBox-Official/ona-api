@@ -1,7 +1,11 @@
 import { type Type, VersioningType } from '@nestjs/common';
 import { HttpAdapterHost, Reflector } from '@nestjs/core';
 import type { NestNodeApplication } from '@nestjs/platform-node';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import {
+  DocumentBuilder,
+  type OpenAPIObject,
+  SwaggerModule,
+} from '@nestjs/swagger';
 import { GlobalErrorExceptionFilter } from '@common/filters/global-error-exception/global-error-exception.filter';
 import { PrismaInitializationExceptionFilter } from '@common/filters/prisma-initialization-exception/prisma-initialization-exception.filter';
 import { largeBodyMiddleware } from '@common/middleware/large-body/large-body.middleware';
@@ -84,7 +88,7 @@ interface ApiDocument {
 export const API_DOCUMENTS: ApiDocument[] = [
   {
     path: 'api-docs',
-    title: 'Ona API',
+    title: `${Constants.APP_NAME} API`,
     description:
       'For the couple’s apps (Expo and Angular): accounts, weddings, invitations, the guest book, the dashboard, hosts and helpers.',
     modules: [...GLOBAL_MODULES, ...PUBLIC_MODULES],
@@ -92,15 +96,14 @@ export const API_DOCUMENTS: ApiDocument[] = [
   },
   {
     path: 'admin-api-docs',
-    title: 'Ona Admin API',
-    description:
-      'For the admin portal: Ona Admin sign-in (password, then an authenticator code), the platform admin routes, the account (/me) and health. Guide: docs/ADMIN-API.md.',
+    title: `${Constants.APP_NAME} Admin API`,
+    description: `For the admin portal: ${Constants.APP_NAME} Admin sign-in (password, then an authenticator code), the platform admin routes, the account (/me) and health. Guide: docs/ADMIN-API.md.`,
     modules: [...ADMIN_MODULES, ...ACCOUNT_MODULES],
     signedIn: true,
   },
   {
     path: 'guest-api-docs',
-    title: 'Ona Guest API',
+    title: `${Constants.APP_NAME} Guest API`,
     description:
       'For the guest invite: page data as JSON, replies, the opened beacon, unlocking a code and song search. No account; personal and edit links carry their own token. The server-rendered pages (/i/…) aren’t listed: they’re HTML.',
     modules: [GuestModule],
@@ -134,9 +137,29 @@ function setupApiDocs(app: NestNodeApplication, options: SetupOptions): void {
     const document = SwaggerModule.createDocument(app, builder.build(), {
       include: [...doc.modules, ...extra],
     });
+    applyRouteSecurity(document);
     SwaggerModule.setup(doc.path, app, document, {
       jsonDocumentUrl: `${doc.path}/swagger/api-json`,
       swaggerOptions: { persistAuthorization: true },
     });
+  }
+}
+
+/**
+ * The document asks for a token on every route by default. Routes marked
+ * `@IsPublic()` or `@OptionalAuth()` say otherwise on their own, so generated
+ * SDKs know which calls need one: none (`security: []`), or one that may be
+ * sent (`{}` means "no token" is also fine).
+ */
+function applyRouteSecurity(document: OpenAPIObject): void {
+  for (const path of Object.values(document.paths)) {
+    for (const operation of Object.values(path) as Record<string, unknown>[]) {
+      if (typeof operation !== 'object' || !operation) continue;
+      const auth = operation['x-auth'];
+      if (!auth) continue;
+      delete operation['x-auth'];
+      operation['security'] =
+        auth === 'optional' ? [{}, { 'access-token': [] }] : [];
+    }
   }
 }

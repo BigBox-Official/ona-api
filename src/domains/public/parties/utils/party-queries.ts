@@ -3,6 +3,7 @@ import type { WeddingMember } from '@prisma-generated/client';
 import { searchNeedle } from '@ona-domain/guest-book';
 import type { InvitationContent } from '@ona-domain/invitation-content';
 import { statusOf, type RsvpStatus } from '@ona-domain/status';
+import { personalLinkUrl } from '@utils/functions/guest-urls';
 import { sanitizeToClass } from '@utils/functions/serialization';
 import { validationFailed } from '@utils/functions/validation-failed';
 import { PartyEntity } from '../entities/party.entity';
@@ -29,16 +30,27 @@ export type PartyWithDetails = Prisma.PartyGetPayload<{
   include: typeof PARTY_INCLUDE;
 }>;
 
+/** What `toPartyEntity` needs: the details, and the wedding's link name for personal links. */
+export const PARTY_ENTITY_INCLUDE = {
+  ...PARTY_INCLUDE,
+  wedding: { select: { slug: true } },
+} satisfies Prisma.PartyInclude;
+
+export type PartyForEntity = Prisma.PartyGetPayload<{
+  include: typeof PARTY_ENTITY_INCLUDE;
+}>;
+
 /**
  * A party as the API returns it. A contributor only sees its records for the
  * events they're helping with (invariant 4), even if the couple invited the
  * party to more.
  */
 export function toPartyEntity(
-  party: PartyWithDetails,
+  party: PartyForEntity,
+  publicBaseUrl: string,
   viewer?: WeddingMember,
 ): PartyEntity {
-  const { members, addedBy, ...rest } = party;
+  const { members, addedBy, wedding, ...rest } = party;
   const allowed =
     viewer?.role === 'contributor'
       ? new Set(viewer.allowedInvitationIds)
@@ -57,6 +69,7 @@ export function toPartyEntity(
     },
     invitations: invitations.map(({ attendees, ...record }) => ({
       ...record,
+      url: personalLinkUrl(publicBaseUrl, wedding.slug, record.token),
       status: statusOf(record, party),
       attendingCount: attendees.length,
       attendeeIds: attendees.map(({ memberId }) => memberId),
@@ -131,6 +144,7 @@ export interface PartyListFilter {
   status?: RsvpStatus;
   side?: Prisma.PartyWhereInput['side'];
   addedBy?: string;
+  openLink?: string;
   diet?: Prisma.EnumDietNullableListFilter['has'];
   search?: string;
 }
@@ -140,13 +154,18 @@ export function partyListWhere(
   member: WeddingMember,
   filter: PartyListFilter,
 ): Prisma.PartyWhereInput {
-  const { invitation, status, side, addedBy, diet, search } = filter;
+  const { invitation, status, side, addedBy, openLink, diet, search } = filter;
   const conditions: Prisma.PartyWhereInput[] = [
     partyScope(member),
     { deletedAt: null },
   ];
   if (side) conditions.push({ side });
   if (addedBy) conditions.push({ addedByMemberId: addedBy });
+  if (openLink) {
+    conditions.push({
+      invitations: { some: { ...LIVE_RECORD, sourceOpenLinkId: openLink } },
+    });
+  }
   if (diet) conditions.push({ members: { some: { diet: { has: diet } } } });
   if (search) {
     conditions.push({ searchText: { contains: searchNeedle(search) } });

@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { FileStorage } from '@shared/storage/file-storage';
 import { AuthProvider, OtpPurpose, Prisma } from '@prisma-generated/client';
 import { IdentityTokensService } from '@domains/global/auth/services/identity-tokens.service';
 import { OtpService } from '@domains/global/auth/services/otp.service';
@@ -24,6 +25,8 @@ import {
   type DeletionOutcome,
 } from './entities/deletion-preview.entity';
 import { findSuccessor } from './utils/wedding-successor';
+import { pendingDeletionOf } from './utils/account-deletion';
+import { ownedBy } from '@domains/public/weddings/utils/wedding-queries';
 
 const OUTCOME_ORDER: Record<DeletionOutcome, number> = {
   offline: 0,
@@ -38,8 +41,7 @@ const isUniqueViolation = (error: unknown) =>
 const identityTaken = () =>
   new ConflictException({
     code: 'IDENTITY_TAKEN',
-    message:
-      "That's already connected to another Ona account. Sign in there to disconnect it first.",
+    message: `That's already connected to another ${Constants.APP_NAME} account. Sign in there to disconnect it first.`,
   });
 
 @Injectable()
@@ -49,13 +51,47 @@ export class UsersService {
     private readonly otp: OtpService,
     private readonly identityTokens: IdentityTokensService,
     private readonly sessions: SessionsService,
+    private readonly storage: FileStorage,
   ) {}
 
   async getMe(userId: string) {
     const user = await this.db.user.findUniqueOrThrow({
       where: { id: userId },
     });
-    return sanitizeToClass(UserEntity, user);
+    return sanitizeToClass(UserEntity, {
+      ...user,
+      pendingDeletion: pendingDeletionOf(user),
+    });
+  }
+
+  /**
+   * Undoes a pending deletion, on purpose: brings back the weddings that went
+   * offline with the account (their invitations were never touched, so they
+   * are live again). A wedding handed to a co-host stays theirs; this account
+   * is a co-host there. Returns a fresh pair for this session, without the
+   * "pending deletion" mark. Safe to repeat.
+   */
+  async restoreMe(userId: string, sessionId: string) {
+    const user = await this.db.$transaction(async (tx) => {
+      const found = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+      const { deletedAt } = found;
+      if (!deletedAt) return found;
+      // Only the weddings deleted with the account, which share its timestamp.
+      await tx.wedding.updateMany({
+        where: { deletedAt, ...ownedBy(userId) },
+        data: { deletedAt: null },
+      });
+      return tx.user.update({
+        where: { id: userId },
+        data: { deletedAt: null },
+      });
+    });
+    const tokens = await this.sessions.reissue(userId, sessionId);
+    return {
+      ...tokens,
+      user: sanitizeToClass(UserEntity, { ...user, pendingDeletion: null }),
+      pendingDeletion: null,
+    };
   }
 
   async updateMe(userId: string, { name, phone, code }: UpdateMeDto) {
@@ -203,7 +239,7 @@ export class UsersService {
         TimeHelpers.daysToMs(Constants.ACCOUNT_DELETION_GRACE_DAYS),
     );
 
-    return this.db.$transaction(async (tx) => {
+    const { count, photoKeys } = await this.db.$transaction(async (tx) => {
       const purged = await tx.user.updateManyAndReturn({
         where: { deletedAt: { lt: cutoff }, purgedAt: null },
         data: {
@@ -219,25 +255,34 @@ export class UsersService {
       await tx.authIdentity.deleteMany({ where: { userId: { in: ids } } });
       // An admin who deleted their own account: the password goes too.
       await tx.adminCredential.deleteMany({ where: { userId: { in: ids } } });
-      await tx.wedding.deleteMany({
-        where: {
-          deletedAt: { not: null },
-          members: { some: { userId: { in: ids }, role: 'owner' } },
-        },
+      const going: Prisma.WeddingWhereInput = {
+        deletedAt: { not: null },
+        members: { some: { userId: { in: ids }, role: 'owner' } },
+      };
+      // Keepsake cover photos are files, which deleting the row wouldn't remove.
+      const photos = await tx.keepsakePhoto.findMany({
+        where: { wedding: going },
+        select: { printKey: true, thumbnailKey: true },
       });
+      await tx.wedding.deleteMany({ where: going });
       // Weddings that carried on without them keep the row, so their guests
       // still say who added them, but not the account.
       await tx.weddingMember.updateMany({
         where: { userId: { in: ids } },
         data: { userId: null, removedAt: now },
       });
-      return ids.length;
+      return {
+        count: ids.length,
+        photoKeys: photos.flatMap((p) => [p.printKey, p.thumbnailKey]),
+      };
     });
+    for (const key of photoKeys) await this.storage.delete(key);
+    return count;
   }
 
   /** Everything the account holds, as one JSON file. Logged, since it holds guests' details. */
   async exportAccount(userId: string) {
-    const data = await buildAccountExport(this.db, userId);
+    const data = await buildAccountExport(this.db, this.storage, userId);
     await this.db.auditLog.create({
       data: {
         actorUserId: userId,

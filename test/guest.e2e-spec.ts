@@ -214,6 +214,30 @@ describe('Guest side (e2e)', () => {
   };
 
   describe('invite pages', () => {
+    it('calls the aso-ebi section what the couple chose, and Aso-ebi by default', async () => {
+      const asoebi = { shown: true, fabric: 'Burnt clay damask' };
+      await publishWith(trad, (c) => ({ ...c, asoebi }));
+      const plain = await page('/i/tolu-marco/trad').expect(200);
+      expect(plain.text).toContain('Aso-ebi</p>');
+
+      await publishWith(trad, (c) => ({
+        ...c,
+        asoebi: { ...asoebi, title: '  Family <colours>  ' },
+      }));
+      const named = await page('/i/tolu-marco/trad').expect(200);
+      expect(named.text).toContain('Family &lt;colours&gt;</p>');
+      expect(named.text).not.toContain('Aso-ebi</p>');
+
+      // A title that's too long to be a label is refused, with a message.
+      const draft = await ctx
+        .http()
+        .patch(`/api/v1/invitations/${trad}/draft/sections/asoebi`)
+        .set(owner.auth)
+        .send({ ...asoebi, title: 'x'.repeat(41) })
+        .expect(422);
+      expect(draft.body.field).toMatch(/title/);
+    });
+
     it('renders a personal link for the guest, with preview tags and strict headers', async () => {
       const { token, party } = await addParty();
       const res = await page(`/i/tolu-marco/p/${token}`).expect(200);
@@ -1184,6 +1208,73 @@ describe('Guest side (e2e)', () => {
       expect(limited.body.retryAfter).toBeLessThanOrEqual(3600);
       expect(limited.body).not.toHaveProperty('sentTo');
       expect(ctx.messaging.editLinks).toHaveLength(sent);
+    });
+
+    it("doesn't stop a guest replying over a number range we don't know, but hosts get the strict check", async () => {
+      // 0800 isn't in Nigeria's mobile ranges, but it has a mobile's length.
+      const unknown = '+2348000000000';
+      await rsvp({
+        openLinkCode: await defaultCode(),
+        response: 'attending',
+        members: [{ name: 'Kemi Bello' }],
+        contact: { phone: unknown },
+      }).expect(200);
+      const party = await ctx.db.party.findFirstOrThrow({
+        where: { source: 'open_link' },
+      });
+      expect(party.phone).toBe(unknown);
+
+      // Too short is still too short.
+      const short = await rsvp({
+        openLinkCode: await defaultCode(),
+        response: 'attending',
+        members: [{ name: 'Short Number' }],
+        contact: { phone: '+23480000' },
+      }).expect(422);
+      expect(short.body.field).toBe('contact.phone');
+
+      await ctx
+        .http()
+        .post(`/api/v1/weddings/${weddingId}/parties`)
+        .set(owner.auth)
+        .send({ name: 'Host typed', phone: unknown })
+        .expect(422);
+    });
+
+    it('lists the guests who replied through one open link', async () => {
+      const [main] = await openLinks();
+      const group = (
+        await ctx
+          .http()
+          .post(`/api/v1/invitations/${trad}/open-links`)
+          .set(owner.auth)
+          .send({ label: 'Church group' })
+          .expect(201)
+      ).body.data;
+      await rsvp({
+        openLinkCode: main.code,
+        response: 'attending',
+        members: [{ name: 'Kemi Bello' }],
+        contact: { phone: GUEST_PHONE },
+      }).expect(200);
+      const named = (id: string) =>
+        ctx
+          .http()
+          .get(`/api/v1/weddings/${weddingId}/parties?openLink=${id}`)
+          .set(owner.auth)
+          .expect(200);
+
+      const viaMain = await named(main.id);
+      expect(viaMain.body.data.map((p: Body) => p.name)).toEqual([
+        'Kemi Bello',
+      ]);
+      expect(viaMain.body.pagination.total).toBe(1);
+      expect((await named(group.id)).body.data).toEqual([]);
+      await ctx
+        .http()
+        .get(`/api/v1/weddings/${weddingId}/parties?openLink=nope`)
+        .set(owner.auth)
+        .expect(422);
     });
 
     it('lets the guest change their reply from the edit link', async () => {

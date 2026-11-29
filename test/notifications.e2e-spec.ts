@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { JobsService } from '../src/shared/jobs/jobs.service';
 import { EmailService } from '../src/shared/email/email.service';
 import type { CustomConfigService } from '../src/shared/config/config.service';
+import type { DatabaseService } from '../src/shared/database/database.service';
 import type { LoggerService } from '../src/shared/logger/logger.service';
 import {
   clearDatabase,
@@ -769,9 +770,11 @@ describe('Notifications and jobs (e2e)', () => {
       const config = {
         env: { production: true },
       } as unknown as CustomConfigService;
-      const email = new EmailService(config, {
-        log: vi.fn(),
-      } as unknown as LoggerService);
+      const email = new EmailService(
+        config,
+        { log: vi.fn() } as unknown as LoggerService,
+        {} as unknown as DatabaseService,
+      );
       expect(() => email.onModuleInit()).toThrow(
         'No email provider is configured.',
       );

@@ -71,7 +71,7 @@ Everything is the same as the rest of the API (`docs/API-SPEC.md` §5):
 - **Base path:** `/api/v1/admin/...`. Send `Authorization: Bearer <access>`.
 - **Success:** `{ success, statusCode, message, path, timestamp, data, pagination? }`. The shapes below describe `data`.
 - **Errors:** `{ success: false, statusCode, code, message, field? }`. `message` is written to show to the admin as is. Validation errors are `422 VALIDATION_FAILED` with `field`.
-- **Pagination:** every list is newest first, `?cursor=&limit=` (default 25, max 100). The response has `pagination: { total, limit, hasNextPage, nextCursor? }`. Pass `nextCursor` back as `cursor` for the next page. Cursors are opaque; a stale or edited one is a 422 ("Start again from the top").
+- **Pagination:** every list is newest first, with a default of 25 and a maximum of 100 per page (`?limit=`). Two ways to move: `?cursor=` (pass `nextCursor` back; cursors are opaque, and a stale or edited one is a 422 "Start again from the top") or `?page=` (from 1, to jump to a page). Send one, not both: `page` with `cursor` is a 422 on `page` ("Use either page or cursor, not both."). The response has `pagination: { total, limit, hasNextPage, nextCursor?, page?, pageCount }`: `page` is the page returned (left out when following a cursor), `pageCount` is `max(1, ceil(total / limit))`. A page past the end is `data: []` with the real `total`, so a client can clamp. Pages more than 10,000 rows down (`(page - 1) * limit`) are a 422 on `page` ("That page is too far down. Narrow your search."): use search and filters instead.
 - **Dates:** timestamps are ISO 8601 in UTC. Event dates (`date`, `nextEventDate`, `purgeAt`) are `YYYY-MM-DD` with no time zone; the event's own zone is in `timezone`.
 - **Rate limit:** the global limit is 60 requests a minute per address (plenty for a handful of admins). Load panels one after another rather than all at once; the sign-in routes allow 10 a minute.
 - **Generated client:** generate the portal's SDK from `/admin-api-docs/swagger/api-json` (non-production only) with openapi-typescript, orval or similar. That document holds only Ona Admin sign-in, the admin routes, `/me` and health, so the SDK carries none of the app sign-in, couple's or guests' routes.
@@ -88,7 +88,7 @@ They **never see credentials**, because those would let a person act as someone 
 
 The open link of each invitation is included (it isn't a credential).
 
-**Looking at a guest list is audit-logged**, every page, like exports. The log records who, which wedding, how many parties and whether it was a search, never the search term (it can be a guest's name). Every admin change is logged too. See §6.
+**Looking at a guest list is audit-logged**, like exports: one entry per look, not per page. The log records who, which wedding, how many guests the request made reachable (`total`), whether it was a search and the page size, never the search term (it can be a guest's name). Every admin change is logged too. See §6.
 
 ---
 
@@ -138,7 +138,7 @@ Counted live on each call. `attending` and `declined` count party replies across
 |---|---|
 | `purged` | Deleted more than 30 days ago: name, email, phone and sign-in methods are wiped. The row stays for audit. |
 | `suspended` | By an admin: signed out, sign-in refused. |
-| `deleted` | Deleted by the user (or an admin) in the last 30 days. Signing in restores it. |
+| `deleted` | Deleted by the user (or an admin) in the last 30 days. Signing in doesn't restore it: the person has to choose Restore (`POST /me/restore`). |
 | `active` | Everything else. |
 
 **List item:** `id, name, email, phone, role, status, timezone, providers[], weddings (count), lastSeenAt, createdAt, deletedAt, suspendedAt, purgedAt`.
@@ -242,9 +242,33 @@ This is also how production gets its music: the dev seed (`npm run prisma:seed-d
 
 | Method | Path | What |
 |---|---|---|
+| GET | `/admin/weddings/:id/keepsake-purchases` | The keepsake designs a wedding has bought or been given, newest first. Each row reads through its transaction (`provider`, `amount`, `currency`, `status`, `paidAt`, `refundedAt`); a grant has none, so it shows `provider: admin`, amount 0 and `refundedAt` set once it's taken back. Statuses: `pending` (a checkout begun, not paid: unlocks nothing; forgotten after 30 days), `paid`, `refunded`. Providers: `paystack` and `flutterwave` (web and app checkout), `apple`/`google` (store purchases), `admin` (grants) |
+| POST | `/admin/weddings/:id/keepsake-purchases` `{ design }` | Unlock one design (classic, heirloom or signature) for the whole wedding without a payment (`provider: admin`, in the wedding's currency). Designs are separate: it unlocks nothing else. Audit `wedding.keepsake_granted` |
+| POST | `/admin/weddings/:id/keepsake-purchases/:purchaseId/refund` | Lock it again in our records. **Moves no money**: for taking back a grant, or recording a refund made in the provider's dashboard whose notification never arrived. Audit `wedding.keepsake_refunded` |
+| POST | `/admin/weddings/:id/keepsake-purchases/:purchaseId/refund-payment` `{ confirm: "REFUND", amount?, reason }` | **Refund a real payment** through Paystack or Flutterwave (the provider that took it). `amount` in minor units, up to what is still to give back (the price less earlier part-refunds); left out, all of that; less is a partial refund. `reason` 10 to 200 characters (kept in the audit log and sent to the provider). A fee the buyer paid on top isn't refunded. Returns `{ requested, amount, currency, partial, purchase }`: the provider only *accepted* it, so the purchase stays `paid` and the design unlocked until the provider's notification says it's through, then each completed refund is counted once and the design locks when the total reaches the price (a part-refund doesn't lock). `refundedAmount` on the purchase list says how much has been given back, and each accepted request is remembered until the provider settles it: `refundRequestedAt` (when the latest was asked; null when none is waiting) and `refundPendingAmount` (minor units asked and not yet confirmed; 0 when none) are on the purchase list, the transaction list and the transaction detail, so a reload or a second admin sees a refund is in flight. What is left to ask for is `amount - refundedAmount - refundPendingAmount`; a request over it is `422 VALIDATION_FAILED` on `amount`, and when all of what is left is already waiting it is `409 REFUND_IN_PROGRESS` ("A refund of NGN 6000.00 is already waiting for Paystack to confirm."). A request is settled by the provider's refund notification (the matching amount, or all of them once the payment is refunded in full), by a failed refund (`refund.failed` from Paystack, a `failed` refund at Flutterwave: the amount is free to ask for again), by locking the purchase another way, or after 7 days (a request nobody answered stops counting). Errors: `422 NOT_REFUNDABLE_HERE` (a grant, a store purchase, not paid, or already refunded in full; Apple and Google refund their own), `422 REFUND_REFUSED` (the provider's reason, e.g. already refunded), `409 REFUND_IN_PROGRESS` (one refund per payment a minute), `503 PAYMENTS_UNAVAILABLE` (nothing was sent), `422 VALIDATION_FAILED` on `confirm`, `reason` or `amount`. Audit `wedding.keepsake_refund_requested` |
+| GET | `/admin/keepsakes/prices` | Every keepsake price: `{ design, currency, amount, updatedAt }` (minor units; 0 is free) |
+| PUT | `/admin/keepsakes/prices` `{ design, currency, amount }` | Set one design's price in one currency (ISO code in capitals); replaces any earlier one. Doesn't change what anyone already paid. Audit `keepsake_price.set` |
+| DELETE | `/admin/keepsakes/prices/:design/:currency` | Stop selling a design in a currency (Classic becomes free there again). Audit `keepsake_price.removed` |
+| GET | `/admin/payments/currencies` | The checkout providers that are switched on (`{ provider, currencies[] }`), and every currency a provider supports or a price uses, with who takes new checkouts: `{ currency, provider, chosen, source }`. `chosen` is the admin's choice even when it can't take payments now (its provider switched off), null when there is none. `source`: `admin` (chosen), `default` (no choice: the first switched-on provider that can charge it) or `none` (nobody can; a keepsake in it can't be paid for on the web) |
+| PUT | `/admin/payments/currencies` `{ currency, provider }` | Choose the provider (`paystack`, `flutterwave` or `stripe`) for a currency. Only a switched-on provider that can charge it: `422 PROVIDER_NOT_CONFIGURED` (`field: provider`), `422 PROVIDER_CURRENCY_UNSUPPORTED` (`field: currency`). Affects new checkouts only: a payment already started finishes with the provider it began with. Returns the same as the GET. Audit `payment_currency.set` |
+| DELETE | `/admin/payments/currencies/:currency` | Go back to the default for that currency (204; safe to repeat). Audit `payment_currency.removed` |
 | GET | `/admin/keepsakes?status=&weddingId=` | Keepsake jobs across the platform, newest first |
 
+Prices: every design can be priced in any currency (Classic included, 0 is free). A wedding is charged in its own currency, or USD when none is priced for it; a paid design with no price in that currency isn't for sale. Each design is bought on its own: no design includes another.
+
 Each: `{ id, status, requestedByUserId, pages, bytes, createdAt, completedAt, expiresAt, weddingId, nameA, nameB, slug }`. Home's "failed keepsakes" links to `?status=failed`. A failed render doesn't use up one of the couple's 5 a day. No file links: keepsakes hold guests' names.
+
+### Transactions and revenue
+
+Money that moved through a payment provider or a store, across every wedding (admin grants aren't transactions and never appear). Reads only; a refund is `…/refund-payment` on a wedding's purchase (above).
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/admin/transactions?search=&status=&provider=&currency=&weddingId=&refunded=&from=&to=` | Newest first, paged like every list. `search` takes our `reference` or the provider's id (the start of either is enough) or a buyer's or transaction's UUID. `status` is `pending`, `paid` or `refunded`; `refunded=true` keeps anything refunded in full or in part; `from` (inclusive) and `to` (exclusive) are by when the checkout began. Each row: `id`, `reference`, `provider`, `providerRef` (what the provider's dashboard shows; null until it settles), `amount` and `currency` (minor units), `status`, `buyerUserId`, `createdAt`, `paidAt`, `refundedAt`, `refundedAmount`, `refundRequestedAt` and `refundPendingAmount` (a refund asked for and not yet confirmed), and `product` (`{ type: "keepsake", purchaseId, weddingId, nameA, nameB, design }`, or null if the wedding is gone; more `type`s will come with new products). |
+| GET | `/admin/transactions/:id` | One transaction: the list row plus `refunds[]` (`providerRefundId`, `amount`, `createdAt`: each refund the provider confirmed) and `buyer` (`{ id, name }`, name null if the account was purged; never contact details). 404 for an unknown id. |
+| GET | `/admin/transactions/summary?provider=&currency=&weddingId=&from=&to=&groupBy=` | Revenue per currency, biggest first (currencies are never added together): `paidCount` (paid, including ones since refunded), `grossAmount` (the price paid, before refunds), `refundedAmount`, `netAmount` and `pendingCount` (checkouts not paid: not revenue), plus `providers[]` (the same split per provider) and, with `groupBy=day` or `month`, `periods[]` (`period` is `YYYY-MM-DD` or `YYYY-MM` in UTC, by when the checkout began; oldest first; empty without `groupBy`). A fee a buyer paid on top of the price isn't revenue. All amounts are minor units. |
+
+Reading these isn't audit-logged (no personal details, like the wedding list). Suggested screen: a **Payments** page with the summary tiles per currency (switch currency, optional month chart from `groupBy=month`) above the searchable transaction table, each row linking to its wedding; the detail as a side panel showing the refunds.
 
 ### Audit log
 
@@ -260,10 +284,47 @@ Each entry: `{ id, action, operation, weddingId, weddingNames, actorUserId, acto
 | `parties_merged` | A host merges duplicates | `fromPartyId`, `intoPartyId` |
 | `retention_purge` | Guests deleted after the wedding | `parties`, `emailedTo` (how many hosts got the list), `overdueDays` |
 | `account_export` | "Download everything" | weddings |
+| `keepsake_photo` | The cover photo is uploaded, replaced or removed | `meta.change`, `width`, `height` (never the file) |
 | `keepsake` | A keepsake PDF is requested | `keepsakeId`, `invitations` (how many), `include`, `size` |
 | `admin` | An admin acts or looks (below) | `operation`, the target's id, details |
 
 ---
+
+### Contact messages
+
+Built 29 Nov 2026. What people send from the website's Contact page (`POST /public/contact`, stored before it is emailed to the team). Plain text from strangers: render it as text, and never open `weddingLink` on the server.
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/admin/contact-messages?status=new\|read\|done&topic=&search=` | Newest first (the usual `limit`, `cursor` or `page`). `search` matches name, email and message, ignoring case. `status=new&limit=1` gives the unread count in `pagination.total`, for a badge |
+| GET | `/admin/contact-messages/:id` | One message. Opening it does **not** mark it read |
+| PATCH | `/admin/contact-messages/:id` | `{ status: new\|read\|done }`. `read` and `done` record who and when; `new` clears them. Repeating the current status does nothing |
+| DELETE | `/admin/contact-messages/:id` | Delete for good (204) |
+
+**A message:** `{ id, topic (wedding|payment|account|privacy|other), name, email, weddingLink, message (≤ 4,000), recaptchaScore (0 to 1; null if the check was skipped), status, handledByUserId, handledByName, handledAt, emailedAt, createdAt }`. `emailedAt: null` means the email to the team did not go out (the message is still here, so look at these first while the email is unreliable). There is no reply route: answer from a mail client to `email` (the team email carries the sender as Reply-To). Low `recaptchaScore`s are worth a glance for spam. Reads are not audit-logged (like transactions); status changes and deletes are, with the id, never the sender or the words.
+
+### Notices, maintenance and app versions
+
+DESIGN §19.23, prototype `ona-admin.html` (Notices, App versions). Built 27 Nov 2026. The apps and the web app read the result from one open route, `GET /api/v1/public/app-config?platform=ios|android|web&version=1.3.2` (cacheable for 60 seconds; never refused for maintenance).
+
+| Method | Path | What |
+|---|---|---|
+| GET | `/admin/notices?status=live\|scheduled\|off\|ended` | Notices, newest first (the usual `limit`, `cursor` or `page`). `status` on each is worked out from `active`, `startsAt` and `endsAt`; a notice past its end is `ended` even if it was also switched off |
+| POST | `/admin/notices` | Create (201) |
+| PATCH | `/admin/notices/:id` | Change any field; `active` switches it on or off; `showAgain: true` adds one to `version` |
+| DELETE | `/admin/notices/:id` | Delete for good (204) |
+| GET | `/admin/maintenance` | `{ on, message, until, changedById, changedAt }` |
+| PUT | `/admin/maintenance` | `{ on, message?, until? }`: replaces the setting (a message or time left out is cleared) |
+| GET | `/admin/app-versions` | `ios` then `android`: `{ latest, required, notes, storeUrl, updatedAt }`, with null versions until first set |
+| PUT | `/admin/app-versions/:platform` | `{ latest, required, notes[] }` for `ios` or `android` (the web has none) |
+
+**Who did it:** each notice has `createdBy` and `updatedBy`, maintenance has `changedBy` and each app version has `updatedBy`, as `{ id, name }` beside the ids (`name` is null for an account with no name or a purged one; the whole object is null when nobody has set it yet). For "turned on by <name>".
+
+**Notice body:** `{ kind: info|good|heads|important, title (≤ 60), body (≤ 200), linkLabel? (≤ 30), linkTo?, platforms[] (ios, android, web; at least one), beforeSignIn?, belowVersion? (x.y.z), dismiss: never|forever|snooze, snoozeHours? (1 to 2160, needed for snooze and only then), startsAt? (default now), endsAt?, active? (default true) }`. **Plain text only**: stored as typed, rendered as text by the clients, never HTML. A link needs both `linkLabel` and `linkTo`, which is `app:keepsake`, `app:notifications`, `app:account`, `app:help` or an `https://` address. `endsAt` must be after `startsAt` and, when you choose it, still ahead. `null` clears a link, `belowVersion`, `snoozeHours` or `endsAt` on PATCH. Changing a notice's words doesn't bring it back for people who put it away: `showAgain: true` does, by raising `version` (clients keep dismissals as `id:version`); it is refused (`422`, `field: showAgain`) for `dismiss: never`. Switching on a notice that has ended is `409 NOTICE_ENDED` ("This notice has ended. Change its end time to show it again."): send a new `endsAt` in the same request to revive it. Editing the words of an ended notice is fine.
+
+**Maintenance:** while on, everything the apps and the web app use answers `503 MAINTENANCE { message, until? }`, sign-in and refresh included. Still up: the admin portal (you can always switch it off), `GET /public/app-config` (it carries `maintenance`), payment and store notifications (they must settle), health checks and the guest pages and what they read (page JSON, the reply they sent, song search, the opened beacon). A guest sending a reply (`POST /public/rsvp`, `POST /public/unlock`) gets `503 MAINTENANCE` with "Replies are paused for a few minutes. Try again shortly." instead of your message. `message` (≤ 160) has a plain default; `until` (≤ 40) is free text such as "about 20 minutes". This instance sees a change at once and the others within about five seconds. Background jobs keep running.
+
+**App versions:** `required` can't be newer than `latest` (`422`, `field: required`); versions are written x.y.z; up to 5 notes of up to 80 characters. The store links are settings, `IOS_STORE_URL` and `ANDROID_STORE_URL`, not editable here. Besides the apps' own update screens there is a safety net on the API: a phone build that sends `X-Ona-Platform` and `X-Ona-App-Version` and is older than `required` gets `426 UPDATE_REQUIRED { required, storeUrl }` on every route except app-config, refresh, sign-out, webhooks and health. It fails open: no headers, an unreadable version or no setting means no check. A change reaches this instance at once and the others within 30 seconds. Maintenance answers first when both apply.
 
 ## 5. Error codes
 
@@ -287,11 +348,14 @@ Each entry: `{ id, action, operation, weddingId, weddingNames, actorUserId, acto
 | 409 | `ACCOUNT_PURGED` | Changing a purged account |
 | 409 | `ACCOUNT_DELETED` | Deleting an account that already is |
 | 409 | `TRACK_IN_USE` | Deleting a track invitations use |
+| 409 | `NOTICE_ENDED` | Switching on a notice whose end has passed |
 | 422 | `VALIDATION_FAILED` | A bad field (`field` names it) or a stale cursor; a suspension reason under 10 characters |
 | 422 | `WEAK_PASSWORD` | A new password that breaks the rules (`field: newPassword`) |
 | 422 | `WRONG_PASSWORD` / `INVALID_CODE` | Security actions while signed in (`field` names it) |
 | 429 | `SIGN_IN_LOCKED` | 5 failures for one email or phone from one address; `retryAfter` in seconds |
 | 429 | `TOO_MANY_REQUESTS` | Over the rate limit |
+
+What the apps see because of your settings: `503 MAINTENANCE` (`message`, `until?`) while maintenance is on, and `426 UPDATE_REQUIRED` (`required`, `storeUrl`) for a phone build older than the required version. Admin routes never answer either.
 
 What users and couples see because of an admin (for support scripts): `403 ACCOUNT_SUSPENDED` at sign-in, `403 WEDDING_SUSPENDED` on changes to a suspended wedding, and a 404 page on its guest links.
 
@@ -314,9 +378,23 @@ What users and couples see because of an admin (for support scripts): `403 ACCOU
 | `user.deleted` | `userId` |
 | `wedding.suspended` | `weddingId`, `reason` |
 | `wedding.unsuspended` | `weddingId` |
-| `wedding.guests_viewed` | `weddingId`, `parties` (on the page), `searched`, `includeRemoved` |
+| `keepsake_price.set` | meta: `design`, `currency`, `amount` |
+| `keepsake_price.removed` | meta: `design`, `currency` |
+| `payment_currency.set` | meta: `currency`, `provider`, `from` (the provider it had before; null if there was no choice) |
+| `payment_currency.removed` | meta: `currency`, `from` (the provider that was chosen) |
+| `wedding.keepsake_granted` | `weddingId`; meta: `design`, `purchaseId` |
+| `wedding.keepsake_refunded` | `weddingId`; meta: `design`, `purchaseId`, `provider` |
+| `wedding.keepsake_refund_requested` | `weddingId`; meta: `design`, `purchaseId`, `provider`, `amount`, `currency`, `partial`, `reason` |
+| `wedding.guests_viewed` | `weddingId`, `total` (guests the request matches), `searched`, `includeRemoved`, `limit` (page size). One entry per look: written for the first plain request, **every search**, a change of `includeRemoved`, the first request after a 15-minute window (`GUEST_LOOK_WINDOW_SECONDS`), and any request sent with `opened=true` (the portal sends it when the admin presses Show the guest list). Turning pages or changing `limit` writes nothing. The server decides, with a short-lived Redis key per admin, wedding and `includeRemoved`; `opened=true` can only add entries. If Redis can't answer, the entry is written. |
 | `music.created` / `music.deleted` | `trackId`, `title` |
 | `music.updated` | `trackId`, `fields` (which ones changed) |
+| `notice.created` / `notice.deleted` | `noticeId`, `title` |
+| `notice.updated` | `noticeId`, `title`, `fields` (which ones changed), `shownAgain` |
+| `notice.activated` / `notice.deactivated` | `noticeId`, `title` |
+| `contact.status_changed` | `contactMessageId`, `from`, `to` |
+| `contact.deleted` | `contactMessageId`, `topic`, `status` (never the sender or the message) |
+| `maintenance.on` / `maintenance.off` | `message` |
+| `app_version.set` | `platform`, `from` (`{ latest, required }`, null the first time), `to`, `notes` (how many lines) |
 
 Filter one account's history with `targetUserId` (what was done to them) or `actorUserId` (what they did).
 
@@ -331,6 +409,8 @@ Filter one account's history with `targetUserId` (what was done to them) or `act
 3. **Weddings**: search and status filter. Detail: header with status and `state`, events with reply counts and open links, hosts and helpers (each linking to their account), keepsakes, history (`/audit-logs?weddingId=`). The guest list as its own tab, loaded only when opened, since each page is logged; say so on the tab.
 4. **Music**: a table with an active switch, position, and "in use by N".
 5. **Audit log**: filters for action, operation, wedding and actor.
+6. **Payments**: revenue totals per currency and the transaction list (see Transactions and revenue).
+7. **Notices**: the list with a status filter, the editor, and the maintenance card (a bar on every page while it's on). **App versions**: one card per phone platform.
 
 ---
 

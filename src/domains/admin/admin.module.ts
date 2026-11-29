@@ -2,8 +2,14 @@ import { Module, Type } from '@nestjs/common';
 import { RouterModule } from '@nestjs/core';
 import { AuditLogsModule } from './audit-logs/audit-logs.module';
 import { AdminAuthModule } from './auth/admin-auth.module';
+import { AdminAppVersionsModule } from './app-versions/admin-app-versions.module';
+import { AdminMaintenanceModule } from './maintenance/admin-maintenance.module';
+import { AdminContactMessagesModule } from './contact-messages/admin-contact-messages.module';
+import { AdminNoticesModule } from './notices/admin-notices.module';
 import { AdminKeepsakesModule } from './keepsakes/admin-keepsakes.module';
+import { AdminPaymentsModule } from './payments/admin-payments.module';
 import { AdminMusicModule } from './music/admin-music.module';
+import { AdminTransactionsModule } from './transactions/admin-transactions.module';
 import { StatsModule } from './stats/stats.module';
 import { AdminUsersModule } from './users/admin-users.module';
 import { AdminWeddingsModule } from './weddings/admin-weddings.module';
@@ -21,6 +27,12 @@ export const ADMIN_MODULES: Type<unknown>[] = [
   AdminWeddingsModule,
   AdminMusicModule,
   AdminKeepsakesModule,
+  AdminPaymentsModule,
+  AdminTransactionsModule,
+  AdminNoticesModule,
+  AdminContactMessagesModule,
+  AdminMaintenanceModule,
+  AdminAppVersionsModule,
   AuditLogsModule,
 ];
 

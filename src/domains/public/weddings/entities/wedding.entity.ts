@@ -6,6 +6,7 @@ import { WeddingRole } from '@prisma-generated/client';
 import { WeddingDto } from '@prisma-generated/dto';
 import { InvitationEntity } from '@domains/public/invitations/entities/invitation.entity';
 import type { WeddingState } from '@ona-domain/wedding-dates';
+import { Constants } from '@utils/constants/constants';
 
 @ExposeSwagger()
 export class WeddingEntity extends PickType(WeddingDto, [
@@ -26,8 +27,7 @@ export class WeddingEntity extends PickType(WeddingDto, [
   role!: WeddingRole;
 
   @ApiProperty({
-    description:
-      'Suspended by Ona: read-only (writes get 403 WEDDING_SUSPENDED) and every guest link is a 404. Show a banner pointing to support.',
+    description: `Suspended by ${Constants.APP_NAME}: read-only (writes get 403 WEDDING_SUSPENDED) and every guest link is a 404. Show a banner pointing to support.`,
   })
   @Transform(({ obj }: { obj: { suspendedAt?: Date | null } }) =>
     Boolean(obj.suspendedAt),
@@ -119,6 +119,12 @@ export class WeddingListItemEntity extends WeddingEntity {
   })
   state!: WeddingState;
 
+  @ApiProperty({
+    description:
+      'True from the day after the last event until guest details are deleted, for the owner and co-hosts (who can make the keepsake): Home shows its card.',
+  })
+  keepsakeReady!: boolean;
+
   @ApiProperty({ description: 'Hidden from your list (only yours)' })
   hidden!: boolean;
 
@@ -144,6 +150,12 @@ export class WeddingDetailEntity extends WeddingEntity {
       'When guest details will be deleted: the last event plus the retention period. Null for Keep, while an event has no date, or once deleted. Home shows a banner in the last 30 days.',
   })
   purgeAt!: string | null;
+
+  @ApiProperty({
+    description:
+      'True from the day after the last event until guest details are deleted, for the owner and co-hosts (who can make the keepsake). Never while an event has no date.',
+  })
+  keepsakeReady!: boolean;
 
   @ApiProperty({
     type: () => MyGuestsEntity,

@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { TimeHelpers } from '@utils/functions/time-utils';
+import { Constants } from '@utils/constants/constants';
 
 /**
  * Authenticator-app codes (TOTP, RFC 6238): HMAC-SHA1, 6 digits, 30-second
@@ -10,7 +11,7 @@ const STEP_SECONDS = 30;
 const DIGITS = 6;
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
-export const TOTP_ISSUER = 'Ona Admin';
+export const TOTP_ISSUER = `${Constants.APP_NAME} Admin`;
 
 /** 160 bits, as RFC 4226 recommends, in base32 for authenticator apps. */
 export function newTotpSecret(): string {

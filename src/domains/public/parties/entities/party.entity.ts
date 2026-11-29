@@ -10,7 +10,7 @@ import { MemberDto, PartyDto, PartyInvitationDto } from '@prisma-generated/dto';
 import { RSVP_STATUSES, type RsvpStatus } from '@ona-domain/status';
 
 @ExposeSwagger()
-export class MemberEntity extends PickType(MemberDto, [
+export class PartyMemberEntity extends PickType(MemberDto, [
   'id',
   'position',
   'name',
@@ -37,6 +37,13 @@ export class PartyRecordEntity extends PickType(PartyInvitationDto, [
 
   @ApiProperty()
   invitationId!: string;
+
+  @ApiProperty({
+    description:
+      "The guest's personal link, ready to share. Clients never build guest URLs.",
+    example: 'https://ona.app/i/tolu-marco/p/Ab3dE5gH7jK9mN2pQ4sT6vXy',
+  })
+  url!: string;
 
   @ApiProperty({ enum: RSVP_STATUSES })
   status!: RsvpStatus;
@@ -85,9 +92,9 @@ export class PartyEntity extends PickType(PartyDto, [
   @Type(() => AddedByEntity)
   addedBy!: AddedByEntity | null;
 
-  @ApiProperty({ type: () => MemberEntity, isArray: true })
-  @Type(() => MemberEntity)
-  members!: MemberEntity[];
+  @ApiProperty({ type: () => PartyMemberEntity, isArray: true })
+  @Type(() => PartyMemberEntity)
+  members!: PartyMemberEntity[];
 
   @ApiProperty({
     type: () => PartyRecordEntity,

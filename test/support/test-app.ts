@@ -232,7 +232,7 @@ export async function clearDatabase(
   redis: RedisService,
 ): Promise<void> {
   // Users cascade to their weddings, and weddings to everything under them.
-  await db.$executeRaw`TRUNCATE users, otp_challenges, music_tracks CASCADE`;
+  await db.$executeRaw`TRUNCATE users, otp_challenges, music_tracks, payment_currencies, transactions, notices, app_versions, maintenance, contact_messages CASCADE`;
   await redis.flushdb();
 }
 
@@ -250,7 +250,7 @@ export async function signInWithPhone(
   await ctx
     .http()
     .post('/api/v1/auth/phone/start')
-    .send({ phone, purpose: 'signin' })
+    .send({ phone, purpose: 'signup' })
     .expect(204);
   const res = await ctx
     .http()
@@ -258,7 +258,7 @@ export async function signInWithPhone(
     .send({
       phone,
       code: ctx.messaging.lastCode(phone),
-      purpose: 'signin',
+      purpose: 'signup',
       platform: 'ios',
     })
     .expect(200);
@@ -269,6 +269,25 @@ export async function signInWithPhone(
   return {
     access,
     userId: user.id,
+    auth: { Authorization: `Bearer ${access}` },
+  };
+}
+
+/** Signs in again after deleting the account, then restores it on purpose. */
+export async function signInAndRestore(
+  ctx: TestContext,
+  phone: string,
+): Promise<SignedIn> {
+  const pending = await signInWithPhone(ctx, phone);
+  const res = await ctx
+    .http()
+    .post('/api/v1/me/restore')
+    .set(pending.auth)
+    .expect(200);
+  const { access } = res.body.data as { access: string };
+  return {
+    access,
+    userId: pending.userId,
     auth: { Authorization: `Bearer ${access}` },
   };
 }

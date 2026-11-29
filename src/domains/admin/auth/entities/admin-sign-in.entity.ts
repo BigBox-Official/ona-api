@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ExposeSwagger } from '@common/decorators/expose-swagger/expose-swagger.decorator';
 import { UserEntity } from '@domains/global/users/entities/user.entity';
+import { Constants } from '@utils/constants/constants';
 
 export const SIGN_IN_STEPS = ['change_password', 'enroll', 'totp'] as const;
 export type SignInStep = (typeof SIGN_IN_STEPS)[number];
@@ -61,7 +62,7 @@ export class TotpSetupEntity {
 export class RecoveryCodesEntity {
   @ApiProperty({
     type: [String],
-    description: 'Shown once: Ona keeps only hashes. Each works once.',
+    description: `Shown once: ${Constants.APP_NAME} keeps only hashes. Each works once.`,
     example: ['K7QPM-4XWRT', 'H2ZNC-8FDQA'],
   })
   recoveryCodes!: string[];

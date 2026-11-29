@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   clearDatabase,
   createTestApp,
+  signInAndRestore,
   signInWithPhone,
   type SignedIn,
   type TestContext,
@@ -319,7 +320,7 @@ describe('Hosts and helpers (e2e)', () => {
       const signedIn = await ctx
         .http()
         .post('/api/v1/auth/apple')
-        .send({ identityToken, platform: 'ios' })
+        .send({ identityToken, purpose: 'invite', platform: 'ios' })
         .expect(200);
       const auth = { Authorization: `Bearer ${signedIn.body.data.access}` };
       const apple = { auth } as SignedIn;
@@ -918,7 +919,7 @@ describe('Hosts and helpers (e2e)', () => {
       ).toBe('owner');
 
       // Signing back in restores the account, as a co-host now.
-      const back = await signInWithPhone(ctx, OWNER_PHONE);
+      const back = await signInAndRestore(ctx, OWNER_PHONE);
       const restored = await ctx
         .http()
         .get(`/api/v1/weddings/${weddingId}`)

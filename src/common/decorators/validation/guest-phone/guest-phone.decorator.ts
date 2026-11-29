@@ -10,9 +10,12 @@ import {
 
 /**
  * A guest's phone number in E.164, with copy about the guest's number rather
- * than the user's own. Optional; null clears it on update.
+ * than the user's own. Optional; null clears it on update. `lenient` is for
+ * guests typing their own number on the invitation (see `parseGuestPhone`).
  */
-export function GuestPhoneField(): PropertyDecorator {
+export function GuestPhoneField({
+  lenient = false,
+}: { lenient?: boolean } = {}): PropertyDecorator {
   return applyDecorators(
     ApiPropertyOptional({
       type: String,
@@ -31,7 +34,9 @@ export function GuestPhoneField(): PropertyDecorator {
         options: {
           message: ({ value }) => {
             const result =
-              typeof value === 'string' ? parseGuestPhone(value) : undefined;
+              typeof value === 'string'
+                ? parseGuestPhone(value, undefined, { lenient })
+                : undefined;
             return result && 'problem' in result
               ? GUEST_PHONE_MESSAGES[result.problem]
               : GUEST_PHONE_MESSAGES['country-code'];
@@ -39,7 +44,8 @@ export function GuestPhoneField(): PropertyDecorator {
         },
         validator: {
           validate: (value: unknown) =>
-            typeof value === 'string' && 'phone' in parseGuestPhone(value),
+            typeof value === 'string' &&
+            'phone' in parseGuestPhone(value, undefined, { lenient }),
         },
       }),
   );

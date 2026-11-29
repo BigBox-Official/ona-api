@@ -470,8 +470,8 @@ export class AdminSignInService {
     try {
       await this.email.send({
         to: user.email,
-        subject: 'A recovery code was used to sign in to Ona Admin',
-        text: `Someone signed in to Ona Admin with one of your recovery codes. You have ${left} left.\n\nIf this wasn't you, ask another admin to reset your password and two-step sign-in straight away.`,
+        subject: `A recovery code was used to sign in to ${Constants.APP_NAME} Admin`,
+        text: `Someone signed in to ${Constants.APP_NAME} Admin with one of your recovery codes. You have ${left} left.\n\nIf this wasn't you, ask another admin to reset your password and two-step sign-in straight away.`,
       });
     } catch (error) {
       // The sign-in still goes ahead; the audit log has it either way.

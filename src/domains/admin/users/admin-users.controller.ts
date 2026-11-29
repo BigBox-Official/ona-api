@@ -26,6 +26,7 @@ import {
   SignedOutEntity,
   TemporaryPasswordEntity,
 } from './entities/admin-user.entity';
+import { Constants } from '@utils/constants/constants';
 
 @Controller('users')
 export class AdminUsersController extends AdminBaseController {
@@ -58,8 +59,7 @@ export class AdminUsersController extends AdminBaseController {
   @Patch(':id/role')
   @ApiDoc({
     summary: 'Make an account an admin, or a user again',
-    description:
-      'Not your own. Making an admin needs an active account with an email or phone (`409 ADMIN_NEEDS_CONTACT`) and returns `temporaryPassword` once: they sign in to Ona Admin with it, choose their own, then set up two-step. Removing an admin deletes their admin password and two-step set-up and ends their Ona Admin sessions at once; their app sign-in is untouched.',
+    description: `Not your own. Making an admin needs an active account with an email or phone (\`409 ADMIN_NEEDS_CONTACT\`) and returns \`temporaryPassword\` once: they sign in to ${Constants.APP_NAME} Admin with it, choose their own, then set up two-step. Removing an admin deletes their admin password and two-step set-up and ends their ${Constants.APP_NAME} Admin sessions at once; their app sign-in is untouched.`,
     type: RoleChangedEntity,
   })
   changeRole(
@@ -73,8 +73,7 @@ export class AdminUsersController extends AdminBaseController {
   @Post(':id/admin-password/reset')
   @ApiDoc({
     summary: 'Reset another admin’s password',
-    description:
-      'A new temporary password, returned once, and every Ona Admin session they have ends. Two-step stays set up. Not your own (`409 CANNOT_ACT_ON_SELF`); admins only (`409 NOT_AN_ADMIN`). Audit: `user.admin_password_reset`.',
+    description: `A new temporary password, returned once, and every ${Constants.APP_NAME} Admin session they have ends. Two-step stays set up. Not your own (\`409 CANNOT_ACT_ON_SELF\`); admins only (\`409 NOT_AN_ADMIN\`). Audit: \`user.admin_password_reset\`.`,
     status: 200,
     type: TemporaryPasswordEntity,
   })
@@ -88,8 +87,7 @@ export class AdminUsersController extends AdminBaseController {
   @Post(':id/admin-2fa/reset')
   @ApiDoc({
     summary: 'Reset another admin’s two-step sign-in',
-    description:
-      'For a lost phone and lost recovery codes: both stop working, their Ona Admin sessions end, and they set it up again at their next sign-in. Check it’s really them first. Not your own. Audit: `user.admin_2fa_reset`.',
+    description: `For a lost phone and lost recovery codes: both stop working, their ${Constants.APP_NAME} Admin sessions end, and they set it up again at their next sign-in. Check it’s really them first. Not your own. Audit: \`user.admin_2fa_reset\`.`,
     status: 204,
   })
   resetTwoStep(

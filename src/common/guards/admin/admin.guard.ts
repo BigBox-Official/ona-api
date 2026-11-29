@@ -10,6 +10,7 @@ import { DatabaseService } from '@shared/database/database.service';
 import { SessionDenylist } from '@shared/redis/session-denylist.service';
 import { TimeHelpers } from '@utils/functions/time-utils';
 import type { AuthUser } from '@utils/types/auth-user.type';
+import { Constants } from '@utils/constants/constants';
 
 const forbidden = () =>
   new ForbiddenException({
@@ -76,8 +77,7 @@ export class AdminGuard implements CanActivate {
     if (session.method !== 'admin_password') {
       throw new ForbiddenException({
         code: 'ADMIN_PASSWORD_SIGN_IN',
-        message:
-          'Sign in to Ona Admin with your email or phone number and password.',
+        message: `Sign in to ${Constants.APP_NAME} Admin with your email or phone number and password.`,
       });
     }
     // Sessions are only made once both are in place; this is the backstop.

@@ -4,11 +4,8 @@ import type { Prisma } from '@prisma-generated/client';
 import { isEmail } from 'class-validator';
 import { WeddingPolicy } from '@domains/public/weddings/utils/wedding-policy.service';
 import { PARTY_LIMITS, partySearchText } from '@ona-domain/guest-book';
-import {
-  GUEST_PHONE_MESSAGES,
-  parseGuestPhone,
-  type LocalCountry,
-} from '@ona-domain/phone';
+import { checkImportRow } from '@ona-domain/guest-import';
+import type { LocalCountry } from '@ona-domain/phone';
 import { DatabaseService } from '@shared/database/database.service';
 import { NotifyService } from '@shared/jobs/notify.service';
 import { RealtimeEventsService } from '@shared/realtime/realtime-events.service';
@@ -25,11 +22,18 @@ import {
   quotaLeft,
   quotaMessage,
 } from '../utils/contributor-rules';
-import type { ImportPartiesDto, ImportRowDto } from '../dto/import-parties.dto';
+import type {
+  CheckImportDto,
+  ImportPartiesDto,
+  ImportRowDto,
+} from '../dto/import-parties.dto';
 import {
+  ImportCheckEntity,
   ImportResultEntity,
+  type ImportRowCheckEntity,
   type ImportRowResultEntity,
 } from '../entities/import-result.entity';
+import { partyScope } from '../utils/party-scope';
 import {
   activityRow,
   defaultAllowance,
@@ -61,6 +65,69 @@ export class PartyImportService {
     private readonly realtime: RealtimeEventsService,
     private readonly notify: NotifyService,
   ) {}
+
+  /**
+   * Looks over rows without adding anything: each comes back ok, needs-fix or
+   * already on the list. Same checks and the same phone and email matching as
+   * the import, but a contributor only ever matches their own guests, so this
+   * can't tell them who is on the couple's list. Not audit-logged.
+   */
+  async check(userId: string, weddingId: string, dto: CheckImportDto) {
+    const member = await this.policy.wedding(userId, weddingId, 'addGuests');
+    const assumeCountry = dto.defaults?.assumeCountry;
+    const checked = dto.rows.map((input) =>
+      checkRow(input, 0, assumeCountry, false),
+    );
+
+    const phones = new Set<string>();
+    const emails = new Set<string>();
+    for (const row of checked) {
+      if ('field' in row) continue;
+      if (row.phone) phones.add(row.phone);
+      if (row.email) emails.add(row.email);
+    }
+    const owners = await this.db.party.findMany({
+      where: {
+        AND: [
+          partyScope(member),
+          { deletedAt: null },
+          {
+            OR: [
+              { phone: { in: [...phones] } },
+              { email: { in: [...emails] } },
+            ],
+          },
+        ],
+      },
+      select: { id: true, name: true, phone: true, email: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    const byPhone = new Map<string, { id: string; name: string }>();
+    const byEmail = new Map<string, { id: string; name: string }>();
+    for (const party of owners) {
+      if (party.phone && !byPhone.has(party.phone))
+        byPhone.set(party.phone, party);
+      if (party.email && !byEmail.has(party.email))
+        byEmail.set(party.email, party);
+    }
+
+    const results = checked.map((row, index): ImportRowCheckEntity => {
+      if ('field' in row) return { row: index, outcome: 'needs-fix', ...row };
+      const match =
+        (row.phone && byPhone.get(row.phone)) ||
+        (row.email && byEmail.get(row.email)) ||
+        null;
+      return match
+        ? {
+            row: index,
+            outcome: 'duplicate',
+            partyId: match.id,
+            partyName: match.name,
+          }
+        : { row: index, outcome: 'ok' };
+    });
+    return sanitizeToClass(ImportCheckEntity, { results });
+  }
 
   async import(userId: string, weddingId: string, dto: ImportPartiesDto) {
     const member = await this.policy.wedding(userId, weddingId, 'addGuests');
@@ -242,40 +309,32 @@ async function contactOwners(tx: Prisma.TransactionClient, weddingId: string) {
   return { phone, email };
 }
 
+/** The import's own checks, in the domain's words (`checkImportRow`), plus the stricter email test. */
 function checkRow(
   input: ImportRowDto,
   defaultPlusOnes: number,
   assumeCountry?: LocalCountry,
+  requireName = true,
 ): Checked {
-  const name = input.name?.trim() ?? '';
-  if (!name) return { field: 'name', message: 'Add a name.' };
-  if (name.length > PARTY_LIMITS.name) {
+  const checked = checkImportRow(
+    {
+      name: input.name ?? '',
+      phone: input.phone,
+      email: input.email,
+      plusOnes: input.plusOnes,
+    },
+    assumeCountry,
+    { requireName },
+  );
+  if (!checked.ok) return { field: checked.field, message: checked.message };
+
+  const { name, phone, email } = checked;
+  if (email && !isEmail(email)) {
     return {
-      field: 'name',
-      message: `Keep the name under ${PARTY_LIMITS.name} characters.`,
+      field: 'email',
+      message: 'Check the email address, like ada@example.com.',
     };
   }
-
-  let phone: string | null = null;
-  if (input.phone?.trim()) {
-    const parsed = parseGuestPhone(input.phone, assumeCountry);
-    if ('problem' in parsed) {
-      return { field: 'phone', message: GUEST_PHONE_MESSAGES[parsed.problem] };
-    }
-    phone = parsed.phone;
-  }
-
-  let email: string | null = null;
-  if (input.email?.trim()) {
-    email = input.email.trim().toLowerCase();
-    if (!isEmail(email) || email.length > PARTY_LIMITS.email) {
-      return {
-        field: 'email',
-        message: 'Check the email address, like ada@example.com.',
-      };
-    }
-  }
-
   const plusOnes = input.plusOnes ?? defaultPlusOnes;
   if (plusOnes > PARTY_LIMITS.allowance) {
     return {
@@ -283,6 +342,5 @@ function checkRow(
       message: `Plus-ones can go up to ${PARTY_LIMITS.allowance}.`,
     };
   }
-
   return { name, phone, email, plusOnes };
 }

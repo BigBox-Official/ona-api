@@ -4,6 +4,7 @@ import { ExposeSwagger } from '@common/decorators/expose-swagger/expose-swagger.
 import { PickType } from '@common/decorators/expose-swagger/mapped-types.util';
 import { WeddingRole } from '@prisma-generated/client';
 import { ActivityDto } from '@prisma-generated/dto';
+import { Constants } from '@utils/constants/constants';
 
 @ExposeSwagger()
 export class ActorEntity {
@@ -30,7 +31,7 @@ export class ActivityEntity extends PickType(ActivityDto, [
   @ApiProperty({
     type: () => ActorEntity,
     nullable: true,
-    description: 'Null when the guest or Ona did it',
+    description: `Null when the guest or ${Constants.APP_NAME} did it`,
   })
   @Type(() => ActorEntity)
   actor!: ActorEntity | null;

@@ -1,10 +1,11 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { WeddingPolicy } from '@domains/public/weddings/utils/wedding-policy.service';
+import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { NotifyService } from '@shared/jobs/notify.service';
 import {
   activityRow,
-  PARTY_INCLUDE,
+  PARTY_ENTITY_INCLUDE,
   toPartyEntity,
 } from '../utils/party-queries';
 
@@ -24,6 +25,7 @@ export class PartyApprovalsService {
     private readonly db: DatabaseService,
     private readonly policy: WeddingPolicy,
     private readonly notify: NotifyService,
+    private readonly config: CustomConfigService,
   ) {}
 
   /** Their link starts working; an open-link reply starts counting. */
@@ -97,8 +99,8 @@ export class PartyApprovalsService {
   private async detail(partyId: string) {
     const party = await this.db.party.findUniqueOrThrow({
       where: { id: partyId },
-      include: PARTY_INCLUDE,
+      include: PARTY_ENTITY_INCLUDE,
     });
-    return toPartyEntity(party);
+    return toPartyEntity(party, this.config.env.publicBaseUrl);
   }
 }

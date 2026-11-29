@@ -19,7 +19,13 @@ import {
   targetIsAdmin,
   UUID,
 } from '../utils/admin-errors';
-import { ADMIN_PAGE_SIZE, newestAfter, toPage } from '../utils/admin-page';
+import {
+  ADMIN_PAGE_SIZE,
+  currentPage,
+  newestAfter,
+  pageSkip,
+  toPage,
+} from '../utils/admin-page';
 import { weddingStatus } from '../weddings/admin-wedding-status';
 import type {
   AdminUserFilterDto,
@@ -32,6 +38,7 @@ import {
   SignedOutEntity,
   TemporaryPasswordEntity,
 } from './entities/admin-user.entity';
+import { Constants } from '@utils/constants/constants';
 
 export const STATUS_WHERE: Record<UserStatus, Prisma.UserWhereInput> = {
   active: { deletedAt: null, suspendedAt: null },
@@ -97,6 +104,7 @@ export class AdminUsersService {
     if (filter.status) conditions.push(STATUS_WHERE[filter.status]);
     if (filter.search) conditions.push(searchWhere(filter.search));
     const where: Prisma.UserWhereInput = { AND: conditions };
+    const skip = pageSkip(filter.page, limit, filter.cursor);
     const after = newestAfter(filter.cursor, 'createdAt');
 
     const [rows, total] = await Promise.all([
@@ -104,13 +112,19 @@ export class AdminUsersService {
         where: after ? { AND: [where, after] } : where,
         include: LIST_INCLUDE,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
         take: limit + 1,
       }),
       this.db.user.count({ where }),
     ]);
     return toPage(
       rows,
-      { limit, total, sortedBy: (row) => row.createdAt },
+      {
+        limit,
+        total,
+        page: currentPage(filter),
+        sortedBy: (row) => row.createdAt,
+      },
       (row) => sanitizeToClass(AdminUserEntity, listFields(row)),
     );
   }
@@ -204,8 +218,7 @@ export class AdminUsersService {
     if (role === 'ADMIN' && !user.email && !user.phone) {
       throw new ConflictException({
         code: 'ADMIN_NEEDS_CONTACT',
-        message:
-          'This account has no email or phone number to sign in to Ona Admin with.',
+        message: `This account has no email or phone number to sign in to ${Constants.APP_NAME} Admin with.`,
       });
     }
 

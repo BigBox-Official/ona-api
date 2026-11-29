@@ -14,7 +14,11 @@ export type JobHandler = (data: Record<string, unknown>) => Promise<void>;
 export interface AddOptions {
   /** Milliseconds to wait before it runs (quiet hours). */
   delay?: number;
-  /** The same id twice is one job: a retried request enqueues nothing new. */
+  /**
+   * The same id twice is one job: a retried request enqueues nothing new.
+   * Write it however reads well (`keepsake:{id}`); colons become dashes, since
+   * BullMQ refuses them in a custom id.
+   */
   jobId?: string;
 }
 
@@ -75,7 +79,7 @@ export class JobsService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     await this.queue.add(name, data, {
       delay: options.delay,
-      jobId: options.jobId,
+      jobId: options.jobId?.replaceAll(':', '-'),
       attempts: ATTEMPTS,
       backoff: { type: 'exponential', delay: TimeHelpers.secondsToMs(30) },
       removeOnComplete: { count: 1000 },

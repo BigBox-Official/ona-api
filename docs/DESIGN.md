@@ -1,8 +1,8 @@
 # Ona Design System
 
 **Status:** Guest invitation v1 is locked. Couple dashboard (section 17) and invitation builder (section 19) decided; prototypes under review.
-**Last updated:** 4 November 2026
-**Reference builds:** `prototypes/ona-guest-invite.html` (guest), `prototypes/ona-host-dashboard.html` (couple dashboard) and `prototypes/ona-app.html` (couple app: builder). Every value in this doc is taken from those files. If the two ever disagree, fix whichever one is wrong, and record the fix in the changelog at the bottom.
+**Last updated:** 27 November 2026
+**Reference builds:** `prototypes/ona-guest-invite.html` (guest), `prototypes/ona-app.html` (couple app, phone) and `prototypes/ona-web.html` (couple web app, desktop; built on the phone prototype's screens). `ona-host-dashboard.html` and `ona-builder.html` are kept as history only. Every value in this doc is taken from those files. If the two ever disagree, fix whichever one is wrong, and record the fix in the changelog at the bottom.
 
 > **How to use this doc.** Follow it for every new screen, and give it to AI tools as context. When you have to decide something it doesn't cover, decide, write it in here, and add a line to the changelog. Order of precedence: Niel's explicit decision, then this doc, then your own judgement.
 
@@ -462,7 +462,7 @@ The sign-off uses the ring divider with an extra tick above and below the centre
 
 ## 17. Couple dashboard
 
-**Status:** IA, status colours and components decided on 1 Nov 2026. **Reference build:** `prototypes/ona-host-dashboard.html`.
+**Status:** IA, status colours and components decided on 1 Nov 2026. **Reference build:** `prototypes/ona-web.html` on desktop (it replaced `ona-host-dashboard.html` on 24 Nov 2026), `prototypes/ona-app.html` on phones.
 
 ### 17.1 Direction
 - **Toned-down Woven·Clay.** Same token structure (section 3), but the dashboard has **Ona's own look**, never the couple's theme. The couple's theme only appears in invitation previews and invitation-card thumbnails.
@@ -483,7 +483,7 @@ The sign-off uses the ring divider with an extra tick above and below the centre
 | Push for new replies | Yes | Android; iOS only once installed to the home screen | Email and in-app only |
 | Import from contacts | Yes | Android Chrome only | Paste a list or CSV |
 | Sharing a CSV | Share sheet | Web Share (files) where supported | Download |
-| Guest book offline | Cached, edits queued | Cached, edits queued | No |
+| Guest book offline | What's loaded stays; edits wait while the app is open (§19.2) | Cached, edits queued | No |
 
 Screens are the same everywhere; only the options shown change (for example, "From your contacts" only appears where it works).
 
@@ -515,10 +515,10 @@ Wedding
 | **Home** | Greeting. **All events:** one card per event (people coming, parties replied, days to reply-by, meter). **Single event:** four stat tiles (people coming, parties replied, awaiting, declined) plus a seats meter against venue capacity. **Needs attention:** open-link approvals, each contributor's quota and pending guests, possible duplicates, opened-not-replied, not sent. Each card opens a filtered Guests view. **Latest replies:** live feed with a Live/Paused toggle. |
 | **Guests** | Search (name, member or phone), quick-filter chips, a Filters sheet, "Showing X of Y · Clear", Export. List on phones, sortable table on desktop. Add guests: one guest, paste a list, CSV, or contacts. |
 | **Party detail** | Name and tags (side, added by, seats named). Approval boxes where needed (open-link reply, contributor guest, possible duplicate). An RSVP card per event: status, opened, replied, song, note, link, Send on WhatsApp, Copy link. Who's coming: members with Adult/Child and dietary chips, plus a plus-one stepper. Contact. Activity log (hosts only). **Edit** in the header (and Edit links on Who's coming and Contact) opens Edit guest. |
-| **Edit guest** | A pushed screen with Save in the header and at the bottom. Name on the invitation (the greeting), phone or email, side, Invited to (one checkbox per event), and Who's coming: each person with name, Adult/Child, dietary chips and a note; Name another guest up to the seat limit; plus-ones stepper (can't go below the people already named). Unchecking an event they've replied to shows an inline warning that saving removes that reply. Changing the contact after a link was sent: "Their link stays the same. Send it again." Back with unsaved changes asks Keep editing / Discard. Saving adds one Activity line ("You edited name and contact"). |
+| **Edit guest** | A pushed screen with Save in the header and at the bottom. Name on the invitation (the greeting), phone (a country button with flag and code, then the number, saved as E.164: "+234" + "0816 162 0967" → +2348161620967) and email, side, Invited to (one checkbox per event), and Who's coming: each person with name, Adult/Child, dietary chips, a dietary note when Other is picked, and a note only hosts see; for a new guest it stays folded behind "Name who's coming", and the main guest is the name on the invitation; Name another guest up to the seat limit; plus-ones stepper (can't go below the people already named). Unchecking an event they've replied to shows an inline warning that saving removes that reply. Changing the contact after a link was sent: "Their link stays the same. Send it again." Back with unsaved changes asks Keep editing / Discard. Saving adds one Activity line ("You edited name and contact"). |
 | **Invitations** | Event cards with a theme thumbnail, reply count and meter, Share, Edit, and "+ New invitation". Inside: **Sharing** (unsent personal links with one-tap WhatsApp, plus open-link cards), **Design** (preview, builder) and **Settings** (reply-by, default plus-ones, capacity, custom questions). |
 | **Open-link card** | Label, replies (against the cap when there is one), approvals pending, plus-ones each, URL, WhatsApp / Copy / QR. Switches: Approve each reply · Close on reply-by date · Accepting replies. |
-| **Lists** | Segmented control: Dietary (grouped by need, with counts and notes highlighted) · Songs (repeats counted as "×3", Copy all) · Messages · Headcount (adults, children and side, per event). Each has its supplier export. |
+| **Lists** | Segmented control: Dietary (grouped by need, with counts and notes highlighted) · Songs (repeats counted as "×3", Copy all) · Messages (tap one for a sheet: **Share as a picture**, **See their reply**; §19.15) · Headcount (adults, children and side, per event). Each has its supplier export. |
 | **Export** | Presets: Selected · Current view · Full list · Caterer · DJ · Door list · Headcount. One row per party or per person (fixed for the supplier presets). Preview, and a CTA with the count ("Export 142 parties"). A note that exports contain phone numbers. |
 | **Hosts & helpers** | Hosts with role badges. Contributor cards: quota meter, pending count, rule tags, "See their guests", "View as". Invite a helper. Notifications: Every reply / Daily digest / Milestones only. |
 | **Contributor view** | One screen, "My guests" (§19.14): quota card, approval banner, search, status chips, their parties only, Add guests, See the invitation. No tab bar, Home, Lists, export, settings or other people's guests. With no guests yet: "Add your first guest" empty state, and the Add sheet opens straight after onboarding. |
@@ -587,7 +587,7 @@ These are new for the dashboard. Everything else reuses section 10.
 | **Party row (phones)** | 64px minimum. 32px initials avatar. Name (15px/600). Subline: **seats · side · added by (when not the couple) · flag icons**. Optional second line for review tags. **Only the status sits on the right.** The whole row is the tap target. |
 | **Party table (desktop)** | Checkbox · Party (name plus phone) · Side · Added by (plus open-link name) · Seats · one column per event in scope (status cells in All events, badges for a single event) · Info. Sticky header, sortable (`aria-sort`), 56px rows. The open row is tinted `--accent-tint`. Virtualise past about 200 rows. |
 | **Quick chips** | 40px (36px on phones). Status chips have glyphs. Desktop shows all, with counts. Phones show Filters plus 4 (Attending, Awaiting, Not sent, Needs approval) without counts. "Filters" shows an accent count badge. |
-| **Filters sheet** | Chip groups: Status · Party · Dietary · Side · Added by · Came from · Review. The footer has "Clear all" and "Show N guests" with a live count. |
+| **Filters sheet** | Chip groups: Sort by (Name · Recently added · Latest replies · Recently opened; parties with no reply or open come last) · Status · Party · Dietary · Side · Added by · Came from · Review. The footer has "Clear all" and "Show N guests" with a live count. On phones, Came from is set by an open link's "See who replied" and shows as a "From {link name}" chip. |
 | **Review tag** | 22px, `--r-tag`, indigo outline: "Waiting for your OK", "Possible duplicate". |
 | **Approval box** | `--status-approval-tint` panel, indigo 600 text, primary plus ghost small buttons ("Approve" / "Don't approve", "Add to guest book" / "Don't add", "Merge into one" / "Keep both"). |
 | **Bulk bar** | Ink (`--text`) bar. On phones it replaces the tab bar; on desktop it's a floating sticky bar. "N selected", then Mark sent · Add to event · Export · Remove · clear. Bulk select on phones starts from the Select icon. |
@@ -644,7 +644,7 @@ See `ona-backlog.md` (Yes I Do project) for everything parked.
 
 ## 19. Invitation builder and the couple app
 
-**Status:** decided on 4 Nov 2026. **Reference build:** `prototypes/ona-app.html` (the couple app, phone first). The desktop and PWA layout comes from `prototypes/ona-builder.html`. The name-font comparison is in `prototypes/ona-name-fonts.html`. How the competitor does it: `ref-our-yes-day.md`.
+**Status:** decided on 4 Nov 2026. **Reference build:** `prototypes/ona-app.html` (the couple app, phone first). The desktop and PWA layout comes from `prototypes/ona-web.html` (§19.22). The name-font comparison is in `prototypes/ona-name-fonts.html`. How the competitor does it: `ref-our-yes-day.md`.
 
 ### 19.1 The model
 - **First-run is a wizard:** one decision per screen.
@@ -666,6 +666,7 @@ The couple app is a native app (iOS and Android). It uses these patterns everywh
 | **List rows** | Grouped rows on white cards, 60px minimum, icon tile, title, one-line subtitle, chevron. **Tapping a row opens its editor or edit sheet.** No rows of action icons. Reordering is long-press drag in the app (not prototyped). |
 | **Pickers** | Dates and times use the platform's own pickers. |
 | **Toasts** | Above the pinned footer, shown for 4.5s. Reversible actions use **Undo**, never a confirmation dialog. |
+| **Offline** | A quiet banner at the top of every screen while the phone is offline: "You're offline · You're seeing what was last loaded. Changes are sent when you're back online." Screens keep what they've loaded; changes wait and are sent when the connection is back, while the app stays open (nothing is queued across restarts). Everything refreshes when it's back. Screen readers hear "You're offline" and "You're back online" once, as it changes. If the app can't reach Ona to check the session, the full-screen "We couldn't load your details" tries again by itself once the phone is online (decided 22 Nov 2026). |
 | **Desktop and PWA** | The same flows in three columns: section list · form · live phone preview that scrolls to whatever you're editing. |
 
 ### 19.3 Builder look: warmer Woven·Clay
@@ -704,7 +705,8 @@ Making the invitation is a happy moment, so the builder is warmer than the dashb
 | **RSVP** | Reply-by date, default plus-ones, and what else to ask (section 19.6). |
 | **Save** | The sign-in modal (section 19.7), then **Your invitation is ready to preview**, with **Preview it** and **Open the builder**. |
 
-- **Section order:** Where & when → The day → Dress code → Aso-ebi (only when Traditional is picked or it's switched on) → Stay → Gifts → FAQ → RSVP.
+- **Section order:** Where & when → The day → Dress code → Aso-ebi (asked when the first event is Traditional, White wedding or Other, or it's switched on; only switched on by default for Traditional; every invitation can turn it on in the builder) → Stay → Gifts → FAQ → RSVP.
+- **Aso-ebi is explained, not renamed:** the builder row reads "Matching fabric family and friends can buy", and the editor and the wizard step have a "What is aso-ebi?" link (info icon, dashed underline) that opens an info sheet.
 - **Recommendations come only from the events they picked**, never from names, venue or language:
   - Traditional: where, day, dress, aso-ebi, FAQ.
   - White wedding: where, day, dress, stay, gifts, FAQ.
@@ -738,7 +740,7 @@ Making the invitation is a happy moment, so the builder is warmer than the dashb
 | **Aso-ebi** | Fabric, price, order-by date | Fabric card, plus "How to order and pay" behind a disclosure. |
 | **Stay** | A list of places: name, how far, booking code | One card per place. |
 | **Gifts: ideas** | A list. Each idea has a **name**, an **icon** (10: gift, pot, bed, plane, home, glass, heart, card, camera, book), an optional **note** and an optional **link** (must start with https). Quick-add chips | Icon tile, name, note, and "View ↗" when there's a link (as in the guest prototype). |
-| **Gifts: cash** | A list of accounts. Each has an optional **label** ("Naira account", "For family abroad"), a **currency** (NGN, USD, GBP, EUR, CAD), bank, account number, sort code / routing / IBAN when needed, account name and optional reference | "Prefer to give cash?", then one disclosure per account, titled with the label (or "GBP account" when there isn't one) and "Bank · currency" underneath. Details only show after a tap. |
+| **Gifts: cash** | A list of accounts. Each has an optional **label** ("Naira account", "For family abroad"), a **currency** (any in the currency picker), bank, account number, sort code / routing / IBAN when needed, account name and optional reference. **Banks:** for NGN, GHS, KES and ZAR the bank is chosen from a searchable list (`GET /banks`), elsewhere it's typed. In Nigeria and Ghana the account name comes from the bank (`POST /banks/resolve`) and can't be edited; if the check can't answer, "Enter the name yourself" makes it editable (never when the account isn't found). The account name never starts filled with the couple's names. Works the same in the wizard, before sign-in. | "Prefer to give cash?", then one disclosure per account, titled with the label (or "GBP account" when there isn't one) and "Bank · currency" underneath. Details only show after a tap. |
 | **FAQ** | Question and answer pairs, with common-question chips | Accordion. |
 | **RSVP** | Reply-by date, default plus-ones (stepper), switches for dietary needs / song request / a note | Always last on the invitation. |
 | **Thank-you message** | Free text | Shown after a guest replies. |
@@ -753,7 +755,7 @@ Making the invitation is a happy moment, so the builder is warmer than the dashb
   - **Continue with Google:** white with a `#DADCE0` border.
   - A divider reading "or".
   - **Continue with phone number:** ghost button.
-- **The real Apple and Google buttons come from their SDKs** (`ASAuthorizationAppleIDButton` and Google's own sign-in button), which handle logos and brand rules. We never redraw their logos.
+- **The app draws both buttons itself** (the SDK buttons can't take our type and sizes), with each brand's logo unchanged and in its colours, as Apple's and Google's guidelines allow. We never redraw either logo.
 - **Phone:** number (validated: "Include your country code, like +234, then your number.") → a code by WhatsApp, or SMS as a fallback. **One 6-digit field** with `autocomplete="one-time-code"` that submits by itself once all 6 digits are in. "Send a new code" and "Send by SMS instead" sit underneath. Each code has a cost (see the backlog).
 - **"Not now"** keeps the draft on the device.
 
@@ -782,7 +784,7 @@ Making the invitation is a happy moment, so the builder is warmer than the dashb
 | **Paste a list** | A big text field: one guest per line, a name, then a phone number or email (copied from WhatsApp, Notes or a spreadsheet). "Fill in an example". **Review guests** reads the lines: an email anywhere, or a phone number at the end. |
 | **Import a spreadsheet** | Choose a CSV file (or a sample file). Then **Match your columns**: one card per column with two sample values and a picker (Name · Phone · Email · Plus-ones · Side · Don't import). The picks are guessed from the headers. The button stays disabled until a Name column is picked. |
 | **From your contacts** | A screen before the phone's own permission dialog: what Ona reads and what it doesn't. Then a contact picker: search, A–Z groups, checkboxes, "Select all / Clear". People already on the list are greyed out with "On your list". On the web this only works in Chrome on Android, so other browsers point to paste instead. |
-| **Review** | "N guests found" with tags (ready · need a look · already on your list). Settings for the whole batch: side, plus-ones each (defaults to the invitation's), which events, and "Numbers starting with 0 are Nigerian (+234)" (on by default; adds +234 and shows a "+234 added" tag). One row per guest with a checkbox. Tap a row to fix it in a sheet (with Remove). Rows that need a look ("Add the country code", "Add a name", "Number looks too short") and duplicates (same phone number) can't be ticked until they're fixed. **Add N guests** goes back to Guests filtered to Not sent, with a toast: "N guests added · Send links". |
+| **Review** | "N guests found" with tags (ready · need a look · already on your list). Settings for the whole batch: side, plus-ones each (defaults to the invitation's), which events, and "Numbers without a country code are from" a country (the host's own, else Nigeria; a number without a code can't be placed by itself, since "0803…" is valid in several countries). Numbers are read with that country's rules (libphonenumber, mobiles only) and show a "+234 added" tag (that country's code). One row per guest with a checkbox. Tap a row to fix it in a sheet (with Remove). Rows that need a look ("Add the country code", "Add a name", "Number looks too short") and duplicates (same phone number) can't be ticked until they're fixed. **Add N guests** goes back to Guests filtered to Not sent, with a toast: "N guests added · Send links". |
 
 ### 19.11 Account, wedding details and notifications
 The avatar opens a sheet with four rows, and **each one is its own screen**:
@@ -801,7 +803,7 @@ The avatar opens a sheet with four rows, and **each one is its own screen**:
   - **Appearance & language:** Appearance (Match phone / Light / Dark), app language (each invitation's language is separate), date format.
   - **Help & feedback.**
   - **Sign out:** a confirmation sheet that says how to sign back in.
-- **Delete account** is its own screen. **It's recoverable for 30 days** (the API keeps the account and restores it on sign-in), so the lede says: "You have 30 days to change your mind: sign back in and everything comes back. After that, it's permanent." Then **What happens**, worked out per person:
+- **Delete account** is its own screen. **It's recoverable for 30 days** (the API keeps the account, and signing in within 30 days offers to restore it, §19.21), so the lede says: "You have 30 days to change your mind: sign back in and everything comes back. After that, it's permanent." Deleting signs out every device and lands on Welcome with "Account deleted. Signed out on every device." Then **What happens**, worked out per person:
   - With a co-host: "Tolu & Marco's wedding moves to Marco Romano, your co-host. Nothing is deleted for them, and the links keep working." (The earliest co-host inherits it.)
   - Without one: invitations go offline straight away (links stop working); guests and replies are deleted after 30 days; helpers lose access.
   - Weddings they help with: "You stop helping with Adaeze & Femi's wedding. The guests you added stay on their list."
@@ -834,7 +836,8 @@ The avatar opens a sheet with four rows, and **each one is its own screen**:
 | `--accent-tint` / `--accent-soft` | `#F6E6DC` / `#FBF1EA` | `#3E271B` / `#2E1E16` | accent-text on them 7.1 / 8.2 |
 | `--gold` / `--gold-tint` | `#D9A441` / `#F7EBD0` | `#E3B65C` / `#332A1B` | |
 | `--seg-on` | `#FFFFFF` | `#4A4036` | the selected segment is *lighter* than the track in dark |
-| `--switch-off` | `#D8CDBB` | `#7A6C5C` | 3.3 on surface |
+| `--switch-off` | `#D8CDBB` | `#7A6C5C` | the off track, with a 1.5px `--field-border` outline (3.4 light, 4.2 dark on surface; the fill alone is 1.6 in light) |
+| `--placeholder` | `#817365` | `#8D8071` | 4.6 / 4.5 on field |
 | `--toast-bg` / `--toast-fg` | `#1F1B16` / `#FAF6EE` | `#3A322A` / `#F3ECE2` | 10.7 |
 | `--stage` | `#E9E0D0` | `#0E0B09` | prototype backdrop only |
 
@@ -897,14 +900,35 @@ One account can belong to many weddings with a different role on each: a couple'
 - The same reminders go by push, so **couples who signed up with a phone only** (and can't receive the emailed file) still get the in-app download in time.
 - Privacy & data always shows the date.
 
-**Guest book keepsake** (backlog item, now designed; paid-feature candidate)
-- **Entry points:** Privacy & data, the deadline banner, the bottom of Lists → Notes, and past weddings in the switcher (until the purge).
+**Guest book keepsake** (designed; three designs, two of them paid, 20 Nov 2026)
+- **Entry points:**
+  - **Home, after the wedding** (new, the main one): from the day after the last event until the purge, a card at the top of Home: the Signature cover with their names, "After the wedding · Your guest book is ready to make", "153 people came, 43 notes and 12 songs. Keep them in a designed book.", **See the designs** · **Later**. Later hides it; the deadline reminders bring it back. Not shown before the wedding: there's nothing to put in it yet, and Home stays calm.
+  - **Home, before the wedding** (new, small): a quiet card at the **bottom** of Home, below Latest replies, once there are guests: a small Signature cover, "Guest book keepsake · After the day, keep who came, their notes and songs in a designed book.", **See the designs**, and × ("Hidden until after the wedding"; remembered on the device). It's at the bottom so it never pushes Needs attention or the replies down. From the day after the last event it's replaced by the bigger card above.
+  - **Top of Lists** (new): a "Guest book keepsake · Who came, notes and songs, as a book" row above the Dietary / Songs / Notes / Headcount control, once there are guests. Lists is where its material lives.
+  - **A push the morning after the last event** (new, 10:00 in the wedding's time zone, once, owner and co-hosts, under Reminders in Notifications): "Your guest book is ready to make", opening the keepsake screen.
+  - As before: Privacy & data, the deadline banner, the bottom of Lists → Notes, and past weddings in the switcher (until the purge).
 - **Screen:**
   - "A keepsake of your day", with a short explanation.
+  - **Design picker** (a radio group of three cards, each the design's cover with their names): **Signature** ("Best" badge, price), **Heirloom** (price), **Classic** (Free). Prices come from the API in the wedding's currency; a design that isn't for sale there is left out of the picker. Bought designs show "✓ Unlocked". One line under it describes the design, plus "Preview it free; pay once for this wedding to make the PDF." while it's locked.
   - A **horizontal strip of page previews** in the chosen invitation's look and name style, and "6 of about 12 pages".
-  - **Events** checkboxes (at least one), **Look** (use the look from: Trad / White), and **What's inside** switches: Who came (N people, by event), Notes from guests (N), Song requests (N), Event details.
-  - **Cover message** ("Thank you for celebrating with us", 60 characters max), **Size** (A4 / US Letter / Phone screen).
+  - **Events** checkboxes (at least one), **Look** (use the look from: Trad / White), and **What's inside** switches: Who came (N people, by event), Notes from guests (N), Song requests (N), Event details. With Notes on, **Sign notes with full names** (off: "First names, like Ada"; on: "Ada Obi, for lists with many of the same first name"; decided 21 Nov 2026).
+  - **Cover message** ("Thank you for celebrating with us", 60 characters max; called **Dedication** for Signature), **Size** (A4 / US Letter / Phone screen).
+  - **Signature only, Cover photo** (Ona has no photo uploads yet, so the keepsake collects its own):
+    - Empty: a dashed tile, "+ Add a photo of you two · A wedding-day photo works best. Portrait, at least 1200 px wide." and "No photo? The book opens with a pattern page instead."
+    - Tap: a sheet with **Choose from Photos** / **Take a photo** ("On iPhone you can pick just this one photo; Ona doesn't see the rest of your library."), then **Fit it to the page**: the photo behind a portrait page-shaped frame (1 : 1.414), drag and pinch, **Use this photo** ("Uploading…").
+    - Filled: the thumbnail, "Your photo · Opens the book, facing your dedication.", **Change** · **Remove** (with Undo), and "Only used in your keepsake. Deleted with your guest details."
+    - A photo under 1200 px wide after framing gets a warning: "This photo is small and may look blurry in print."
+    - **Only once Signature is unlocked** (decided 20 Nov 2026): while it's locked, tapping the tile or **Change** opens the paywall sheet, so Ona only keeps photos for weddings that use them. **Remove** always works. Until then, the preview's photo page shows the pattern page.
   - Notes: "Names, notes and songs only. No phone numbers, emails or dietary needs." And "Best made after your last event… You can make it again any time until guest details are deleted on …".
+- **Locked designs** preview in full with their real names, counts, notes and songs, with a light diagonal "PREVIEW" on the strip (not on the picker). The main button reads **Unlock Signature · ₦12,000** and opens the paywall sheet:
+  - The cover, the design's name and price, and "Unlocks Signature only."
+  - Four ticks. Signature: bound-book layout with gold covers and endpapers; your photo opening the book and a dedication; a chapter for each event, notes signed like a guest book; a phone-screen version for WhatsApp status. Heirloom: one idea per page in an adire frame; the day in numbers, the dance floor and the day; notes on cards, names set like a programme; every size (A4, US Letter, phone).
+  - "One payment for Tolu & Marco's wedding. Make it again as often as you like until guest details are deleted. Your co-hosts can use it too."
+  - **Pay ₦12,000** · **Not now**. After paying: toast "Signature unlocked. Make your PDF any time." and the button becomes **Create the Signature PDF**.
+  - **Paying** (Paystack, 21 Nov 2026): Pay opens Paystack's page full screen in the app ("Pay for Signature", **Close**). When Paystack sends them back, the app asks the API how it went ("Checking your payment…"): paid unlocks it; not confirmed yet keeps asking for about 30 seconds, then "Your payment is still being confirmed · Signature unlocks as soon as Paystack confirms it, usually within a minute. You can close this." with **Check again** · **Close**; failed shows "The payment didn't go through. Try again." Closing without paying goes back quietly. A payment confirmed late still unlocks it: the app checks again on opening the screen and coming back to the app.
+  - **Provider per currency** (ona-api, 23 Nov 2026): admins choose which provider takes each currency, Paystack or Flutterwave (Paystack wins until they choose). The checkout and the "still being confirmed" copy name the provider that took the payment.
+  - Where no provider can charge the wedding's currency, Pay becomes **Email us**, with "Paying in NGN isn't available yet. Email us and we'll unlock Signature for you."
+- **Pricing rules:** one payment **per wedding** (not per PDF, not per account). Couples remake it (a name fixed, late notes, the phone size as well as A4), and each render costs Ona almost nothing, so charging per PDF would punish fixing things. **Each design is unlocked on its own** (decided 20 Nov 2026): buying Signature doesn't unlock Heirloom, and there's no upgrade discount. The owner or a co-host can buy, and it's unlocked for all of them. **Prices are data, set by admins** per design and currency (§19.19); a wedding pays in its own currency, or USD if that currency has no prices. The seeded placeholders are ₦12,000 / ₦6,000 and $20 / $10. **How they pay:** Paystack checkout (decided 20 Nov 2026), in the apps and later the web app. App Store / Google Play purchases are the fallback (the API has them; the apps don't yet). The stores' rules on digital goods need checking before release.
 - **Create the PDF:** the button reads "Making your keepsake…" while it runs (server job; the client polls the job), then a sheet shows "Your keepsake is ready", a mini cover, "12 pages · PDF · 3.4 MB", **Save to Files** / **Share**, and "We've also emailed it to …" (as an attachment, when the account has an email).
 - **Your latest keepsake** card, above the previews once one exists: "Made Mon 06:31 · 12 pages", **Save to Files** and **Share** until it expires ("Available to save until Tue 06:31"); after that, "This copy has expired. Copies are kept for 24 hours; the one we emailed still works." with **Make it again**. The main button reads **Make a new PDF**.
 - **Other states** (from the API):
@@ -912,10 +936,16 @@ One account can belong to many weddings with a different role on each: a couple'
   - **Daily limit** (5 a day per wedding, `429`): "You've made 5 keepsakes today. Try again tomorrow."
   - **Link expired** (the file is kept 24 hours): Save to Files says "This copy has expired. Make it again; it takes about a minute." The email copy still works.
   - **After the purge** (`410 KEEPSAKE_UNAVAILABLE`): the entry points disappear (§19.17).
-- **The PDF** (see `prototypes/ona-keepsake.html`):
+- **A note as a picture** (free, 21 Nov 2026): tapping a note in Lists → Notes opens "Note from your guest" (the note, who and which event) with **Share as a picture** ("For WhatsApp status or your photos") and **See their reply** (the guest's page). The picture is 9 : 16 in the invitation's name style with the couple's names and "Made with Ọ̀nà", signed with the guest's full name, in one of three looks: **paper** (the invitation's light page, gold quote mark), **accent** (the invitation's main colour, cream text) or **deep** (the Signature keepsake's deep colour, ivory and gold). The app doesn't ask; the API picks one at random, so each share can look different. The API draws it and keeps nothing, and the app deletes its copy after sharing.
+- **The three designs** (`prototypes/ona-keepsake.html`, Design switch; Look and Names switches apply to all):
+  - **Signature** (premium): a bound book shown as spreads. Deep cover in the look's dark (oxblood for Woven · Clay, forest, or midnight indigo), double gold frame, a gold adire medallion, "The guest book of", names in gold in their name style, "MMXXVII · Lagos". Gold-pattern endpapers and a title page; their cover photo full-bleed facing the dedication (their message, signed in the name style); a deep chapter opener per event (a large gold numeral, the event, "73 came to celebrate"); Who came as an alphabetical index with italic gold letters; In their words with a drop cap and each note signed in the name style; The soundtrack like an album's back (numbers, dotted leaders, "×3"); The day as a ruled timeline; a colophon ("In numbers", "Made for Tolu & Marco on 20 June 2027 with Ọ̀nà. No. 1 of 1."); a back cover. Inner pages are ivory with a faint grain; the gold is a metallic gradient, not foil.
+  - **Heirloom** (paid): one idea per page. Cover framed in the adire woven-circle pattern with an arch holding the monogram; The day in numbers (a big "153", the split per event, notes, songs, invited); Who came as centred names with gold diamonds between; What they wrote (one large note, two on tinted cards); The dance floor (a vinyl with the top song as No. 1, then a two-column list); The day (a dotted timeline); a patterned back cover. Inner pages are always on paper, even for Indigo looks; only the covers carry colour.
+  - **Classic** (free): the original design below.
+  - **Phone size** has its own layouts for Heirloom and Signature (cover, the big number, a favourite note, one per screen), not shrunk A4 pages.
+- **Classic PDF:**
   - cover (strip bands, monogram ring, names in the name style, message, gold divider, events and month)
   - Who came (counts per event, then names in three columns, ~40 per A4 page, flowing over pages)
-  - In their words (notes as Fraunces italic quotes with first names)
+  - In their words (notes as Fraunces italic quotes with first names, or full names when they choose)
   - Songs you asked for (numbered, "×3" for repeats)
   - The day (per event: date, venue, timeline)
   - back cover ("Made with Ọ̀nà")
@@ -1097,7 +1127,7 @@ Tables use tabular numbers and 13 px text, denser than the couple app.
   - **Reason** is required (at least 10 characters), admins only.
 - **Delete account:**
   - What happens, per wedding they own: "moves to Marco Romano, the co-host who joined first" or "goes offline".
-  - Then purged after 30 days, and **signing in within 30 days restores it**. To keep them out, suspend as well.
+  - Then purged after 30 days. Within those 30 days the person can sign in and choose **Restore my account** (§19.21); signing in alone doesn't restore it. To keep them out, suspend as well (a suspended account can't sign in to restore).
   - Type DELETE to confirm.
 - **Make admin:** "They can see all platform data…" **Remove admin:** access ends straight away.
 - **Sign out everywhere / one device:** they can sign straight back in.
@@ -1106,16 +1136,180 @@ Tables use tabular numbers and 13 px text, denser than the couple app.
   - Reason is required.
 - **Lift suspension** (account or wedding): shows the original reason for context.
 
+**Build notes for `ona-admin`** (22 Nov 2026): client-side rendering only (no SSR: it's a signed-in tool); the access token lives in memory and the refresh token in browser storage until the API can set it as an HttpOnly cookie; a strict Content-Security-Policy with no third-party scripts; icons are Lucide, as in the couple app; fonts self-hosted. Build plan: `ona-admin/docs/BUILD-PLAN.md`.
+
 **Rules carried from the API:** admins never see credentials (personal and edit links, helper invite links, tokens). Every guest-list page and every change is audit-logged. The portal refreshes the token once after a `403` before showing "no access". Lists load one endpoint at a time to stay under 60 requests a minute.
+
+**Keepsakes** (sidebar, between Music library and Audit log; 20 Nov 2026):
+- **Prices** tab: a table with a row per currency (NGN first, USD marked "Fallback for currencies with no prices") and a column per design. Each cell is a button showing "Free", the price ("₦12,000") or "Not for sale" (dashed); Classic with no row reads "Free (not priced)". Last changed, and **Remove** per currency (not USD; "Weddings set to GBP pay in USD instead").
+  - **Change a price** dialog ("Signature in NGN", "Now ₦12,000 · changed 3 days ago"): **Charge** with an amount in whole units ("saved in kobo"), **Free**, or **Not for sale** ("Hidden from couples paying in this currency"; not offered for Classic). "Weddings that already have Signature keep it." Logged `keepsake_price.set` / `keepsake_price.removed`.
+  - **Add a currency**: pick it, then a price per design (empty = not for sale; Classic empty = free).
+  - Two notes: how a wedding is priced (its own currency, else USD; no price = hidden from the picker; Classic free until priced), and "Each design is sold on its own… Changing a price only affects new purchases."
+- **Jobs** tab: keepsake jobs across all weddings (requested, wedding, by, design, status, pages, size), filter by status; Home's "Keepsakes that failed" and the Keepsakes tile open it filtered. No files, no retry.
+- **Wedding → Keepsakes tab** gains a **Designs** card above the jobs: each design with Free / Unlocked / Locked / Not for sale, how it was unlocked ("Given by an admin (Ife Adebayo) · 2 h ago", or the store and amount), and **Unlock** (no payment, `provider: admin`, "It unlocks only Signature", logged `wedding.keepsake_granted`) or **Lock again** ("This moves no money. Refund the payment in the Paystack dashboard first.", logged `wedding.keepsake_refunded`). Purchase history folds out below.
+  - Purchase history (folded out under the card) lists every purchase newest first: **Paid** (Paystack with the amount, App Store / Google Play, or Given by an admin), **Pending** ("Checkout started, not paid": unlocks nothing and is forgotten after 30 days) and **Refunded**. Lock again on a Paystack purchase says to refund it in the Paystack dashboard first (the portal moves no money).
 
 **Not designed (not built in the API either):** editing a wedding or moving ownership for a couple, restoring a deleted account, retrying a keepsake, messaging users, and admin levels. **Impersonation is deliberately left out.**
 
+### 19.20 Signed in, no wedding yet (designed 16 Nov 2026)
+**When:** a signed-in account belongs to no wedding: `GET /weddings` returns nothing that isn't hidden.
+- It happens when someone signs in on a new phone before finishing the wizard, used "I already have an account" but never made one, left or was removed from every wedding they helped with, or deleted their only wedding.
+- Past weddings still count as weddings: someone with only past ones lands on the switcher's past wedding, not here.
+- Shown after sign-in and on every app launch until a wedding exists. **No tab bar.**
+
+**The screen** (prototype: "Signed in, no wedding yet" beside the phone):
+- **Header:** the Ona wordmark, and an avatar with the person's initials (there's no wedding monogram yet). The avatar opens Account, Help and Sign out.
+- **Illustration:** the welcome screen's woven invitation, with an "&" medallion.
+- **Copy:**
+  - "Welcome, Tolu"
+  - **"Create your Ona wedding"**
+  - "Add your names and dates, choose a look, and share one link for every event. It takes about five minutes, and nothing is public until you publish."
+- **Three numbered steps** so they know what's coming:
+  1. Your names and dates (for every event)
+  2. A look and music
+  3. Share your link
+- **Helper note:** "**Helping with someone else's wedding?** Open the invite link they sent you on WhatsApp. You'll only see weddings you've been invited to." Ona never lists or searches for other weddings.
+- **Pinned CTA: Create our wedding.** It starts the wedding flow at "Who's getting married?". They're already signed in, so the wizard skips its sign-in step and creates the wedding (`POST /weddings`) at the end. Back from the first step returns here.
+
+**With an unfinished draft on this phone** (the wizard saves drafts on the device before sign-in):
+- The heading becomes "Pick up where you left off" ("You started a wedding on this phone. Your answers are saved…").
+- A clay-bordered card replaces the steps: "Tolu & Marco · Started Sat", a progress bar, "3 of 7 steps done · next: the look". The medallion shows their initials.
+- CTAs: **Continue my wedding** (resumes at the next unfinished step) and **Start a new one instead**. The second confirms: "Your draft for Tolu & Marco will be deleted from this phone. Nothing was published, so no one else will notice." with **Keep my draft** / **Delete and start again**.
+- Drafts are per phone and aren't synced (deferred sign-in, §19.4). A draft started on another phone doesn't appear here.
+
+**Not here, on purpose:** a list of weddings someone could join (it would leak who's getting married), a sample wedding to explore (the welcome screen does that before sign-in), and the tab bar (there's nothing to show in it yet).
+
+### 19.21 Signing in to a deleted account (designed 19 Nov 2026)
+**When:** someone signs in (phone, Apple or Google) to an account deleted in the last 30 days that isn't suspended or purged. Suspended still wins: they see "Your account is paused" (§19.18), and nothing is restored.
+
+**Restoring is a choice, not a side effect of signing in.** The API restores silently today. That's wrong for someone who deleted on purpose and signs in by habit, or taps Google on a new phone: their offline invitations would go back online without them deciding it. So sign-in stops short of a full session and asks (DESIGN-SYNC 19): it returns a session that can only restore or sign out (`pendingDeletion`); every other route answers `403 ACCOUNT_DELETED`.
+
+**The screen** (prototype: "Signing in to a deleted account"): kept short on purpose. Full screen, **no tab bar, no avatar** (the session can only restore or sign out).
+- Centred: the Lucide `history` icon in a 76px clay-tint circle, then **"Restore your account?"** and the line below, centre-aligned.
+- "It will be deleted for good on **6 Dec 2026**. Restore it to get your weddings back as they were." The date turns clay in the last 3 days.
+- **Restore my account** (primary): "Restoring…", then the usual landing (Home, or §19.20 if nothing comes back), with the toast "Welcome back. Your account is restored."
+- **Keep it deleted** (secondary): signs this phone out (`POST /auth/logout`, so the limited session ends on the server instead of lasting its 60 days), back to Welcome, toast "Signed out. Your account will be deleted on 6 Dec 2026." The account stays deleted.
+- No per-wedding list. A wedding that moved to a co-host comes back with them as co-host, not owner; that's shown where it matters, in the switcher, not here.
+- **A wizard draft on this phone** waits: it's saved after Restore, as usual for deferred sign-in, and stays on the phone if they keep it deleted.
+- **Web:** the same content in the sign-in page's centred card.
+
+**Not here, on purpose:** "Delete it now" (an immediate purge for someone who wants a fresh start with the same phone or Google account). Without it they wait out the 30 days; add it if support sees the request (DESIGN-SYNC 19, decide).
+
 ---
+
+### 19.22 The couple web app (`ona-frontend`, designed 24 Nov 2026)
+
+The same product as the phone app, for the browser. Angular, own repo `ona-frontend` (called `ona-web` in earlier notes; STACK.md). Prototype: `prototypes/ona-web.html`, built on the phone prototype's screens, so every feature and string matches `ona-app.html`; only the layout and a few web-only flows differ. **Desktop-first from 960px**; below that the web app uses the phone layouts (tab bar, sheets, one column), because helpers and guests open its links from WhatsApp on a phone.
+
+- **Shell (960px and up):** 248px sidebar with the brand strips, the wedding switcher (names, your role, "Switch wedding" once there's more than one), the scope pill under it, then Home · Guests · Invitations · Lists, then Guest book keepsake and Hosts & helpers; at the bottom Notifications, Wedding details, Account, **Get the phone app** and the signed-in person. Contributors get My guests, Notifications, Account and Stop helping. Pushed screens (party edit, account, keepsake, invitation detail…) open in the main column with a back arrow, in a readable column (760px; 980px for wide screens like the keepsake and the spreadsheet mapping).
+- **Home:** two columns: Needs attention, your events (two across) and banners on the left; Latest replies and the keepsake card on the right.
+- **Guests:** a sortable table (Party with phone or email · Side · Added by · Seats · one column per event · details flags), status cells in All events and badges for a single event (§17), chips with counts for every status, **Showing N of total**, and **/** to search. Checkboxes select rows; the bulk bar offers **Mark sent**, **Add to event** and **Remove**, each with Undo. Clicking a row opens the party in a **420px side panel**; from 1280px it sits beside the table (which drops Side and Added by), below that it overlays it. Edit guest opens in the main column.
+- **Builder:** full width, no sidebar: sections on the left (the hub's rows), the form in the middle, and a live phone preview on the right that scrolls to and outlines the section being edited and updates as you type. **Edit** chips in the preview open that section. Header keeps the event picker, Preview and Publish / Share.
+- **Dialogs:** every sheet is a centred dialog up to 560px (Escape closes it, focus returns); full-screen flows (sign-in, preview, invite a helper) are centred cards. Toasts sit bottom-left of the main column.
+- **Web-only differences:**
+  - No **contacts** import (browsers can't read contacts): Add guests says "Adding from your contacts is in the Ona app on your phone." Spreadsheets also take a dropped file.
+  - **Exports and the keepsake PDF download** ("Download 173 parties", "Download PDF", "Copy download link" for the 24-hour link); a note picture is **Download picture**.
+  - **Paying:** Pay sends the browser to the payment provider's checkout page and the provider sends it back to the keepsake screen, which then shows the same states as the app: "Checking your payment…", unlocked, "Your payment is still being confirmed" (**Check again** · **Close**) or "The payment didn't go through. Try again." Closing without paying returns quietly.
+  - **Notifications:** push is "In the Ona app on your phone"; the web app sends no browser notifications (email is the web channel). *To confirm.*
+  - "this phone" reads "this browser" (an unfinished draft, the cover photo picker: "Choose a photo", JPEG or PNG up to 10 MB).
+  - **Helper invites** land on the web app (`/h/{token}`), at phone width, and the contributor can stay on the web.
+- **Offline:** the same quiet banner as the app, across the main column.
+
+#### 19.22a Public website and the web sign-in page (designed 24–25 Nov 2026)
+
+Signed-out visitors to the web app see Ona's public website, not the phone app's welcome screen. Signing out, starting over and an ended session all land on its Home. Designed on the website canvas (Design artifact: Home, Terms, Privacy, Contact, each at desktop and phone width), then built into `prototypes/ona-web.html` (Prototype → Website (signed out)). Reference copies of the four pages: `ona-frontend/docs/reference/website/`.
+
+- **Routes:** `/` Home, `/contact`, `/terms`, `/privacy`, `/sign-in`. A signed-in person opening `/` goes to their dashboard Home. The four public pages are prerendered (they're what WhatsApp and search engines read); everything else renders in the browser.
+- **Look:** the website has its own fixed light palette (paper `#FAF6EE`, ink `#1F1B16`, clay, gold, sage, and the deep indigo `#1E2A5A` of the hero) and never follows dark mode. Fraunces and Manrope, as everywhere. Illustrations are flat SVG built from the brand colours and the woven strip, kept simple on purpose. Every animation sits inside `prefers-reduced-motion: no-preference`.
+- **Nav (every page):** the logo (Home), How it works · For couples · For guests · Keepsake (anchors on Home) · Contact, then **Sign in** (a text link) and **Start on the web** (the dark button). On a phone the section links fold away; Sign in and Start on the web stay.
+- **Home:** hero ("They said yes. Now say it with *Ona*.", App Store and Google Play buttons, "Or start on the web →", "Your guests never need the app.", and the woven card, phone and "Attending · 3" illustration), the full-width dark band "Every celebration gets *its own invitation.*" with chips (Traditional, White wedding, Nikah, Registry, Reception, …more), One path from yes to RSVP (the steps), For guests (the animated cover, RSVP and music), the guest book keepsake, and the footer.
+- **Store buttons** open the **Get the Ona app** dialog (QR code, "Scan with your phone's camera. iPhone and Android.") on a desktop; on a phone they go straight to the store. Real store links are needed before launch.
+- **Terms and Privacy:** the legal text with highlighted placeholders (company name, address, RC number, governing law, dates) and "Draft for legal review · not yet in force". Not live until a lawyer has reviewed them.
+- **Contact:** topic chips as a radio group (My wedding, Payments & keepsakes, Signing in, Privacy request, Press or partnerships), each with its own hint; name, email, the wedding's link (optional) and the message; after sending, "Message sent" with **Send another**. The cards beside it: "Got an invitation?" (ask the couple; we can't share a wedding's details), hello@ona.app and privacy@ona.app. Sending needs an API endpoint (not built yet).
+- **Sign-in page (`/sign-in?next=`):** half and half.
+  - **Left, the brand half:** deep indigo in both themes, the logo, an illustration, "Pick up where *you left off.*" and "Your guest list, replies and invitations are all here, on the web or in the app."
+  - **Right, the form, in the app's theme:** "← Home" and "New to Ona? **Start on the web**"; **Welcome back**, "Sign in to see your wedding. No password needed."; Continue with Apple, Continue with Google, "or with your phone number", the number with **Send code** beside it. The code step replaces the form on the same page: "Enter your code", "Sent to +234 803 ••• 0100 on WhatsApp.", submits on the sixth digit, Use a different number, Send a new code, By SMS. Then the Terms and Privacy line, and **"Got an invitation?** You don't need an account. Open the link the couple sent you to see it and reply."
+  - **Below 760px** the brand half shrinks to an indigo bar with the logo and the woven stripe.
+  - **Four illustrations, one picked at random per visit, never the same twice in a row:** *Path* (a gold path through a faint adire pattern, from a ring to a check: Ọ̀nà), *Replies* (an open envelope with three replies), *Tile* (an adire medallion with a gold check, turning slowly), *Countdown* (a calendar page with the date circled by hand and "198 days to go"). Picked in the browser, never on the server, so the picture doesn't swap after load; the last one is remembered for the tab.
+  - The same sign-in form also sits in the **Save your invitation** dialog in the wizard, where leaving the page would lose the person's place. One component, two places.
+- **Start on the web** opens the wizard's first step signed out. Sign-in is deferred as in the app (§19.7), and the draft is kept in this browser.
+
+### 19.23 System notices, maintenance mode and app versions (designed 27 Nov 2026)
+
+Ona admins can talk to everyone using the apps without a release: a **notice** at the top of the app, **maintenance mode** for planned downtime, and **app versions** that ask people to update or require it. Prototypes: `ona-admin.html` (Notices, App versions), `ona-app.html` (Notices and updates, beside the phone) and `ona-web.html` (Prototype → Notices and updates). API handoff: `ona-api/docs/DESIGN-SYNC.md` §21.
+
+**One check for all three.** The apps call `GET /v1/public/app-config?platform=ios|android|web&version=` on launch and whenever they come back to the front; the web app on load, every 5 minutes and when the tab comes back. The answer holds the update status, maintenance mode and the notices for that platform. **If the check fails, the app opens as normal**: a failed check never blocks anyone.
+
+**Guests never see any of this.** No notices, update prompts or maintenance screens on the guest invitation page. During maintenance mode the invitation still opens; only sending a reply is paused (below).
+
+#### Notices
+- **Type**, each with the status palette's colour and a glyph (never red):
+  - **Info** (needs-approval blue, info icon): everyday news and tips.
+  - **Good news** (attending green, sparkle): something new or better.
+  - **Heads-up** (awaiting amber, warning triangle): planned maintenance, delays, anything to plan around.
+  - **Important** (clay outline on `--accent-soft`, warning triangle): opens as a **sheet** (a dialog on the web) the first time it's seen on that device, with **Got it**; after that it follows its dismissing rule. If it can't be dismissed it stays as a banner. Use rarely. It never blocks the app: blocking is maintenance mode's job.
+- **Content:** a title (60 characters) and a message (200), plain text only. An optional **link** with its own text (30): a screen in the app (Guest book keepsake, Notification settings, Account, Help) or an `https://` address.
+- **Where:** iPhone app, Android app, Web app (at least one), and **Before sign-in too** (also on the website, the sign-in page and the app's welcome screen). Optionally **only app versions below** x.y.z (phone apps only).
+- **Dismissing**, one of three:
+  - **Can't be dismissed:** stays until it ends or is turned off.
+  - **Dismiss for good:** gone on that phone or browser once closed. Toast "Notice hidden · Undo".
+  - **Dismiss for a while:** comes back after a set number of hours or days, until it ends. Toast "Hidden for 3 days. It comes back after that. · Undo".
+- **When:** Show from (default now) and Stop showing at (optional; empty means until it's turned off), in Lagos time in the admin.
+- **Status** (worked out, not stored): **Live**, **Scheduled** (on, starts later), **Off** (saved, not showing; a new notice can be saved off), **Ended** (past its end time). **Turn off** keeps it for later; **Delete** removes it. Both are logged.
+- **Editing a live notice** shows the change at each app's next check. A notice people can dismiss offers **Show it again to people who dismissed it**: it bumps the notice's version, so dismissals of the old version no longer count.
+- **One notice at a time:** Important first, then Heads-up, Info, Good news; the newest wins a tie.
+- **Where it sits:**
+  - **Phone app:** at the top of the body on root screens only: Home and the other tabs, My guests, Welcome, signed in with no wedding, a past wedding. Never on pushed screens, sheets or the builder. Below a paused-wedding banner when there is one. On Welcome the invitation card shrinks to make room.
+  - **Web app:** at the top of the main column on the same screens. On the website, a strip above the nav, the width of the page content; on the sign-in page, above the form.
+- **Look:** a 14px-radius tinted box: glyph, the type as an uppercase eyebrow, the title in bold, the message, the link as a link button, and × (40px target) when it can be dismissed. It's a labelled region ("Notice from Ona: Heads-up"), not a live region, so re-rendering a screen doesn't re-announce it; a notice that arrives while the app is open is announced once through the polite toast region. It never takes focus.
+- **Dismissals are kept on the device** (MMKV in the app, `localStorage` on the web, wrapped in try/catch), keyed by notice id and version, with the time it may come back. Nothing is sent to the server, so signed-out visitors can dismiss too, and Ona can't count dismissals.
+
+#### Maintenance mode
+- **For planned work.** An admin turns it on from Notices (a card above the list) with a message (160 characters) and an optional "Back by about" (free text, "03:00 WAT"). Every admin page shows a bar while it's on, with **Turn it off**.
+- **The apps and the web app** show a full screen: the Ona mark, a wrench in a clay-tint circle, **We'll be back shortly**, the admin's message, a "Back by about 03:00 WAT" card, "Your invitations, guest list and replies are safe.", "This screen checks again by itself every 30 seconds." and **Try again**. When it ends, the app returns to where it was with the toast "Ona is back. Thanks for waiting." On the web it's a centred 560px column.
+- **The API** answers `503 MAINTENANCE` (with the message and time) to the apps and the web app. Ona Admin, payment webhooks and health checks keep working.
+- **Guests:** invitation pages still open. Sending a reply answers "Replies are paused for a few minutes. Try again shortly." (an RSVP-area message, not an error page).
+- **An unplanned outage** can't be announced from Ona Admin (it's down too). The apps treat a run of failed requests as "We couldn't load your details" (§19.2), which tries again by itself; the hosting's own maintenance page covers the web.
+
+#### App versions (phone apps)
+- **Two numbers per platform**, set in Ona Admin → App versions:
+  - **Latest** (e.g. 1.4.0): older versions see **Update available**, a sheet they can close: "Ona 1.4.0 is ready", What's new (or "Update for the latest fixes and improvements."), "You have 1.3.2.", **Not now** · **Update**. Not now asks again after 3 days, or straight away for a newer version.
+  - **Required** (e.g. 1.2.0): older versions get a full screen they can't leave: **Update Ona to keep going**, "This version of Ona no longer works. The update takes a minute, and everything you've made is safe.", What's new in a card when there is one, "You have 1.1.0 · 1.2.0 or later is needed", and **Update in the App Store** / **Update on Google Play**.
+- **What's new** is optional: up to 5 points of 80 characters, one per line. It shows on Update available, on the required screen, and once after updating ("What's new · New in Ona 1.4", **Got it**). Without it, the screens say it has the latest fixes and improvements.
+- **Guardrails in the admin:** versions are written x.y.z; Required can't be newer than Latest; a "What people see" summary updates as you type; **raising Required** needs a tick: "Yes, 1.4.0 is available to everyone in the App Store" (a release still rolling out leaves some people with nothing to install). Lowering Latest warns that it's only for undoing a mistake. Logged as `app_version.set`.
+- **Only for store releases.** Fixes sent over the air (EAS Update) reach every phone without this; the App versions page says so.
+- **Version compared:** the app's native version from the store (`expo-application`), never the over-the-air bundle. The apps also send `X-Ona-Platform` and `X-Ona-App-Version` on every request; below Required the API answers `426 UPDATE_REQUIRED` and the app shows the required screen, for apps that skipped the check.
+- **Help** shows "Ona 1.3.2 · Version 1.4.0 is out" with **Update**, or "You're up to date".
+
+#### The web app's new builds
+No store, but the same problem: a tab left open runs an old build after a deploy. Each build writes `version.json`; the web app checks it every 5 minutes and when the tab comes back. When it changed: a bar bottom-left of the main column, in the toast colours, "**A new version of Ona is ready.** Reload to get it. Anything you haven't saved stays until you do." with **Reload** and ×. It never reloads by itself, since a form could be half filled.
+
+#### Admin screens (§19.19)
+- **Notices** (sidebar, after Keepsakes): the maintenance card, status chips with counts (All · Live · Scheduled · Off · Ended), and a table: the notice (type badge, title, two lines of the message), where, dismissing, when, status, an **On** switch (turning off has Undo; an ended notice can't be turned on until its end time changes), **Edit** and **Delete** (confirm). **New notice** opens the editor: a wide dialog with the form on the left and a **live preview** on the right (Phone / Web), and **Save and turn on** / **Save, keep it off** (**Save changes** when editing). Three notes under the table explain the order, where dismissals live, and off versus delete.
+- **App versions** (sidebar, after Notices): an iPhone card and an Android card (Latest, Required, What's new, who changed it and when, **Change**), a Web app card explaining reloads, and "If the apps can't reach Ona to check, they open as normal".
+- **Audit operations:** `notice.created`, `notice.updated` (fields, and whether it was shown again), `notice.activated`, `notice.deactivated`, `notice.deleted`, `maintenance.on`, `maintenance.off`, `app_version.set` (platform, from, to).
 
 ## Changelog
 
 | Date | Change |
 |---|---|
+| 2026-11-27 | v1.16. System notices, maintenance mode and app versions (§19.23): four notice types with the status palette, three dismissing rules, schedule and on/off, one notice at a time on root screens (a strip on the website and sign-in), Important as a sheet once; maintenance mode with its full screen and paused guest replies; Latest and Required versions per platform with optional What's new, Update available, the required screen and the admin guardrails; the web app's reload bar after a deploy; admin Notices and App versions pages (`ona-admin.html` v8, `ona-app.html` v23, `ona-web.html`). |
+| 2026-11-25 | v1.15. Public website and the web sign-in page (§19.22a): Home, Contact, Terms and Privacy as the signed-out web app (prerendered, fixed light palette), the nav with Sign in and Start on the web, store buttons opening the Get the Ona app dialog, the contact form (needs an API endpoint), and `/sign-in` as its own half-and-half page with four illustrations picked at random; the sign-in form is shared with the wizard’s Save your invitation dialog. |
+| 2026-11-24 | v1.14. Couple web app designed (§19.22; `prototypes/ona-web.html`, replacing `ona-host-dashboard.html` and `ona-builder.html` as the desktop reference): sidebar shell, two-column Home, guest table with bulk actions and the party side panel, three-column builder with live preview, dialogs for sheets, and the web-only differences (no contacts, downloads, checkout redirect and return, notifications via the phone app). Also: the checkout copy names "the payment provider" where it isn't Paystack, since admins now choose the provider per currency (Paystack or Flutterwave, ona-api 23 Nov 2026). |
+| 2026-11-22 | v1.13.8. Admin portal: deleting an account no longer says signing in restores it (Restore is a choice, §19.21); keepsake purchase history shows Pending checkouts; build notes for `ona-admin` (CSR only, token storage, CSP, Lucide, self-hosted fonts) (§19.19). |
+| 2026-11-22 | v1.13.7. Contrast: `--placeholder` darkened to AA (`#817365` light, `#8D8071` dark) and the switch's off track outlined in `--field-border` (§19.12; `ona-app.html` tokens). |
+| 2026-11-22 | v1.13.6. Offline in the couple app: a banner while offline, loaded data stays, changes wait until the connection is back while the app is open (not queued across restarts); the session screen retries by itself (§19.2, §17.2). |
+| 2026-11-21 | v1.13.5. Keepsake: Sign notes with full names (first names by default); a note in Lists → Notes opens a sheet to share it as a 9 : 16 picture (full name; paper, accent or deep, picked at random) or see their reply (§17.5 Lists, §19.15). |
+| 2026-11-21 | v1.13.4. Keepsake: paying with Paystack in the app (checkout page, checking, still being confirmed, failed), Email us where Paystack can't charge the currency, and how they pay decided (§19.15). |
+| 2026-11-20 | v1.13.3. Keepsake cover photo: added or changed only once Signature is unlocked; while it's locked, the tile and Change open the paywall; Remove always works (§19.15). |
+| 2026-11-20 | v1.13.2. Keepsake designs are each unlocked on their own (no tiers, no upgrade discount) and priced by admins per currency; the paywall sheet updated; admin Keepsakes page (Prices, Jobs) and the wedding's Designs card with Unlock / Lock again (§19.15, §19.19; `ona-app.html` v22, `ona-admin.html` v7). |
+| 2026-11-20 | v1.13.1. Keepsake: the cover photo is collected on the keepsake screen (add, frame to the page, change, remove; pattern page without one); a small dismissible keepsake card at the bottom of Home before the wedding; why it's one payment per wedding (§19.15; `ona-app.html` v21). |
+| 2026-11-20 | v1.13. Guest book keepsake: three designs (Signature premium, Heirloom paid, Classic free), the design picker, preview before paying, the paywall sheet and pricing rules; new ways in: a Home card after the wedding, a row at the top of Lists, and a push the morning after (§19.15; `ona-keepsake.html`, `ona-app.html` v20). |
+| 2026-11-19 | v1.12.3. Keep it deleted signs out with `POST /auth/logout`: sign-in gives a limited `pendingDeletion` session, not a restore token (§19.21). |
+| 2026-11-19 | v1.12.2. Restore screen: the days-left ring is replaced by a centred `history` icon; text centre-aligned (§19.21). |
+| 2026-11-19 | v1.12.1. Restore screen cut down to the ring, one line with the deletion date, and the two buttons (§19.21). |
+| 2026-11-19 | v1.12. Signing in to a deleted account asks first: days-left ring, deletion date, what comes back per wedding, Restore my account / Keep it deleted; the API stops restoring silently (§19.21, DESIGN-SYNC 19; `ona-app.html` v17). |
+| 2026-11-16 | v1.11. Signed in with no wedding yet: no tab bar, "Create your Ona wedding" with three steps, helper-link note, and the unfinished-draft variant (§19.20; `ona-app.html` v16). |
 | 2026-11-10 | v1.10.4. Admin two-step sign-in with an authenticator app, required: code step, recovery codes, three-step first sign-in, Security dialog, Reset two-step (§19.19). |
 | 2026-11-10 | v1.10.3. Admin sign-in is email or phone + password (admins only), with Ona-generated temporary passwords, a forced change at first sign-in, resets by another admin, and the password deleted on demotion (§19.19). |
 | 2026-11-10 | v1.10.2. Admin sign-in: phone number and code only, on one plain page; password sign-in noted as a later change (§19.19). |

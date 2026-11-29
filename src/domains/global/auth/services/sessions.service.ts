@@ -21,6 +21,9 @@ export interface AuthTokens {
   refresh: string;
 }
 
+/** `deletedAt` set means the account is waiting to be deleted: the token says so. */
+type SessionUser = Pick<User, 'id' | 'role'> & { deletedAt?: Date | null };
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const hashToken = (secret: string) =>
@@ -61,7 +64,7 @@ export class SessionsService {
    * extend; app sessions last 60 days from last use.
    */
   async create(
-    user: Pick<User, 'id' | 'role'>,
+    user: SessionUser,
     device: { platform: Platform; deviceName?: string; deviceId?: string },
     method: SessionMethod,
   ): Promise<AuthTokens> {
@@ -119,12 +122,16 @@ export class SessionsService {
         revokedAt: null,
         expiresAt: { gt: new Date() },
         // Suspending signs every session out; this is the backstop.
-        user: { deletedAt: null, suspendedAt: null },
+        // A deleted account's session can refresh (it's waiting on Restore); a purged one can't.
+        user: { purgedAt: null, suspendedAt: null },
       },
-      include: { user: { select: { id: true, role: true } } },
+      include: {
+        user: { select: { id: true, role: true, deletedAt: true } },
+      },
     });
     if (!session) throw invalid;
     const admin = isAdminMethod(session.method);
+    if (admin && session.user.deletedAt) throw invalid;
     if ((only === 'admin' && !admin) || (only === 'app' && admin)) {
       throw invalid;
     }
@@ -170,6 +177,36 @@ export class SessionsService {
 
     // Reads the role again, so a role change reaches the token within 15 minutes.
     return this.tokens(session.user, session.id, nextSecret);
+  }
+
+  /**
+   * A fresh pair for a session that's still signed in, from the user's current
+   * state: how an account that just restored drops its "pending deletion" token.
+   * The old refresh token stops working.
+   */
+  async reissue(userId: string, sessionId: string): Promise<AuthTokens> {
+    const session = await this.db.session.findFirst({
+      where: { id: sessionId, userId, revokedAt: null },
+      include: {
+        user: { select: { id: true, role: true, deletedAt: true } },
+      },
+    });
+    if (!session) {
+      throw new UnauthorizedException({
+        code: 'UNAUTHENTICATED',
+        message: 'Sign in to continue.',
+      });
+    }
+    const secret = randomBytes(32).toString('base64url');
+    await this.db.session.update({
+      where: { id: session.id },
+      data: {
+        refreshTokenHash: hashToken(secret),
+        previousRefreshTokenHash: session.refreshTokenHash,
+        rotatedAt: new Date(),
+      },
+    });
+    return this.tokens(session.user, session.id, secret);
   }
 
   async revoke(sessionId: string): Promise<void> {
@@ -219,7 +256,7 @@ export class SessionsService {
   }
 
   private async tokens(
-    user: Pick<User, 'id' | 'role'>,
+    user: SessionUser,
     sessionId: string,
     secret: string,
   ): Promise<AuthTokens> {
@@ -227,6 +264,7 @@ export class SessionsService {
       sub: user.id,
       sid: sessionId,
       role: user.role,
+      ...(user.deletedAt && { pd: true as const }),
     };
     const access = await this.jwt.signAsync(payload, {
       secret: this.config.env.auth.jwtAccessSecret,

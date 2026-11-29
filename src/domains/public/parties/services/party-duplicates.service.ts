@@ -6,13 +6,14 @@ import {
 import type { Prisma } from '@prisma-generated/client';
 import { WeddingPolicy } from '@domains/public/weddings/utils/wedding-policy.service';
 import { foldForSearch, partySearchText } from '@ona-domain/guest-book';
+import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { sanitizeToClass } from '@utils/functions/serialization';
 import { DuplicatePairEntity } from '../entities/duplicate-pair.entity';
 import {
   activityRow,
   orderedPair,
-  PARTY_INCLUDE,
+  PARTY_ENTITY_INCLUDE,
   toPartyEntity,
 } from '../utils/party-queries';
 import { partyScope } from '../utils/party-scope';
@@ -37,6 +38,7 @@ export class PartyDuplicatesService {
   constructor(
     private readonly db: DatabaseService,
     private readonly policy: WeddingPolicy,
+    private readonly config: CustomConfigService,
   ) {}
 
   async list(userId: string, weddingId: string) {
@@ -50,17 +52,19 @@ export class PartyDuplicatesService {
         possibleDuplicateOf: { deletedAt: null },
       },
       include: {
-        ...PARTY_INCLUDE,
-        possibleDuplicateOf: { include: PARTY_INCLUDE },
+        ...PARTY_ENTITY_INCLUDE,
+        possibleDuplicateOf: { include: PARTY_ENTITY_INCLUDE },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
+    const baseUrl = this.config.env.publicBaseUrl;
     return sanitizeToClass(
       DuplicatePairEntity,
       flagged.map(({ possibleDuplicateOf, ...party }) => ({
-        party: toPartyEntity(party),
+        party: toPartyEntity(party, baseUrl),
         duplicateOf: toPartyEntity(
           possibleDuplicateOf as NonNullable<typeof possibleDuplicateOf>,
+          baseUrl,
         ),
       })),
     );
@@ -289,8 +293,8 @@ export class PartyDuplicatesService {
   private async detail(partyId: string) {
     const party = await this.db.party.findUniqueOrThrow({
       where: { id: partyId },
-      include: PARTY_INCLUDE,
+      include: PARTY_ENTITY_INCLUDE,
     });
-    return toPartyEntity(party);
+    return toPartyEntity(party, this.config.env.publicBaseUrl);
   }
 }

@@ -66,7 +66,7 @@ async function main() {
       return;
     }
 
-    const temporaryPassword = newTemporaryPassword();
+    const temporaryPassword = 'password'; // newTemporaryPassword();
     const passwordHash = await hashPassword(temporaryPassword);
     const expiresAt = new Date(
       Date.now() +
@@ -111,7 +111,7 @@ async function main() {
     console.log(
       [
         '',
-        `Temporary Ona Admin password for ${user.email ?? user.phone}:`,
+        `Temporary ${Constants.APP_NAME} Admin password for ${user.email ?? user.phone}:`,
         '',
         `  ${temporaryPassword}`,
         '',

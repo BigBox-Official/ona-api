@@ -63,6 +63,9 @@ export function toApiError(exception: unknown): {
       canAddPhone,
       sentTo,
       retryAfter,
+      until,
+      required,
+      storeUrl,
     } = response;
     return {
       status,
@@ -75,6 +78,9 @@ export function toApiError(exception: unknown): {
         ...(canAddPhone === true && { canAddPhone }),
         ...(sentTo && typeof sentTo === 'object' && { sentTo }),
         ...(typeof retryAfter === 'number' && { retryAfter }),
+        ...(typeof until === 'string' && { until }),
+        ...(typeof required === 'string' && { required }),
+        ...(typeof storeUrl === 'string' && { storeUrl }),
       },
     };
   }
@@ -135,10 +141,15 @@ export class GlobalErrorExceptionFilter implements ExceptionFilter {
       ...body,
     };
 
-    this.adapterHost.httpAdapter.reply(
-      host.switchToHttp().getResponse(),
-      response,
-      status,
-    );
+    const reply = host.switchToHttp().getResponse();
+    if (status === HttpStatus.TOO_MANY_REQUESTS && body.retryAfter) {
+      this.adapterHost.httpAdapter.setHeader(
+        reply,
+        'Retry-After',
+        String(body.retryAfter),
+      );
+    }
+
+    this.adapterHost.httpAdapter.reply(reply, response, status);
   }
 }

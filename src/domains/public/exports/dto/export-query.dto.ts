@@ -26,6 +26,7 @@ import {
  */
 export class ExportQueryDto extends OmitType(PartyFilterDto, [
   'sort',
+  'order',
   'cursor',
   'limit',
 ]) {

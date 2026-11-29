@@ -21,11 +21,24 @@ export default defineConfig({
       REDIS_URL: process.env.TEST_REDIS_URL ?? 'redis://localhost:6380/1',
       // Jobs run inside the request, so tests see their effects straight away.
       JOBS_MODE: 'inline',
+      // Tests resend to the same number straight away; the gap has its own test.
+      OTP_MIN_GAP_SECONDS: '0',
       // Keepsake files, outside the project; the PDF renderer is the stub.
       FILE_STORAGE_DIR: join(tmpdir(), 'ona-test-storage'),
       GOTENBERG_URL: '',
+      // The contact form's captcha check is skipped unless a test turns it on.
+      RECAPTCHA_SECRET: '',
+      // Never the real bucket, whatever .env holds: local disk.
+      R2_ACCOUNT_ID: '',
+      R2_ACCESS_KEY_ID: '',
+      R2_SECRET_ACCESS_KEY: '',
+      R2_BUCKET: '',
+      R2_ENDPOINT: '',
       // Never the real Paystack, whatever .env holds: the stub bank directory.
       PAYSTACK_SECRET_KEY: '',
+      // Nor the real Flutterwave: tests add their own provider to the registry.
+      FLUTTERWAVE_SECRET_KEY: '',
+      FLUTTERWAVE_WEBHOOK_HASH: '',
       JWT_ACCESS_SECRET: 'test-jwt-access-secret-long-enough-for-validation',
       OTP_SECRET: 'test-otp-secret-long-enough-for-the-validation-rule',
       APPLE_CLIENT_IDS: 'app.ona.ios',

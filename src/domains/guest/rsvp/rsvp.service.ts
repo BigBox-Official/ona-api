@@ -643,7 +643,9 @@ function toSong(song?: SongRequestDto | null): SongRequest | null {
 }
 
 function toContact(dto: GuestContactDto): Contact {
-  const parsed = dto.phone ? parseGuestPhone(dto.phone) : null;
+  const parsed = dto.phone
+    ? parseGuestPhone(dto.phone, undefined, { lenient: true })
+    : null;
   return {
     phone: parsed && 'phone' in parsed ? parsed.phone : null,
     email: dto.email || null,

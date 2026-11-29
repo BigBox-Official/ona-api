@@ -12,6 +12,7 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from '../utils/password-rules';
+import { Constants } from '@utils/constants/constants';
 
 export class AdminSignInDto {
   @ApiProperty({
@@ -38,8 +39,7 @@ export class AdminSignInDto {
 
   @ApiPropertyOptional({
     format: 'uuid',
-    description:
-      'A random UUID the portal keeps per browser. Signing in again replaces that browser’s Ona Admin session.',
+    description: `A random UUID the portal keeps per browser. Signing in again replaces that browser’s ${Constants.APP_NAME} Admin session.`,
   })
   @IsOptional()
   @IsUUID('all', { message: 'Send the device ID as a UUID.' })

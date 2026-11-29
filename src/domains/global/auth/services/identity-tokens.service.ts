@@ -38,7 +38,7 @@ export class IdentityTokensService {
   constructor(
     @Inject(IDENTITY_JWKS) private readonly jwks: IdentityJwks,
     private readonly config: CustomConfigService,
-    private logger:LoggerService,
+    private logger: LoggerService,
   ) {}
 
   async verify(

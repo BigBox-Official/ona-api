@@ -7,9 +7,9 @@ Status: **decided** · 2026-11-06 · Owner: Niel
 | Surface | Stack | Why |
 |---|---|---|
 | Couple app (iOS, Android) | **React Native + Expo** | TypeScript end to end with NestJS, EAS builds and OTA updates, native modules we need (Apple/Google sign-in, contacts, notifications, sharing). |
-| Couple web app (dashboard + builder) | **Angular** | Niel's strongest stack; best fit for desktop tables, filters and forms. Accepted cost: two host UIs. |
+| Couple web app (dashboard + builder, and the public website) | **Angular 21, repo `ona-frontend`** (started 25 Nov 2026 from Niel's Angular template, like `ona-admin`) | Niel's strongest stack; best fit for desktop tables, filters and forms. Accepted cost: two host UIs. Generates its SDK from `/api-docs`. Design: DESIGN §19.22 and §19.22a. Plan: `ona-frontend/docs/BUILD-PLAN.md`. |
 | Guest invite page | **NestJS renders HTML + a small Vite-built TS bundle** | One template, per-guest preview tags in the same request, tiny JS, no extra framework. The locked prototype ports almost 1:1. |
-| Admin portal (Ona staff) | **Angular, repo `ona-admin`** (decided 10 Nov 2026) | Same stack as the couple web app; generates its SDK from `/admin-api-docs`. API guide: `ona-api/docs/ADMIN-API.md`. Design: DESIGN §19.19. |
+| Admin portal (Ona staff) | **Angular 21, repo `ona-admin`** (decided 10 Nov 2026), client-side rendering only | Started from Niel's Angular template (22 Nov 2026): standalone components, signals, PrimeNG themed with Ona's tokens, `ngx-secure-storage`, `ngx-network-monitor`. Generates its SDK from `/admin-api-docs`. API guide: `ona-api/docs/ADMIN-API.md`. Design: DESIGN §19.19. Plan: `ona-admin/docs/BUILD-PLAN.md`. |
 | API | **NestJS** | Already decided. |
 
 Rejected:
@@ -29,7 +29,7 @@ Separate repos, chosen over a monorepo to keep stock Expo and stock Angular CLI 
 | Repo | Contains | Shares by |
 |---|---|---|
 | `ona-api` | NestJS API, `InviteRender` module, `invite/` (template, CSS, TS entry for opening, music and RSVP; built with Vite) | Publishing `openapi.json` on every release (CI artifact + `@ona/contract`) |
-| `ona-web` | Angular dashboard + builder | Generating its own TS client from `openapi.json` |
+| `ona-frontend` | Angular dashboard + builder, and the public website (called `ona-web` in earlier notes) | Generating its own TS client from `/api-docs/swagger/api-json`; tokens from `@ona/tokens` |
 | `ona-app` | Expo couple app (iOS, Android) | Generating its own TS client from `openapi.json` |
 | `ona-admin` | Angular admin portal for Ona staff | Generating its own TS client from `/admin-api-docs/swagger/api-json`; tokens from `@ona/tokens` |
 | `ona-shared` | `@ona/tokens`, `@ona/domain` | GitHub Packages (private npm), versioned with Changesets |
@@ -37,7 +37,7 @@ Separate repos, chosen over a monorepo to keep stock Expo and stock Angular CLI 
 - **`@ona/domain`:** plain TS with no framework imports. RSVP status logic, filters and matching, headcount and seat counting, CSV column presets, phone and paste parsing, validation messages, copy strings. Used by both clients and the API. Unit-tested once. Keep it small and stable, because every change means a publish.
 - **`@ona/tokens`:** one Style Dictionary source, output as CSS variables (web, invite) and a TS theme (Expo), light + dark (DESIGN.md §19.3, §19.12). The invitation's `--i-*` theme tokens are a separate group in the same package.
 - **Keeping in sync:**
-  - Renovate auto-opens dependency bumps in `ona-web` and `ona-app`.
+  - Renovate auto-opens dependency bumps in `ona-frontend` and `ona-app`.
   - The client builds fail on breaking API spec changes (check the spec's diff in CI).
   - Semver: a breaking `domain` change means a major version bump.
 - **Cost accepted:** one feature can touch 3–4 repos (API → publish → regenerate clients). Revisit a monorepo if cross-repo PRs become the daily norm.
@@ -57,7 +57,9 @@ Separate repos, chosen over a monorepo to keep stock Expo and stock Angular CLI 
 - Standalone components, signals, zoneless. Angular CDK for overlays (sheets and dialogs), drag-drop (The Day) and virtual scroll (big guest lists).
 - **Data:** a generated client from `contract`; polling or SSE for live replies.
 - **Builder preview:** an `<iframe>` on the same draft invite route.
-- **Responsive:** the web prototypes (`ona-builder.html`, `ona-host-dashboard.html`) are the reference layouts.
+- **Responsive:** `prototypes/ona-web.html` is the reference (DESIGN §19.22): desktop layouts from 960px, the phone app's layouts below. It replaced `ona-builder.html` and `ona-host-dashboard.html` (24 Nov 2026).
+- **Rendering (recommended 25 Nov 2026, confirm in milestone 0):** static output, no Node server. The public pages (`/`, `/contact`, `/terms`, `/privacy`) are prerendered for WhatsApp previews, search and a fast first paint on a phone; every signed-in route and `/sign-in` render in the browser (`RenderMode.Client`).
+- **The public website** (DESIGN §19.22a) lives in this app, signed out, at its root. The web app's origin is the API's `APP_BASE_URL`; guest links stay on the API's `PUBLIC_BASE_URL`.
 
 ## Guest invite page
 

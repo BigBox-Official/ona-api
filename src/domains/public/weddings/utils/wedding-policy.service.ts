@@ -14,6 +14,7 @@ import { DatabaseService } from '@shared/database/database.service';
 import { can, type WeddingAction } from '@ona-domain/permissions';
 import { weddingState } from '@ona-domain/wedding-dates';
 import { toDateOnly } from '@utils/functions/date-only';
+import { Constants } from '@utils/constants/constants';
 
 export interface PolicyOptions {
   /**
@@ -33,8 +34,7 @@ export const weddingEnded = () =>
 export const weddingSuspended = () =>
   new ForbiddenException({
     code: 'WEDDING_SUSPENDED',
-    message:
-      'This wedding is paused by Ona, so nothing can be changed. Contact us if you think this is a mistake.',
+    message: `This wedding is paused by ${Constants.APP_NAME}, so nothing can be changed. Contact us if you think this is a mistake.`,
   });
 
 const FORBIDDEN_MESSAGES: Record<WeddingAction, string> = {

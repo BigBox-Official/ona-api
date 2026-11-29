@@ -1,17 +1,25 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { ALLOW_PENDING_DELETION_KEY } from '@common/decorators/allow-pending-deletion/allow-pending-deletion.decorator';
 import { IS_OPTIONAL_AUTH_KEY } from '@common/decorators/optional-auth/optional-auth.decorator';
 import { IS_PUBLIC_KEY } from '@common/decorators/api/is-public.decorator';
 import { CustomConfigService } from '@shared/config/config.service';
 import { SessionDenylist } from '@shared/redis/session-denylist.service';
 import type { AccessTokenPayload, AuthUser } from '@utils/types/auth-user.type';
 import { Constants } from '@utils/constants/constants';
+
+export const accountDeleted = () =>
+  new ForbiddenException({
+    code: 'ACCOUNT_DELETED',
+    message: 'Your account is set to be deleted. Restore it to carry on.',
+  });
 
 type AuthRequest = {
   headers: { authorization?: string };
@@ -42,6 +50,15 @@ export class JwtAuthGuard implements CanActivate {
     const user = await this.authenticate(request.headers.authorization);
 
     if (user) {
+      if (
+        user.pendingDeletion &&
+        !this.reflector.getAllAndOverride<boolean>(
+          ALLOW_PENDING_DELETION_KEY,
+          targets,
+        )
+      ) {
+        throw accountDeleted();
+      }
       request.user = user;
       return true;
     }
@@ -75,6 +92,11 @@ export class JwtAuthGuard implements CanActivate {
 
     if (await this.denylist.has(payload.sid)) return null;
 
-    return { id: payload.sub, sessionId: payload.sid, role: payload.role };
+    return {
+      id: payload.sub,
+      sessionId: payload.sid,
+      role: payload.role,
+      ...(payload.pd && { pendingDeletion: true as const }),
+    };
   }
 }

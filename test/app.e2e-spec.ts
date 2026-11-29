@@ -57,13 +57,13 @@ class ProbeController {
   @Get('raw-documented')
   @ApiDoc({ summary: 'A raw route', type: GuestDto, raw: true })
   rawDocumented() {
-    return { phone: '+2348000000000' };
+    return { phone: '+2348030000099' };
   }
 
   @Get('sanitized')
   sanitized() {
     return sanitizeToClass(GuestPhoneDto, {
-      phone: '+2348000000000',
+      phone: '+2348030000099',
       token: 'secret-token',
     });
   }
@@ -71,7 +71,7 @@ class ProbeController {
   @Get('documented')
   @ApiDoc({ summary: 'A documented route', type: GuestDto, status: 202 })
   documented() {
-    return { phone: '+2348000000000' };
+    return { phone: '+2348030000099' };
   }
 
   @Get('page')
@@ -222,6 +222,27 @@ describe('App (e2e)', () => {
       );
     });
 
+    it('says which routes need a token: open routes ask for none, optional ones may send one', async () => {
+      const { body } = await http()
+        .get('/api-docs/swagger/api-json')
+        .expect(200);
+      const security = (path: string, method: string) =>
+        body.paths[path][method].security;
+      // Open: the wizard's bank list and the music library, before sign-up.
+      expect(security('/api/v1/banks', 'get')).toEqual([]);
+      expect(security('/api/v1/music', 'get')).toEqual([]);
+      // Optional: a signed-in caller is known, anyone else still works.
+      expect(security('/api/v1/banks/resolve', 'post')).toEqual([
+        {},
+        { 'access-token': [] },
+      ]);
+      // Everything else falls back to the document's default (a token).
+      expect(security('/api/v1/weddings', 'get')).toBeUndefined();
+      expect(body.security).toEqual([{ 'access-token': [] }]);
+      // The marker itself never leaks into the document.
+      expect(JSON.stringify(body)).not.toContain('x-auth');
+    });
+
     it('keeps one document per client, each with only its own routes', async () => {
       const paths = async (doc: string) =>
         Object.keys(
@@ -286,14 +307,14 @@ describe('App (e2e)', () => {
     it('wraps results and reports the real status of a POST', async () => {
       const res = await http()
         .post('/api/v1/probe/validated?t=secret')
-        .send({ phone: '+2348000000000' })
+        .send({ phone: '+2348030000099' })
         .expect(201);
       expect(res.body).toMatchObject({
         success: true,
         statusCode: 201,
         message: 'Request Successful',
         path: '/api/v1/probe/validated',
-        data: { phone: '+2348000000000' },
+        data: { phone: '+2348030000099' },
       });
       expect(res.body.timestamp).toEqual(expect.any(String));
     });
@@ -322,9 +343,9 @@ describe('App (e2e)', () => {
     it('trims strings at any depth before validating', async () => {
       const res = await http()
         .post('/api/v1/probe/validated')
-        .send({ phone: '  +2348000000000 ', members: [{ name: '  Ada ' }] })
+        .send({ phone: '  +2348030000099 ', members: [{ name: '  Ada ' }] })
         .expect(201);
-      expect(res.body.data.phone).toBe('+2348000000000');
+      expect(res.body.data.phone).toBe('+2348030000099');
       expect(res.body.data.members[0].name).toBe('Ada');
     });
   });
@@ -389,7 +410,7 @@ describe('App (e2e)', () => {
   describe('DTO tooling', () => {
     it('sanitizeToClass keeps only fields a picked DTO exposes', async () => {
       const res = await http().get('/api/v1/probe/sanitized').expect(200);
-      expect(res.body.data).toEqual({ phone: '+2348000000000' });
+      expect(res.body.data).toEqual({ phone: '+2348030000099' });
     });
   });
 
@@ -408,7 +429,7 @@ describe('App (e2e)', () => {
       const route = await http()
         .get('/api/v1/probe/raw-documented')
         .expect(200);
-      expect(route.body).toEqual({ phone: '+2348000000000' });
+      expect(route.body).toEqual({ phone: '+2348030000099' });
 
       const docs = await http().get('/api-docs/swagger/api-json').expect(200);
       const { schema } =
@@ -530,7 +551,7 @@ describe('App (e2e)', () => {
     it('gives the path of a nested failure', async () => {
       const res = await http()
         .post('/api/v1/probe/validated')
-        .send({ phone: '+2348000000000', members: [{ name: 'Ada' }, {}] })
+        .send({ phone: '+2348030000099', members: [{ name: 'Ada' }, {}] })
         .expect(422);
       expect(res.body.field).toBe('members.1.name');
       expect(res.body.message).toBe('Add a name for each guest.');
@@ -539,7 +560,7 @@ describe('App (e2e)', () => {
     it('rejects properties the DTO does not declare', async () => {
       const res = await http()
         .post('/api/v1/probe/validated')
-        .send({ phone: '+2348000000000', role: 'owner' })
+        .send({ phone: '+2348030000099', role: 'owner' })
         .expect(422);
       expect(res.body.field).toBe('role');
     });
@@ -547,7 +568,7 @@ describe('App (e2e)', () => {
     it('passes valid input through', async () => {
       await http()
         .post('/api/v1/probe/validated')
-        .send({ phone: '+2348000000000' })
+        .send({ phone: '+2348030000099' })
         .expect(201);
     });
 

@@ -40,4 +40,27 @@ export class GotenbergPdfRenderer extends PdfRenderer {
     const pdf = Buffer.from(await res.arrayBuffer());
     return { pdf, pages: countPdfPages(pdf) };
   }
+
+  async renderImage(
+    html: string,
+    size: { width: number; height: number },
+  ): Promise<Buffer> {
+    const form = new FormData();
+    form.append('files', new Blob([html], { type: 'text/html' }), 'index.html');
+    form.append('format', 'png');
+    form.append('width', String(size.width));
+    form.append('height', String(size.height));
+    // Wait for the web fonts, so the picture isn't set in fallbacks.
+    form.append('skipNetworkIdleEvent', 'false');
+
+    const res = await fetch(`${this.baseUrl}/forms/chromium/screenshot/html`, {
+      method: 'POST',
+      body: form,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      throw new Error(`Gotenberg answered ${res.status}.`);
+    }
+    return Buffer.from(await res.arrayBuffer());
+  }
 }

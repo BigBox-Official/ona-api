@@ -49,8 +49,10 @@
     "class-validator": "^0.15.1",
     "ioredis": "^6.0.0",
     "jose": "^6.2.15",
+    "libphonenumber-js": "^1.13.16",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
     "@brakebein/prisma-generator-nestjs-dto": "^1.30.0",

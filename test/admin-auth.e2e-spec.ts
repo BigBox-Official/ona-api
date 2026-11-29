@@ -413,7 +413,7 @@ describe('Ona Admin sign-in (e2e)', () => {
         .send({
           phone: USER_PHONE,
           code: ctx.messaging.lastCode(USER_PHONE),
-          purpose: 'signin',
+          purpose: 'signup',
           platform: 'ios',
         })
         .expect(200);

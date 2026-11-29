@@ -3,6 +3,9 @@ import { JwtService } from '@nestjs/jwt';
 import { SignJWT } from 'jose';
 import { CurrentUser } from '../src/common/decorators/current-user/current-user.decorator';
 import { AdminBaseController } from '../src/domains/admin/admin-base.controller';
+import { CustomConfigService } from '../src/shared/config/config.service';
+import { EmailService } from '../src/shared/email/email.service';
+import { RedisService } from '../src/shared/redis/redis.service';
 import { UsersService } from '../src/domains/global/users/users.service';
 import { Constants } from '../src/utils/constants/constants';
 import { clearDatabase, createTestApp, TestContext } from './support/test-app';
@@ -11,6 +14,8 @@ import { TimeHelpers } from '@utils/functions/time-utils';
 const PHONE = '+2348012345678';
 const OTHER_PHONE = '+2348087654321';
 const DEVICE = { platform: 'ios', deviceName: "Tolu's iPhone" };
+// Tests here start new accounts; a plain sign-in would be refused (NO_ACCOUNT).
+const SIGN_UP = { ...DEVICE, purpose: 'signup' };
 const APPLE_ISSUER = 'https://appleid.apple.com';
 const GOOGLE_ISSUER = 'https://accounts.google.com';
 
@@ -50,15 +55,14 @@ describe('Auth (e2e)', () => {
       .send({
         phone,
         code: ctx.messaging.lastCode(phone),
-        purpose: 'signin',
-        ...DEVICE,
+        ...SIGN_UP,
       })
       .expect(200);
     return res.body.data as {
       access: string;
       refresh: string;
       user: { id: string };
-      restored: boolean;
+      pendingDeletion: { purgeAt: string } | null;
     };
   };
 
@@ -121,7 +125,7 @@ describe('Auth (e2e)', () => {
       ctx
         .http()
         .post('/api/v1/auth/phone/verify')
-        .send({ phone, code, purpose: 'signin', ...DEVICE });
+        .send({ phone, code, ...SIGN_UP });
 
     const wrongCode = (code: string) =>
       code === '000000' ? '000001' : '000000';
@@ -182,21 +186,21 @@ describe('Auth (e2e)', () => {
       await verify(newCode).expect(200);
     });
 
-    it('limits sends per phone, even in a burst', async () => {
+    it('limits sends per phone and address, even in a burst', async () => {
       const results = await Promise.all(
         Array.from(
-          { length: Constants.OTP_MAX_SENDS_PER_PHONE_PER_HOUR + 3 },
+          { length: Constants.OTP_MAX_SENDS_PER_PHONE_AND_IP_PER_HOUR + 3 },
           () => startCode(),
         ),
       );
       const statuses = results.map((res) => res.status);
 
       expect(statuses.filter((s) => s === 204)).toHaveLength(
-        Constants.OTP_MAX_SENDS_PER_PHONE_PER_HOUR,
+        Constants.OTP_MAX_SENDS_PER_PHONE_AND_IP_PER_HOUR,
       );
       expect(statuses.filter((s) => s === 429)).toHaveLength(3);
       expect(ctx.messaging.sent).toHaveLength(
-        Constants.OTP_MAX_SENDS_PER_PHONE_PER_HOUR,
+        Constants.OTP_MAX_SENDS_PER_PHONE_AND_IP_PER_HOUR,
       );
       const blocked = results.find((res) => res.status === 429);
       expect(blocked?.body.code).toBe('TOO_MANY_CODES');
@@ -219,6 +223,131 @@ describe('Auth (e2e)', () => {
       const res = await startCode().expect(503);
       expect(res.body.code).toBe('CODE_NOT_SENT');
       expect(await ctx.db.otpChallenge.count()).toBe(0);
+    });
+
+    describe('phone code limits', () => {
+      const auth = () =>
+        ctx.app.get(CustomConfigService).env.auth as {
+          otpMinGapSeconds: number;
+          otpMaxSendsPerHour: number;
+        };
+
+      it('makes a number wait between codes, with Retry-After', async () => {
+        auth().otpMinGapSeconds = 30;
+        await startCode().expect(204);
+        const res = await startCode().expect(429);
+        expect(res.body.code).toBe('TOO_MANY_CODES');
+        expect(res.body.message).toMatch(
+          /^Too many codes requested\. Try again in \d+ seconds?\.$/,
+        );
+        expect(res.body.retryAfter).toBeGreaterThan(0);
+        expect(Number(res.headers['retry-after'])).toBe(res.body.retryAfter);
+        expect(ctx.messaging.sent).toHaveLength(1);
+      });
+
+      it('gives the same answer for a number that has an account', async () => {
+        await signInPhone(PHONE);
+        auth().otpMinGapSeconds = 30;
+        await startCode(PHONE).expect(204);
+        const known = await startCode(PHONE).expect(429);
+        await startCode(OTHER_PHONE).expect(204);
+        const unknown = await startCode(OTHER_PHONE).expect(429);
+        expect(known.body.message).toBe(unknown.body.message);
+        expect(known.body.code).toBe(unknown.body.code);
+      });
+
+      it('limits one address to one number, apart from the per-number total', async () => {
+        const statuses: number[] = [];
+        for (let i = 0; i < 6; i++) statuses.push((await startCode()).status);
+        expect(statuses.filter((s) => s === 204)).toHaveLength(
+          Constants.OTP_MAX_SENDS_PER_PHONE_AND_IP_PER_HOUR,
+        );
+        expect(statuses[5]).toBe(429);
+      });
+
+      it('stops everything at the platform-wide hourly cap', async () => {
+        auth().otpMaxSendsPerHour = 2;
+        await startCode(PHONE).expect(204);
+        await startCode(OTHER_PHONE).expect(204);
+        const res = await startCode('+2348012345600').expect(429);
+        expect(res.body.code).toBe('TOO_MANY_CODES');
+        expect(res.body.retryAfter).toBeGreaterThan(0);
+      });
+
+      it('emails the alert addresses once at 70% and once at the cap', async () => {
+        const config = ctx.app.get(CustomConfigService).env as unknown as {
+          alerts: { emails: string[] };
+        };
+        config.alerts.emails = ['ops@example.com'];
+        auth().otpMaxSendsPerHour = 10;
+        const send = vi.spyOn(ctx.app.get(EmailService), 'send');
+
+        for (let i = 0; i < 10; i++) {
+          await startCode(`+23480100001${String(i).padStart(2, '0')}`);
+        }
+        await startCode('+2348010000199').expect(429);
+        await startCode('+2348010000198').expect(429);
+        await new Promise((resolve) => setImmediate(resolve));
+
+        const subjects = send.mock.calls.map(([m]) => m.subject);
+        expect(subjects).toEqual([
+          '[Ona] Phone codes nearing the hourly cap',
+          '[Ona] Phone codes paused',
+        ]);
+        expect(send.mock.calls.every(([m]) => m.to === 'ops@example.com')).toBe(
+          true,
+        );
+        expect(JSON.stringify(send.mock.calls)).not.toContain('+234');
+      });
+
+      it('tells active admins when no alert address is set', async () => {
+        const admin = await ctx.db.user.create({
+          data: { email: 'boss@example.com', role: 'ADMIN' },
+        });
+        await ctx.db.user.create({
+          data: {
+            email: 'gone@example.com',
+            role: 'ADMIN',
+            suspendedAt: new Date(),
+          },
+        });
+        auth().otpMaxSendsPerHour = 1;
+        const send = vi.spyOn(ctx.app.get(EmailService), 'send');
+        await startCode(PHONE).expect(204);
+        await startCode(OTHER_PHONE).expect(429);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(send.mock.calls.map(([m]) => m.to)).toEqual([
+          admin.email,
+          admin.email,
+        ]);
+      });
+
+      it('never lets a failing alert break sign-in', async () => {
+        auth().otpMaxSendsPerHour = 1;
+        vi.spyOn(ctx.app.get(EmailService), 'send').mockRejectedValue(
+          new Error('smtp down'),
+        );
+        await startCode(PHONE).expect(204);
+        const res = await startCode(OTHER_PHONE).expect(429);
+        expect(res.body.code).toBe('TOO_MANY_CODES');
+      });
+
+      it('gives a failed send back to every limit', async () => {
+        auth().otpMinGapSeconds = 30;
+        ctx.messaging.failNext = true;
+        await startCode().expect(503);
+        await startCode().expect(204);
+      });
+
+      it('refuses, never sends, when Redis is down', async () => {
+        const redis = ctx.app.get(RedisService);
+        const spy = vi.spyOn(redis, 'set').mockRejectedValue(new Error('down'));
+        auth().otpMinGapSeconds = 30;
+        const res = await startCode().expect(503);
+        spy.mockRestore();
+        expect(res.body.code).toBe('SERVICE_UNAVAILABLE');
+        expect(ctx.messaging.sent).toHaveLength(0);
+      });
     });
 
     it('deletes old challenges, which hold phone numbers', async () => {
@@ -246,7 +375,7 @@ describe('Auth (e2e)', () => {
       const res = await ctx
         .http()
         .post('/api/v1/auth/apple')
-        .send({ identityToken: await appleToken(), ...DEVICE })
+        .send({ identityToken: await appleToken(), ...SIGN_UP })
         .expect(200);
       const { access } = res.body.data as { access: string };
       await startCode(PHONE, 'change-phone', access).expect(204);
@@ -268,8 +397,7 @@ describe('Auth (e2e)', () => {
         .send({
           phone: PHONE,
           code: ctx.messaging.lastCode(PHONE),
-          purpose: 'signin',
-          ...DEVICE,
+          ...SIGN_UP,
         });
       expect(res.status).toBe(409);
       expect(res.body).toMatchObject({
@@ -285,7 +413,7 @@ describe('Auth (e2e)', () => {
       const google = await ctx
         .http()
         .post('/api/v1/auth/google')
-        .send({ idToken: await googleToken(), ...DEVICE })
+        .send({ idToken: await googleToken(), ...SIGN_UP })
         .expect(200);
       const { access } = google.body.data as { access: string };
       await startCode(PHONE, 'change-phone', access).expect(204);
@@ -309,8 +437,7 @@ describe('Auth (e2e)', () => {
         .send({
           phone,
           code: ctx.messaging.lastCode(phone),
-          purpose: 'signin',
-          ...DEVICE,
+          ...SIGN_UP,
           deviceId,
         });
     };
@@ -352,12 +479,177 @@ describe('Auth (e2e)', () => {
     });
   });
 
+  describe('creating an account only on purpose', () => {
+    const verifyPhone = async (
+      phone: string,
+      purpose?: string,
+      startPurpose = 'signin',
+    ) => {
+      await startCode(phone, startPurpose).expect(204);
+      return ctx
+        .http()
+        .post('/api/v1/auth/phone/verify')
+        .send({
+          phone,
+          code: ctx.messaging.lastCode(phone),
+          ...(purpose && { purpose }),
+          ...DEVICE,
+        });
+    };
+
+    const oauth = async (
+      provider: 'apple' | 'google',
+      claims: Record<string, unknown>,
+      purpose?: string,
+    ) =>
+      ctx
+        .http()
+        .post(`/api/v1/auth/${provider}`)
+        .send({
+          ...(provider === 'apple'
+            ? { identityToken: await appleToken(claims) }
+            : { idToken: await googleToken(claims) }),
+          ...(purpose && { purpose }),
+          ...DEVICE,
+        });
+
+    it('refuses a plain phone sign-in to a number with no account, and uses the code up', async () => {
+      const res = await verifyPhone(PHONE, 'signin').then((r) => r);
+      expect(res.status).toBe(404);
+      expect(res.body).toMatchObject({
+        code: 'NO_ACCOUNT',
+        message: "We couldn't find an Ona account for this number.",
+      });
+      expect(await ctx.db.user.count()).toBe(0);
+      expect(await ctx.db.session.count()).toBe(0);
+
+      // The same code can't be tried again as a sign-up.
+      const again = await ctx
+        .http()
+        .post('/api/v1/auth/phone/verify')
+        .send({
+          phone: PHONE,
+          code: ctx.messaging.lastCode(PHONE),
+          purpose: 'signup',
+          ...DEVICE,
+        })
+        .expect(401);
+      expect(again.body.code).toBe('INVALID_CODE');
+    });
+
+    it('treats a missing purpose as a plain sign-in', async () => {
+      const res = await verifyPhone(PHONE);
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('NO_ACCOUNT');
+      expect(await ctx.db.user.count()).toBe(0);
+    });
+
+    it('sends the same code for every purpose, so start reveals nothing', async () => {
+      await signInPhone(PHONE);
+      for (const purpose of ['signin', 'signup', 'invite']) {
+        await startCode(PHONE, purpose).expect(204);
+        await startCode(OTHER_PHONE, purpose).expect(204);
+        await ctx.redis.flushdb();
+      }
+    });
+
+    it.each(['signup', 'invite'])(
+      'creates the account for %s',
+      async (purpose) => {
+        const res = await verifyPhone(PHONE, purpose, purpose);
+        expect(res.status).toBe(200);
+        expect(await ctx.db.user.count()).toBe(1);
+      },
+    );
+
+    it('signs in to an existing account with any purpose', async () => {
+      const first = await signInPhone(PHONE);
+      for (const purpose of ['signin', 'signup', 'invite']) {
+        await ctx.redis.flushdb();
+        const res = await verifyPhone(PHONE, purpose);
+        expect(res.status).toBe(200);
+        expect(res.body.data.user.id).toBe(first.user.id);
+      }
+      expect(await ctx.db.user.count()).toBe(1);
+    });
+
+    it('rejects a purpose it does not know', async () => {
+      const res = await verifyPhone(PHONE, 'register');
+      expect(res.status).toBe(422);
+      expect(res.body.field).toBe('purpose');
+      expect(await ctx.db.user.count()).toBe(0);
+    });
+
+    it.each([
+      ['apple', 'this Apple ID'],
+      ['google', 'this Google account'],
+    ] as const)(
+      'refuses a plain %s sign-in with no account',
+      async (provider, what) => {
+        for (const purpose of ['signin', undefined]) {
+          const res = await oauth(
+            provider,
+            { sub: `${provider}-new` },
+            purpose,
+          );
+          expect(res.status).toBe(404);
+          expect(res.body).toMatchObject({
+            code: 'NO_ACCOUNT',
+            message: `We couldn't find an Ona account for ${what}.`,
+          });
+        }
+        expect(await ctx.db.user.count()).toBe(0);
+      },
+    );
+
+    it.each([
+      ['apple', 'signup'],
+      ['apple', 'invite'],
+      ['google', 'signup'],
+      ['google', 'invite'],
+    ] as const)(
+      'creates the account for %s with %s, then signs in plainly',
+      async (provider, purpose) => {
+        const claims = { sub: `${provider}-new` };
+        const created = await oauth(provider, claims, purpose);
+        expect(created.status).toBe(200);
+        const again = await oauth(provider, claims, 'signin');
+        expect(again.status).toBe(200);
+        expect(again.body.data.user.id).toBe(created.body.data.user.id);
+        expect(await ctx.db.user.count()).toBe(1);
+      },
+    );
+
+    it('still names the way in when the email already has an account', async () => {
+      const claims = { email: 'ada@example.com', email_verified: true };
+      await oauth('google', { sub: 'g-ada', ...claims }, 'signup').then((r) =>
+        expect(r.status).toBe(200),
+      );
+      const res = await oauth('apple', { sub: 'a-ada', ...claims }, 'signin');
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('ACCOUNT_EXISTS');
+      expect(await ctx.db.user.count()).toBe(1);
+    });
+
+    it('keeps suspended accounts refused whatever the purpose', async () => {
+      const first = await signInPhone(PHONE);
+      await ctx.db.user.update({
+        where: { id: first.user.id },
+        data: { suspendedAt: new Date() },
+      });
+      await ctx.redis.flushdb();
+      const res = await verifyPhone(PHONE, 'signup');
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('ACCOUNT_SUSPENDED');
+    });
+  });
+
   describe('Apple and Google sign-in', () => {
     const apple = async (identityToken: string, extra = {}) =>
       ctx
         .http()
         .post('/api/v1/auth/apple')
-        .send({ identityToken, ...DEVICE, ...extra });
+        .send({ identityToken, ...SIGN_UP, ...extra });
 
     it('signs in with Apple, keeping the name the client sent', async () => {
       const token = await appleToken({
@@ -382,7 +674,7 @@ describe('Auth (e2e)', () => {
             email_verified: true,
             name: 'Marco',
           }),
-          ...DEVICE,
+          ...SIGN_UP,
         })
         .expect(200);
       expect(res.body.data.user).toMatchObject({
@@ -399,7 +691,7 @@ describe('Auth (e2e)', () => {
       await ctx
         .http()
         .post('/api/v1/auth/google')
-        .send({ idToken, ...DEVICE })
+        .send({ idToken, ...SIGN_UP })
         .expect(200);
     });
 
@@ -412,7 +704,7 @@ describe('Auth (e2e)', () => {
             email: 'victim@example.com',
             email_verified: false,
           }),
-          ...DEVICE,
+          ...SIGN_UP,
         })
         .expect(200);
       expect(res.body.data.user.email).toBeNull();
@@ -424,7 +716,7 @@ describe('Auth (e2e)', () => {
         ctx
           .http()
           .post('/api/v1/auth/google')
-          .send({ idToken: await googleToken(email), ...DEVICE });
+          .send({ idToken: await googleToken(email), ...SIGN_UP });
       const signUpApple = async () => {
         const res = await apple(await appleToken(email));
         expect(res.status).toBe(200);
@@ -594,9 +886,11 @@ describe('Auth (e2e)', () => {
         'email',
         'id',
         'name',
+        'pendingDeletion',
         'phone',
         'role',
       ]);
+      expect(res.body.data.pendingDeletion).toBeNull();
     });
 
     it('rejects a token signed with another secret', async () => {
@@ -1006,18 +1300,108 @@ describe('Auth (e2e)', () => {
       expect(await ctx.db.authIdentity.count()).toBe(1);
     });
 
-    it('restores the account when its owner signs in again', async () => {
+    it("doesn't restore on sign-in: it waits for Restore, until when it's wiped", async () => {
       const first = await signInPhone();
-      expect(first.restored).toBe(false);
+      expect(first.pendingDeletion).toBeNull();
       await deleteMe(first.access);
 
       const again = await signInPhone();
       expect(again.user.id).toBe(first.user.id);
-      expect(again.restored).toBe(true);
+      const purgeAt = new Date(again.pendingDeletion!.purgeAt).getTime();
+      const row = await ctx.db.user.findUniqueOrThrow({
+        where: { id: first.user.id },
+      });
+      expect(row.deletedAt).not.toBeNull();
+      expect(purgeAt).toBe(
+        row.deletedAt!.getTime() +
+          TimeHelpers.daysToMs(Constants.ACCOUNT_DELETION_GRACE_DAYS),
+      );
+
+      // Only /me, restore and sign-out work meanwhile.
+      const me = await ctx
+        .http()
+        .get('/api/v1/me')
+        .set(bearer(again.access))
+        .expect(200);
+      expect(me.body.data.pendingDeletion.purgeAt).toBe(
+        again.pendingDeletion!.purgeAt,
+      );
+      const blocked = await ctx
+        .http()
+        .get('/api/v1/weddings')
+        .set(bearer(again.access))
+        .expect(403);
+      expect(blocked.body.code).toBe('ACCOUNT_DELETED');
+
+      // Refreshing keeps it waiting rather than signing the device out.
+      const refreshed = await ctx
+        .http()
+        .post('/api/v1/auth/refresh')
+        .send({ refresh: again.refresh })
+        .expect(200);
+      await ctx
+        .http()
+        .get('/api/v1/weddings')
+        .set(bearer(refreshed.body.data.access))
+        .expect(403);
+    });
+
+    it('restores on purpose, and returns a normal session', async () => {
+      const first = await signInPhone();
+      await deleteMe(first.access);
+      const pending = await signInPhone();
+
+      const res = await ctx
+        .http()
+        .post('/api/v1/me/restore')
+        .set(bearer(pending.access))
+        .expect(200);
+      expect(res.body.data.pendingDeletion).toBeNull();
+      expect(res.body.data.user.id).toBe(first.user.id);
+      expect(res.body.data.user.pendingDeletion).toBeNull();
       const row = await ctx.db.user.findUniqueOrThrow({
         where: { id: first.user.id },
       });
       expect(row.deletedAt).toBeNull();
+
+      await ctx
+        .http()
+        .get('/api/v1/weddings')
+        .set(bearer(res.body.data.access))
+        .expect(200);
+      // The old refresh token is spent; the new one keeps the session going.
+      await ctx
+        .http()
+        .post('/api/v1/auth/refresh')
+        .send({ refresh: res.body.data.refresh })
+        .expect(200);
+
+      // Pressing Restore twice does no harm.
+      await ctx
+        .http()
+        .post('/api/v1/me/restore')
+        .set(bearer(res.body.data.access))
+        .expect(200);
+    });
+
+    it('can sign out instead of restoring, and stays deleted', async () => {
+      const first = await signInPhone();
+      await deleteMe(first.access);
+      const pending = await signInPhone();
+      await ctx
+        .http()
+        .post('/api/v1/auth/logout')
+        .set(bearer(pending.access))
+        .expect(204);
+      await ctx
+        .http()
+        .get('/api/v1/me')
+        .set(bearer(pending.access))
+        .expect(401);
+      const row = await ctx.db.user.findUniqueOrThrow({
+        where: { id: first.user.id },
+      });
+      expect(row.deletedAt).not.toBeNull();
     });
 
     it('purges details and sign-in methods after the grace period', async () => {
@@ -1039,7 +1423,7 @@ describe('Auth (e2e)', () => {
       // The number is free again, for a brand new account.
       const fresh = await signInPhone();
       expect(fresh.user.id).not.toBe(user.id);
-      expect(fresh.restored).toBe(false);
+      expect(fresh.pendingDeletion).toBeNull();
     });
 
     it('leaves accounts still inside the grace period', async () => {
@@ -1058,7 +1442,12 @@ describe('Auth (e2e)', () => {
         where: { id: first.user.id },
         data: { deletedAt: daysAgo(40) },
       });
-      await signInPhone();
+      const pending = await signInPhone();
+      await ctx
+        .http()
+        .post('/api/v1/me/restore')
+        .set(bearer(pending.access))
+        .expect(200);
       expect(await purge()).toBe(0);
     });
   });
@@ -1105,7 +1494,7 @@ describe('Auth (e2e)', () => {
       const res = await ctx
         .http()
         .post('/api/v1/auth/apple')
-        .send({ identityToken: await appleToken(), ...DEVICE })
+        .send({ identityToken: await appleToken(), ...SIGN_UP })
         .expect(200);
       expect(res.body.data.user.id).toBe(user.id);
     });
@@ -1136,7 +1525,7 @@ describe('Auth (e2e)', () => {
       await ctx
         .http()
         .post('/api/v1/auth/apple')
-        .send({ identityToken: await appleToken(email), ...DEVICE })
+        .send({ identityToken: await appleToken(email), ...SIGN_UP })
         .expect(200);
 
       const { access } = await signInPhone();
@@ -1158,7 +1547,7 @@ describe('Auth (e2e)', () => {
       const apple = await ctx
         .http()
         .post('/api/v1/auth/apple')
-        .send({ identityToken: await appleToken(), ...DEVICE });
+        .send({ identityToken: await appleToken(), ...SIGN_UP });
       const { access } = apple.body.data;
       await startCode(PHONE, 'change-phone', access).expect(204);
       await ctx
@@ -1179,7 +1568,7 @@ describe('Auth (e2e)', () => {
       const apple = await ctx
         .http()
         .post('/api/v1/auth/apple')
-        .send({ identityToken: await appleToken(), ...DEVICE });
+        .send({ identityToken: await appleToken(), ...SIGN_UP });
       const { access } = apple.body.data;
 
       await startCode(PHONE, 'change-phone', access).expect(204);
@@ -1206,7 +1595,7 @@ describe('Auth (e2e)', () => {
       await ctx
         .http()
         .post('/api/v1/auth/apple')
-        .send({ identityToken: await appleToken(), ...DEVICE })
+        .send({ identityToken: await appleToken(), ...SIGN_UP })
         .expect(200);
       const { access } = await signInPhone();
       const res = await connectApple(access);
@@ -1234,68 +1623,92 @@ describe('Auth (e2e)', () => {
         .expect(422);
     });
 
-    it("can't remove the last one", async () => {
-      const { access } = await signInPhone();
-      const [only] = await list(access);
-      const res = await ctx
-        .http()
-        .delete(`/api/v1/me/identities/${only.id}`)
-        .set(bearer(access))
-        .expect(409);
-      expect(res.body.code).toBe('LAST_IDENTITY');
-    });
-
-    it('removes one when another remains', async () => {
-      const { access } = await signInPhone();
-      await connectApple(access);
-      const apple = (await list(access)).find((i) => i.provider === 'apple');
-      await ctx
-        .http()
-        .delete(`/api/v1/me/identities/${apple?.id}`)
-        .set(bearer(access))
-        .expect(204);
-      expect(await list(access)).toHaveLength(1);
-    });
-
-    it('always keeps one method through parallel removals', async () => {
-      for (let round = 0; round < 8; round++) {
-        await clearDatabase(ctx.db, ctx.redis);
-        const { access, user } = await signInPhone(`+23480200000${round}0`);
-        await ctx.db.authIdentity.createMany({
-          data: ['a', 'b', 'c', 'd'].map((subject) => ({
-            userId: user.id,
-            provider: 'apple' as const,
-            subject: `${round}-${subject}`,
-          })),
-        });
-        const identities = await list(access);
-
-        const results = await Promise.all(
-          identities.map(({ id }) =>
-            ctx
-              .http()
-              .delete(`/api/v1/me/identities/${id}`)
-              .set(bearer(access)),
-          ),
-        );
-
-        expect(results.filter((res) => res.status === 204)).toHaveLength(4);
-        expect(results.filter((res) => res.status === 409)).toHaveLength(1);
-        expect(await list(access)).toHaveLength(1);
+    // Removing a sign-in method is switched off for now (the route is commented
+    // out in users.controller.ts): a connected method is locked to the account.
+    // The logic stays in UsersService, so it's tested there, ready to switch back on.
+    it('has no way to remove a connected method over the API, and it stays locked to the account', async () => {
+      const mine = await signInPhone();
+      await connectApple(mine.access);
+      const identities = await list(mine.access);
+      expect(identities).toHaveLength(2);
+      for (const { id } of identities) {
+        await ctx
+          .http()
+          .delete(`/api/v1/me/identities/${id}`)
+          .set(bearer(mine.access))
+          .expect(404);
       }
+      expect(await list(mine.access)).toHaveLength(2);
+
+      // Nobody else can take it, and it still signs in to this account.
+      const other = await signInPhone(OTHER_PHONE);
+      const taken = await connectApple(other.access);
+      expect(taken.status).toBe(409);
+      expect(taken.body.code).toBe('IDENTITY_TAKEN');
+      const again = await ctx
+        .http()
+        .post('/api/v1/auth/apple')
+        .send({ identityToken: await appleToken(), ...SIGN_UP })
+        .expect(200);
+      expect(again.body.data.user.id).toBe(mine.user.id);
     });
 
-    it("can't touch another user's identity", async () => {
-      const victim = await signInPhone(OTHER_PHONE);
-      const { access } = await signInPhone();
-      await connectApple(access);
-      const [theirs] = await list(victim.access);
-      await ctx
-        .http()
-        .delete(`/api/v1/me/identities/${theirs.id}`)
-        .set(bearer(access))
-        .expect(404);
-      expect(await list(victim.access)).toHaveLength(1);
+    describe('removing a method (service logic, route switched off)', () => {
+      const users = () => ctx.app.get(UsersService);
+
+      it("can't remove the last one", async () => {
+        const { access, user } = await signInPhone();
+        const [only] = await list(access);
+        await expect(
+          users().removeIdentity(user.id, only.id),
+        ).rejects.toMatchObject({ response: { code: 'LAST_IDENTITY' } });
+      });
+
+      it('removes one when another remains', async () => {
+        const { access, user } = await signInPhone();
+        await connectApple(access);
+        const apple = (await list(access)).find((i) => i.provider === 'apple');
+        await users().removeIdentity(user.id, apple?.id as string);
+        expect(await list(access)).toHaveLength(1);
+      });
+
+      it('always keeps one method through parallel removals', async () => {
+        for (let round = 0; round < 8; round++) {
+          await clearDatabase(ctx.db, ctx.redis);
+          const { access, user } = await signInPhone(`+23480200000${round}0`);
+          await ctx.db.authIdentity.createMany({
+            data: ['a', 'b', 'c', 'd'].map((subject) => ({
+              userId: user.id,
+              provider: 'apple' as const,
+              subject: `${round}-${subject}`,
+            })),
+          });
+          const identities = await list(access);
+
+          const results = await Promise.allSettled(
+            identities.map(({ id }) => users().removeIdentity(user.id, id)),
+          );
+
+          expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(
+            4,
+          );
+          expect(results.filter((r) => r.status === 'rejected')).toHaveLength(
+            1,
+          );
+          expect(await list(access)).toHaveLength(1);
+        }
+      });
+
+      it("can't touch another user's identity", async () => {
+        const victim = await signInPhone(OTHER_PHONE);
+        const { access, user } = await signInPhone();
+        await connectApple(access);
+        const [theirs] = await list(victim.access);
+        await expect(
+          users().removeIdentity(user.id, theirs.id),
+        ).rejects.toMatchObject({ response: { code: 'NOT_FOUND' } });
+        expect(await list(victim.access)).toHaveLength(1);
+      });
     });
   });
 
@@ -1366,8 +1779,7 @@ describe('Auth (e2e)', () => {
           .send({
             phone: PHONE,
             code: '000000',
-            purpose: 'signin',
-            ...DEVICE,
+            ...SIGN_UP,
           });
         statuses.push(res.status);
       }
@@ -1385,8 +1797,7 @@ describe('Auth (e2e)', () => {
             .send({
               phone: PHONE,
               code: '000000',
-              purpose: 'signin',
-              ...DEVICE,
+              ...SIGN_UP,
             });
         for (let i = 0; i < 5; i++) await guess(ctx).expect(401);
         for (let i = 0; i < 5; i++) await guess(other).expect(401);
@@ -1417,8 +1828,7 @@ describe('Auth (e2e)', () => {
           .send({
             phone: PHONE,
             code: '000000',
-            purpose: 'signin',
-            ...DEVICE,
+            ...SIGN_UP,
           });
       }
       expect(last?.body).toEqual({

@@ -15,6 +15,7 @@ import {
   RecoveryCodesEntity,
   TotpSetupEntity,
 } from './entities/admin-sign-in.entity';
+import { Constants } from '@utils/constants/constants';
 
 /** The signed-in admin's own password and two-step set-up. */
 @Controller('auth')
@@ -35,8 +36,7 @@ export class AdminSecurityController extends AdminBaseController {
   @Post('password')
   @ApiDoc({
     summary: 'Change your password',
-    description:
-      'Wrong current password: `422 WRONG_PASSWORD` (field `currentPassword`). Rules as at first sign-in (`422 WEAK_PASSWORD`). Your other Ona Admin sessions are signed out; this one stays.',
+    description: `Wrong current password: \`422 WRONG_PASSWORD\` (field \`currentPassword\`). Rules as at first sign-in (\`422 WEAK_PASSWORD\`). Your other ${Constants.APP_NAME} Admin sessions are signed out; this one stays.`,
     status: 204,
     raw: true,
   })

@@ -1,4 +1,5 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { Constants } from '@utils/constants/constants';
 
 export const accountNotFound = () =>
   new NotFoundException({
@@ -10,6 +11,12 @@ export const weddingNotFound = () =>
   new NotFoundException({
     code: 'NOT_FOUND',
     message: "We couldn't find that wedding.",
+  });
+
+export const transactionNotFound = () =>
+  new NotFoundException({
+    code: 'NOT_FOUND',
+    message: "We couldn't find that transaction.",
   });
 
 export const cannotActOnSelf = () =>
@@ -38,5 +45,5 @@ export const UUID =
 export const notAnAdmin = () =>
   new ConflictException({
     code: 'NOT_AN_ADMIN',
-    message: "This account isn't an admin, so it has no Ona Admin password.",
+    message: `This account isn't an admin, so it has no ${Constants.APP_NAME} Admin password.`,
   });

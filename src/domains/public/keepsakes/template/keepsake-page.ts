@@ -1,3 +1,4 @@
+import { emblemSvg } from '@ona-domain/emblems';
 import {
   html,
   raw,
@@ -19,14 +20,14 @@ import type { KeepsakeContent, KeepsakeSize } from '../utils/keepsake-content';
  * many pages as it needs.
  */
 
-const SIZES: Record<KeepsakeSize, { page: string; ratio: number }> = {
+export const SIZES: Record<KeepsakeSize, { page: string; ratio: number }> = {
   a4: { page: '210mm 297mm', ratio: 1.4142 },
   letter: { page: '8.5in 11in', ratio: 1.2941 },
   phone: { page: '108mm 192mm', ratio: 1.7778 },
 };
 
 /** Theme × palette, from the guest invitation's tokens. */
-const LOOKS: Record<
+export const LOOKS: Record<
   string,
   {
     bg: string;
@@ -71,7 +72,7 @@ const LOOKS: Record<
   },
 };
 
-const NAME_FONTS: Record<
+export const NAME_FONTS: Record<
   string,
   { family: string; google: string | null; italic: boolean; scale: number }
 > = {
@@ -90,7 +91,7 @@ const NAME_FONTS: Record<
   fraunces: { family: "'Fraunces'", google: null, italic: true, scale: 0.8 },
 };
 
-const FONTS =
+export const FONTS =
   'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..500&family=Manrope:wght@400;600;700&display=block';
 
 /** Page padding, top and bottom, in cqi. */
@@ -98,13 +99,74 @@ const PADDING = 16;
 /** Leave room for what the estimate gets wrong (long words, wide letters). */
 const SAFETY = 0.82;
 
-function capacity(size: KeepsakeSize, header: number, line: number) {
+/** `foreground` laid over `background` at `alpha`, as one solid colour (#rrggbb). */
+export function mixHex(foreground: string, background: string, alpha: number) {
+  const channels = (hex: string) =>
+    [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const fg = channels(foreground);
+  const bg = channels(background);
+  return `#${fg
+    .map((c, i) =>
+      Math.round(bg[i] + (c - bg[i]) * alpha)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}
+
+/**
+ * The adire woven-circle pattern, drawn as real vector shapes: one `<symbol>`
+ * (put `adireDefs` once in the page) and an inline SVG of `<use>` copies. Not
+ * a CSS `background-image`: the PDF engine turns an SVG background into a
+ * screen-resolution raster (72 dpi, blurry in print), where shapes stay sharp
+ * at any size. The colour is one solid colour (`mixHex` blends it into what's
+ * behind), never see-through.
+ */
+export const adireDefs = raw(
+  `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="adire-tile" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="24" cy="24" r="12"/><circle cx="24" cy="24" r="6"/><path d="M0 0l9 9M48 0l-9 9M0 48l9-9M48 48l-9-9"/></g><g fill="currentColor"><circle cx="24" cy="24" r="1.8"/><circle cx="24" cy="2.5" r="1.6"/><circle cx="24" cy="45.5" r="1.6"/><circle cx="2.5" cy="24" r="1.6"/><circle cx="45.5" cy="24" r="1.6"/></g></symbol></defs></svg>`,
+);
+
+/**
+ * A `width` × `height` field (in cqi, a page's width) tiled with squares of
+ * `tile`, centred across and from the middle or the top down.
+ */
+export function adireField(options: {
+  colour: string;
+  width: number;
+  height: number;
+  tile: number;
+  from?: 'middle' | 'top';
+}): SafeHtml {
+  const { colour, width, height, tile } = options;
+  const round = (n: number) => Math.round(n * 100) / 100;
+  // A tile sits centred, so the grid starts a whole number of tiles before the edge.
+  const mod = (n: number) => ((n % tile) + tile) % tile;
+  const x0 = mod((width - tile) / 2) - tile;
+  const y0 = options.from === 'top' ? 0 : mod((height - tile) / 2) - tile;
+  let uses = '';
+  for (let y = y0; y < height; y += tile) {
+    for (let x = x0; x < width; x += tile) {
+      uses += `<use href="#adire-tile" x="${round(x)}" y="${round(y)}" width="${tile}" height="${tile}"/>`;
+    }
+  }
+  return html`<svg
+    class="adire"
+    viewBox="0 0 ${width} ${round(height)}"
+    preserveAspectRatio="none"
+    aria-hidden="true"
+    style="color:${colour}"
+  >
+    ${raw(uses)}
+  </svg>`;
+}
+
+export function capacity(size: KeepsakeSize, header: number, line: number) {
   const height = SIZES[size].ratio * 100 - PADDING - header;
   return Math.max(1, Math.floor((height / line) * SAFETY));
 }
 
 /** Splits items into pages by their estimated height (in lines). */
-function paginate<T>(
+export function paginate<T>(
   items: T[],
   height: (item: T) => number,
   firstCap: number,
@@ -133,7 +195,7 @@ const nameRows = (name: string) => Math.max(1, Math.ceil(name.length / 22));
 /** About 50 characters fit a line of a note (measured); 44 leaves room. */
 const noteLines = (text: string) => Math.ceil(text.length / 44) + 2;
 
-function monthsOf(dates: (string | null)[]): string {
+export function monthsOf(dates: (string | null)[]): string {
   const known = dates.filter((d): d is string => Boolean(d)).sort();
   if (!known.length) return '';
   const fmt = (d: string) =>
@@ -316,7 +378,13 @@ export function keepsakePage(content: KeepsakeContent): string {
   // Back cover
   page(
     'back',
-    html`<span class="names">${couple}</span>
+    html`${
+        content.look.emblem === 'monogram'
+          ? ''
+          : html`<span class="emb"
+              >${raw(emblemSvg(content.look.emblem))}</span
+            >`
+      }<span class="names">${couple}</span>
       <span class="made">Made with Ọ̀nà</span>${band(true)}`,
     false,
   );
@@ -391,6 +459,7 @@ h3{font:400 8cqi/1.05 'Fraunces',Georgia,serif;margin:1.5cqi 0 1cqi}
 .tl li{display:grid;grid-template-columns:14cqi 1fr;gap:2cqi}.tl time{font-weight:700;color:var(--p-acc)}
 .stat{display:flex;flex-wrap:wrap;gap:3cqi 6cqi;margin:3cqi 0 1cqi}.stat b{display:block;font:400 9cqi/1 'Fraunces',Georgia,serif}.stat span{font-size:2.6cqi;letter-spacing:.14em;text-transform:uppercase;opacity:.7}
 .back{align-items:center;justify-content:center;text-align:center}
+.back .emb{display:block;color:var(--p-gold);margin-bottom:5cqi}.back .emb svg{display:block;width:22cqi;height:22cqi}
 .back .made{font:italic 300 3.6cqi 'Fraunces',Georgia,serif;opacity:.8}
 .back .names{font-size:calc(9cqi * var(--names-scale));margin-bottom:3cqi}
 `;

@@ -19,10 +19,9 @@ import {
   PARTY_SIDES,
   type PartySide,
 } from '@ona-domain/guest-book';
-import { CALLING_CODES, type LocalCountry } from '@ona-domain/phone';
+import { PHONE_COUNTRIES, type LocalCountry } from '@ona-domain/phone';
+import { PickType } from '@common/decorators/expose-swagger/mapped-types.util';
 import { AllowanceField, InvitationIdsField } from './party-fields';
-
-const COUNTRIES = Object.keys(CALLING_CODES) as LocalCountry[];
 
 /**
  * One guest from a paste, a spreadsheet or contacts, as the Review screen has
@@ -85,10 +84,10 @@ export class ImportDefaultsDto {
   @InvitationIdsField()
   invitationIds?: string[];
 
-  /** Completes numbers starting with 0 with this country's code. */
-  @ApiPropertyOptional({ enum: COUNTRIES })
+  /** Where numbers without a country code are from (ISO code, like "NG" or "GB"). */
+  @ApiPropertyOptional({ enum: PHONE_COUNTRIES })
   @IsOptional()
-  @IsIn(COUNTRIES, { message: 'Pick a country for local numbers.' })
+  @IsIn(PHONE_COUNTRIES, { message: 'Pick a country for local numbers.' })
   assumeCountry?: LocalCountry;
 }
 
@@ -116,4 +115,17 @@ export class ImportPartiesDto {
   @ValidateNested()
   @Type(() => ImportDefaultsDto)
   defaults?: ImportDefaultsDto;
+}
+
+class CheckImportDefaultsDto extends PickType(ImportDefaultsDto, [
+  'assumeCountry',
+]) {}
+
+/** Rows to look over before importing: the import's rows and `assumeCountry`, no `importId`. Names are optional. */
+export class CheckImportDto extends PickType(ImportPartiesDto, ['rows']) {
+  @ApiPropertyOptional({ type: () => CheckImportDefaultsDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CheckImportDefaultsDto)
+  defaults?: CheckImportDefaultsDto;
 }

@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma-generated/client';
 import { PARTY_INCLUDE } from '@domains/public/parties/utils/party-queries';
 import { partyScope } from '@domains/public/parties/utils/party-scope';
 import { parseSongRequest } from '@ona-domain/guest-reply';
+import type { FileStorage } from '@shared/storage/file-storage';
 import { toDateOnly } from '@utils/functions/date-only';
 
 const HOSTS = ['owner', 'cohost', 'planner'];
@@ -9,10 +10,13 @@ const HOSTS = ['owner', 'cohost', 'planner'];
 /**
  * "Download everything" (NDPA and GDPR access): the account, its sign-in
  * methods and devices, and every wedding it's on, with the guests it can see
- * there: all of them for hosts, their own for a contributor.
+ * there: all of them for hosts, their own for a contributor. An owner's or
+ * co-host's keepsake cover photo goes in as the print copy, base64 in the JSON,
+ * so the file is self-contained.
  */
 export async function buildAccountExport(
   db: Prisma.TransactionClient,
+  storage: FileStorage,
   userId: string,
 ) {
   const user = await db.user.findUniqueOrThrow({
@@ -61,6 +65,10 @@ export async function buildAccountExport(
           orderBy: { name: 'asc' },
         })
       : [];
+    const coverPhoto =
+      member.role === 'owner' || member.role === 'cohost'
+        ? await exportCoverPhoto(db, storage, wedding.id)
+        : null;
     weddings.push({
       role: member.role,
       names: { nameA: wedding.nameA, nameB: wedding.nameB },
@@ -68,6 +76,7 @@ export async function buildAccountExport(
       timezone: wedding.timezone,
       retention: wedding.retention,
       notifications: member.notificationSettings,
+      keepsakeCoverPhoto: coverPhoto,
       invitations: HOSTS.includes(member.role)
         ? wedding.invitations.map((i) => ({
             kind: i.kind,
@@ -114,5 +123,24 @@ export async function buildAccountExport(
     signInMethods: user.identities,
     devices: user.sessions,
     weddings,
+  };
+}
+
+/** The wedding's cover photo (JPEG, the print copy), or null if none or its file is gone. */
+async function exportCoverPhoto(
+  db: Prisma.TransactionClient,
+  storage: FileStorage,
+  weddingId: string,
+) {
+  const photo = await db.keepsakePhoto.findUnique({ where: { weddingId } });
+  if (!photo) return null;
+  const bytes = await storage.get(photo.printKey);
+  if (!bytes) return null;
+  return {
+    width: photo.width,
+    height: photo.height,
+    uploadedAt: photo.createdAt,
+    contentType: 'image/jpeg',
+    base64: bytes.toString('base64'),
   };
 }

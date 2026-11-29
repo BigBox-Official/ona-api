@@ -55,6 +55,14 @@ export class LocalFileStorage extends FileStorage {
     );
   }
 
+  async get(key: string): Promise<Buffer | null> {
+    try {
+      return await readFile(this.path(key));
+    } catch {
+      return null;
+    }
+  }
+
   async delete(key: string): Promise<void> {
     const path = this.path(key);
     await rm(path, { force: true });

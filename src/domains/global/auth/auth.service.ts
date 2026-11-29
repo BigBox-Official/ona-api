@@ -2,21 +2,30 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuthProvider, OtpPurpose, Prisma } from '@prisma-generated/client';
 import type { User } from '@prisma-generated/client';
 import { UserEntity } from '@domains/global/users/entities/user.entity';
-import { ownedBy } from '@domains/public/weddings/utils/wedding-queries';
 import { DatabaseService } from '@shared/database/database.service';
 import { sanitizeToClass } from '@utils/functions/serialization';
 import type { AuthAppleDto } from './dto/auth-apple.dto';
 import type { AuthGoogleDto } from './dto/auth-google.dto';
 import type { AuthPhoneVerifyDto } from './dto/auth-phone.dto';
 import type { DeviceDto } from './dto/device.dto';
+import type { SignInPurpose } from './dto/sign-in-purpose';
 import { IdentityTokensService } from './services/identity-tokens.service';
 import { OtpService } from './services/otp.service';
 import { SessionsService } from './services/sessions.service';
+import { pendingDeletionOf } from '@domains/global/users/utils/account-deletion';
+import { Constants } from '@utils/constants/constants';
+
+const NO_ACCOUNT_SUBJECTS: Record<AuthProvider, string> = {
+  apple: 'this Apple ID',
+  google: 'this Google account',
+  phone: 'this number',
+};
 
 const PROVIDER_LABELS: Record<AuthProvider, string> = {
   apple: 'Apple',
@@ -31,7 +40,7 @@ export const accountSuspended = () =>
       'Your account is paused. If you think this is a mistake, contact us.',
   });
 
-type SignedInUser = { user: User; restored: boolean };
+type SignedInUser = { user: User };
 
 type NewIdentity = {
   provider: AuthProvider;
@@ -63,12 +72,17 @@ export class AuthService {
         name: dto.name,
       },
       dto,
+      dto.purpose,
     );
   }
 
   async signInWithGoogle(dto: AuthGoogleDto) {
     const identity = await this.identityTokens.verify('google', dto.idToken);
-    return this.signIn({ provider: AuthProvider.google, ...identity }, dto);
+    return this.signIn(
+      { provider: AuthProvider.google, ...identity },
+      dto,
+      dto.purpose,
+    );
   }
 
   async signInWithPhone(dto: AuthPhoneVerifyDto) {
@@ -76,13 +90,23 @@ export class AuthService {
     return this.signIn(
       { provider: AuthProvider.phone, subject: dto.phone, phone: dto.phone },
       dto,
+      dto.purpose,
     );
   }
 
-  private async signIn(identity: NewIdentity, device: DeviceDto) {
-    const { user, restored } = await this.findOrCreateUser(identity);
+  private async signIn(
+    identity: NewIdentity,
+    device: DeviceDto,
+    purpose: SignInPurpose = 'signin',
+  ) {
+    const { user } = await this.findOrCreateUser(identity, purpose);
     const tokens = await this.sessions.create(user, device, identity.provider);
-    return { ...tokens, user: sanitizeToClass(UserEntity, user), restored };
+    const pendingDeletion = pendingDeletionOf(user);
+    return {
+      ...tokens,
+      user: sanitizeToClass(UserEntity, { ...user, pendingDeletion }),
+      pendingDeletion,
+    };
   }
 
   /**
@@ -90,11 +114,25 @@ export class AuthService {
    * email or phone already belongs to an account is turned away with how to get
    * in, never linked: connecting is always an explicit, signed-in action.
    */
-  private async findOrCreateUser(identity: NewIdentity): Promise<SignedInUser> {
+  private async findOrCreateUser(
+    identity: NewIdentity,
+    purpose: SignInPurpose,
+  ): Promise<SignedInUser> {
     const existing = await this.findByIdentity(identity);
     if (existing) return existing;
 
     await this.rejectIfContactTaken(identity);
+
+    // Decided only now, after the code or token has proved they own this
+    // number or identity, so it tells a stranger nothing. A plain sign-in never
+    // starts an account: a mistyped number or the wrong provider would
+    // otherwise quietly make an empty one.
+    if (purpose === 'signin') {
+      throw new NotFoundException({
+        code: 'NO_ACCOUNT',
+        message: `We couldn't find an ${Constants.APP_NAME} account for ${NO_ACCOUNT_SUBJECTS[identity.provider]}.`,
+      });
+    }
 
     const { provider, subject, name, email, phone } = identity;
     try {
@@ -106,7 +144,7 @@ export class AuthService {
           identities: { create: { provider, subject } },
         },
       });
-      return { user, restored: false };
+      return { user };
     } catch (error) {
       // Two first sign-ins at once: if it was this identity, the other one won,
       // so use its account. If it was the email or phone, say so.
@@ -141,14 +179,15 @@ export class AuthService {
     const what = byEmail ? 'email' : 'phone number';
     throw new ConflictException({
       code: 'ACCOUNT_EXISTS',
-      message: `This ${what} already has an Ona account. Sign in with ${methods}, then connect ${PROVIDER_LABELS[provider]} in your account settings.`,
+      message: `This ${what} already has an ${Constants.APP_NAME} account. Sign in with ${methods}, then connect ${PROVIDER_LABELS[provider]} in your account settings.`,
     });
   }
 
   /**
-   * Signing in to an account deleted within the grace period restores it, with
-   * the weddings deleted alongside it. A purged account has no sign-in methods
-   * left, so it is never found here.
+   * An account deleted within the grace period still signs in, but only to a
+   * session that can restore it or sign out (`pendingDeletion`): restoring is a
+   * deliberate step (`POST /me/restore`), since deleting needed DELETE typed. A
+   * purged account has no sign-in methods left, so it is never found here.
    */
   private async findByIdentity({
     provider,
@@ -165,22 +204,7 @@ export class AuthService {
         message: 'Sign in to continue.',
       });
     }
-    // Before a restore, so a suspended account deleted in the grace period stays as it is.
     if (found.user.suspendedAt) throw accountSuspended();
-    const { deletedAt } = found.user;
-    if (!deletedAt) return { user: found.user, restored: false };
-
-    const user = await this.db.$transaction(async (tx) => {
-      // Only the weddings deleted with the account, which share its timestamp.
-      await tx.wedding.updateMany({
-        where: { deletedAt, ...ownedBy(found.user.id) },
-        data: { deletedAt: null },
-      });
-      return tx.user.update({
-        where: { id: found.user.id },
-        data: { deletedAt: null },
-      });
-    });
-    return { user, restored: true };
+    return { user: found.user };
   }
 }

@@ -3,8 +3,16 @@ import { IsEnum, IsIn, IsOptional, Matches } from 'class-validator';
 import { PhoneField } from '@common/decorators/validation/phone-field/phone-field.decorator';
 import { OtpChannel } from '@prisma-generated/client';
 import { DeviceDto } from './device.dto';
+import {
+  SIGN_IN_PURPOSES,
+  SIGN_IN_PURPOSE_DESCRIPTION,
+  type SignInPurpose,
+} from './sign-in-purpose';
 
-export const OTP_START_PURPOSES = ['signin', 'change-phone'] as const;
+export const OTP_START_PURPOSES = [
+  ...SIGN_IN_PURPOSES,
+  'change-phone',
+] as const;
 export type OtpStartPurpose = (typeof OTP_START_PURPOSES)[number];
 
 export class AuthPhoneStartDto {
@@ -29,7 +37,12 @@ export class AuthPhoneVerifyDto extends DeviceDto {
   @Matches(/^\d{6}$/, { message: 'Enter the 6-digit code.' })
   code!: string;
 
-  @ApiProperty({ enum: ['signin'] })
-  @IsIn(['signin'])
-  purpose!: 'signin';
+  @ApiPropertyOptional({
+    enum: SIGN_IN_PURPOSES,
+    default: 'signin',
+    description: SIGN_IN_PURPOSE_DESCRIPTION,
+  })
+  @IsOptional()
+  @IsIn(SIGN_IN_PURPOSES)
+  purpose?: SignInPurpose;
 }

@@ -2,6 +2,7 @@
  * Every SVG on the guest page, from the locked prototype
  * (docs/reference/ona-guest-invite.html). Decorative: all aria-hidden.
  */
+import { EMBLEM_ART } from '@ona-domain/emblems';
 import type { GiftIcon } from '@ona-domain/invitation-content';
 import { escapeHtml, raw, type SafeHtml } from './html';
 
@@ -108,13 +109,13 @@ export function sharedDefs(monogram: string): SafeHtml {
 <pattern id="p-lattice" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M0 0l28 28M28 0L0 28" stroke="currentColor" stroke-width="1.6"/><circle cx="14" cy="14" r="3" fill="currentColor"/></pattern>
 <pattern id="p-dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="2.4" fill="currentColor"/></pattern>
 <symbol id="em-monogram" viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="0 8"/><circle cx="60" cy="60" r="40" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="60" y="71" text-anchor="middle" fill="currentColor" style="font-family:Fraunces,Georgia,serif;font-style:italic;font-size:34px">${escapeHtml(monogram)}</text></symbol>
-<symbol id="em-rings" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="47" cy="70" r="25"/><circle cx="73" cy="70" r="25"/><path d="M40 40l7-9 7 9-7 7z"/><path d="M47 31v-3M33 34l-3-2M61 34l3-2"/></g></symbol>
-<symbol id="em-chapel" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M32 104V62l28-24 28 24v42z"/><path d="M60 38V16M52 23h16"/><path d="M52 104V88a8 8 0 0 1 16 0v16"/><circle cx="60" cy="64" r="7"/><path d="M20 104h80"/></g></symbol>
-<symbol id="em-mosque" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M40 72c0-16 20-24 20-38 0 14 20 22 20 38z"/><path d="M60 34v-10"/><circle cx="60" cy="20" r="3"/><path d="M36 72h48v32H36z"/><path d="M52 104V92a8 8 0 0 1 16 0v12"/><path d="M20 104V58h8v46M20 58l4-10 4 10M92 104V58h8v46M92 58l4-10 4 10"/><path d="M14 104h92"/></g></symbol>
-<symbol id="em-chuppah" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M24 46c12-14 60-14 72 0"/><path d="M28 46q8 9 16 0t16 0 16 0 16 0"/><path d="M28 46v58M92 46v58"/><path d="M42 54v44M78 54v44" opacity=".55"/><path d="M16 104h88"/></g></symbol>
-<symbol id="em-mandap" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 50c10-18 66-18 76 0z"/><path d="M60 36v-10"/><circle cx="60" cy="22" r="4"/><path d="M30 50v54M90 50v54"/><path d="M30 60q30 18 60 0"/><circle cx="45" cy="68" r="1.8" fill="currentColor"/><circle cx="60" cy="70" r="1.8" fill="currentColor"/><circle cx="75" cy="68" r="1.8" fill="currentColor"/><path d="M16 104h88"/></g></symbol>
-<symbol id="em-calabash" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 70h52c0 16-12 28-26 28S18 86 18 70z"/><path d="M50 78h52c0 16-12 28-26 28S50 94 50 78z"/><path d="M24 78h40M56 86h40" opacity=".55"/><ellipse cx="38" cy="62" rx="5" ry="6"/><ellipse cx="50" cy="60" rx="5" ry="6"/><ellipse cx="80" cy="70" rx="5" ry="6"/></g></symbol>
-<symbol id="em-knot" viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M24 60c0-18 26-18 36 0s36 18 36 0-26-18-36 0-36 18-36 0z"/><circle cx="60" cy="60" r="44" stroke-dasharray="0 7" stroke-width="3"/></g></symbol>
+<symbol id="em-rings" viewBox="0 0 120 120">${EMBLEM_ART.rings}</symbol>
+<symbol id="em-chapel" viewBox="0 0 120 120">${EMBLEM_ART.chapel}</symbol>
+<symbol id="em-mosque" viewBox="0 0 120 120">${EMBLEM_ART.mosque}</symbol>
+<symbol id="em-chuppah" viewBox="0 0 120 120">${EMBLEM_ART.chuppah}</symbol>
+<symbol id="em-mandap" viewBox="0 0 120 120">${EMBLEM_ART.mandap}</symbol>
+<symbol id="em-calabash" viewBox="0 0 120 120">${EMBLEM_ART.calabash}</symbol>
+<symbol id="em-knot" viewBox="0 0 120 120">${EMBLEM_ART.knot}</symbol>
 </defs></svg>`);
 }
 

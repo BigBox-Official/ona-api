@@ -186,3 +186,168 @@ Replaces phone-code sign-in for the portal. **The password is an admin-only cred
 - **Demotion** deletes the credential with its TOTP secret and recovery codes, in the same transaction as before.
 - **Never log** codes, secrets, recovery codes or otpauth URIs. Add them to `redact()` and Observe's masks (`code`, `recoveryCode`, `secret`, `otpauthUri`, `recoveryCodes`).
 - **The first-admin script** prints a temporary password. The admin enrols at first sign-in, so there's no TOTP secret on the server console.
+
+## 19. Signing in to a deleted account asks before restoring (DESIGN §19.21, 19 Nov 2026)
+> **Built 19 Nov 2026, differently:** sign-in returns a limited `pendingDeletion` session instead of a restore token (see BUILD-PLAN). The token design below is kept for the record.
+
+Today `findByIdentity` restores a deleted account on any sign-in and returns `restored: true`. The app should ask first: someone who deleted on purpose and signs in by habit would otherwise put their offline invitations back online without deciding to.
+
+**Sign-in:** for an account with `deletedAt` (not suspended, not purged), `POST /auth/apple`, `/auth/google` and `/auth/phone/verify` (sign-in purpose) **create no session and return no tokens**. They return:
+```
+{ next: 'restore', restoreToken, purgeAt }
+```
+- OpenAPI: a `oneOf` with the normal `{ access, refresh, user, restored }` response, like the admin `next` pattern.
+- `purgeAt` = `deletedAt` + `ACCOUNT_DELETION_GRACE_DAYS`. The screen only shows the days left and that date, so nothing else is needed.
+- Suspended still wins (`403 ACCOUNT_SUSPENDED`, unchanged); purged still answers `401 UNAUTHENTICATED`.
+
+**Restore:** `POST /auth/restore { restoreToken, platform, deviceName?, deviceId? }` runs the existing restore transaction, then creates the session: `{ access, refresh, user, restored: true }`.
+- The token is single-use, lasts 10 minutes, is bound to the user and device, and is stored hashed (or a signed JWT with a `jti` that's marked used).
+- Expired or used: `401 RESTORE_EXPIRED`, "Sign in again to restore your account."
+- Audit `user.restored`.
+
+**Keep it deleted:** nothing to call. The token expires.
+
+**Docs to update when built:** API-SPEC (`User.deletedAt`: "sign-in offers a restore within 30 days"), ADMIN-API (account status `deleted` and the Deleting section: "signing in offers to restore it").
+
+**Cost:** small, about half a day: one branch in `findByIdentity`, the token, one route, tests.
+
+**(decide) "Delete it now":** an immediate purge from the restore screen, for someone who wants a fresh start with the same phone or Google account (their sign-in methods stay tied to the deleted account until the purge). Recommendation: leave it out for v1 and add it if support sees the request. It would need `DELETE /auth/restore { restoreToken, confirm: 'DELETE' }` running the purge for one account.
+
+## 20. Keepsake designs, the paywall and a nudge after the wedding (DESIGN §19.15, 20 Nov 2026)
+> **Changed with Niel while building (20 Nov 2026):** each design is unlocked on its own (no tiers, no upgrade discount), and prices are admin-managed data per design and currency (`KeepsakePrice`, `/admin/keepsakes/prices`), as in API-SPEC. Where the purchase notes below say otherwise, API-SPEC wins. The admin screens for prices and unlocking are designed: DESIGN §19.19, `docs/reference/ona-admin.html` (Keepsakes; Wedding → Keepsakes).
+Three designs: **Classic** (free, what's built), **Heirloom** (paid) and **Signature** (premium). Reference layouts: `docs/reference/ona-keepsake.html` (Design switch), all looks and name styles.
+
+**Request:** `POST /weddings/:id/keepsakes` gains `design: 'classic' | 'heirloom' | 'signature'` (default `classic`) and, for Signature, `photoId?` (the uploaded cover photo; without one the book opens with a pattern page). `coverMessage` is the dedication for Signature.
+- `402 KEEPSAKE_LOCKED` when the wedding hasn't unlocked that design ("Unlock Signature to make this design."). Checked by `EntitlementsService.canMakeKeepsake(weddingId, design)`.
+- Refused and failed requests still don't count towards the 5 a day.
+
+**Content the new designs need** (all already in the data):
+- Counts: invited parties' people, came per event and in total, notes, distinct songs with request counts (the soundtrack shows "×3").
+- Per event: name, date, venue, The day's timeline (Signature's chapter openers and The day pages).
+- Who came sorted by name for Signature's alphabetical index (accent-insensitive, `localeCompare` with `sensitivity: 'base'`), grouped by first letter.
+- The colophon: the date it was made.
+
+**Templates:** `keepsake-page.ts` grows to three designs × A4 / Letter / Phone. The phone size has its own layouts for Heirloom and Signature (cover, big number, favourite note), not scaled A4.
+- Gotenberg: `printBackground=true` (the covers, the pattern and the gold are backgrounds) and `preferCssPageSize=true`.
+- The adire pattern and medallion are small inline SVGs; the gold is a CSS gradient with `background-clip: text`. Check both render in Gotenberg's Chromium.
+- Signature's paper grain is an SVG `feTurbulence` filter. **Check the PDF size**: if Chromium rasterises it, drop the grain or use a tiny tiled PNG.
+- Self-hosted fonts (already in the backlog) matter more now: the names script is on every Signature page.
+- Signature is about 12 pages plus the names; Heirloom about 8. Same measured-split approach for names and notes.
+
+**Cover photo upload** (the first image upload in Ona; invitations have no photos in v1):
+- `PUT /weddings/:id/keepsakes/photo` (multipart, one file) → `{ photoId, width, height, lowRes, thumbnailUrl }`; `GET` returns the same; `DELETE` removes it. One per wedding: a new upload replaces and deletes the old one. Owner and co-hosts only, allowed **before** purchase (the preview uses it).
+- **The app crops and converts on the phone** (portrait 1 : 1.414, longest edge ~2400 px, JPEG), so the server never has to decode HEIC (sharp's prebuilt binaries can't). JPEG and PNG only, ≤ 10 MB, `415`/`413` otherwise.
+- The server re-encodes with sharp: auto-rotate, **strip all metadata (EXIF GPS especially)**, JPEG quality ~82, plus a print copy under ~350 KB embedded in the PDF and a small thumbnail. `lowRes: true` under 1200 px wide.
+- Stored in `FileStorage` under the wedding, private, signed links only. **Deleted by the retention purge** with the guest data, and when the wedding or owner account is purged. This makes the R2-or-Supabase decision a launch blocker for Signature (local disk refuses production).
+- Audit `keepsake_photo` (uploaded or removed; never the file).
+
+**Purchases (per wedding):**
+- `KeepsakePurchase { id, weddingId, design: heirloom|signature, buyerUserId, provider: apple|google|paystack|stripe, providerRef (unique), amount, currency, status: paid|refunded, createdAt }`.
+- The wedding's unlocked tier is the highest paid purchase; a higher tier includes the lower ones. Upgrading Heirloom → Signature charges the difference.
+- `GET /weddings/:id/keepsakes/entitlement` → `{ unlocked: 'classic' | 'heirloom' | 'signature', prices: { heirloom, signature, upgrade? }, currency }`. Prices come from config (placeholders: ₦6,000 and ₦12,000), never from the client.
+- Owner and co-hosts can buy and use it; planners and contributors can't see the keepsake (unchanged).
+- Until the purge only; nothing to buy after it (`410 KEEPSAKE_UNAVAILABLE`). Refunds set `refunded` and re-lock.
+- Audit `keepsake_purchase` (design, amount, provider; never card details).
+- **(decide) How they pay:**
+  - **App Store / Google Play purchase** in the apps: a PDF is a digital good, so Apple and Google require their purchase systems (15–30% cut). Sell it as a **consumable** product per tier (non-consumables can only be bought once per account, and this is per wedding). Verify receipts on the server (`POST /weddings/:id/keepsakes/purchases { provider, receipt }`), or use RevenueCat to handle both stores and send webhooks.
+  - **Web checkout** (Paystack for NGN, Stripe elsewhere) from the Angular web app: no store cut. Webhook-verified (`POST /webhooks/paystack`, `/webhooks/stripe`) and idempotent on `providerRef`.
+  - Recommendation: both, with one entitlement per wedding, whichever way they paid. Apple and Google don't allow the apps to link out to a cheaper web price, so the apps show the store price only.
+
+**Nudge after the wedding:**
+- A push to the owner and co-hosts at 10:00 (the wedding's time zone) the morning after the last event, once: "Your guest book is ready to make" with `weddingId` and a `keepsake` deep link. Under the Reminders notification setting; skip it if a keepsake was already made.
+- `GET /weddings` / `GET /weddings/:id` carry `keepsakeReady: true` from the day after the last event until the purge, so Home can show its card (DESIGN §19.15).
+
+**Done when** each design renders in Gotenberg for every look and name style at all three sizes, a locked design is refused with `402`, a purchase made by one co-host unlocks it for the others, and an upgrade charges the difference.
+
+## 21. System notices, maintenance mode and app versions (DESIGN §19.23, 27 Nov 2026)
+
+> **Built 27 Nov 2026** (21a, 21b and 21c; BUILD-PLAN Milestone 11, `API-SPEC.md` §5, `ADMIN-API.md` §4). As specified below, with these details: an ended notice outranks `off` in `status`; `required` can't be newer than `latest`; switching on an ended notice is `409 NOTICE_ENDED` unless the same request moves `endsAt`; during maintenance the guest page JSON, the reply read-back, song search and the opened beacon stay up (they only read), and only `rsvp` and `unlock` writes get the paused-replies message; an unset version setting reads as `0.0.0` with `status: none`. The clients (ona-app, ona-frontend, ona-admin) still have to send the two version headers, read `app-config` and build their screens.
+
+Ona admins set notices, maintenance mode and the required app versions in Ona Admin; the couple app and the web app read them from one public endpoint. Prototypes: `ona-admin.html` (Notices, App versions), `ona-app.html` and `ona-web.html` (Notices and updates). Nothing here touches the guest page except the paused-reply message.
+
+### What the clients read
+`GET /api/v1/public/app-config?platform=ios|android|web&version=1.3.2` (`@Public()`, in the apps' OpenAPI document; `version` ignored for `web`). Cacheable for 60 seconds (`Cache-Control: public, max-age=60`), rate-limited generously per address. **Never refused for maintenance** (it's how the apps learn the message).
+```ts
+{
+  update: null | {               // null for web
+    status: 'none' | 'available' | 'required',   // from version vs latest/required
+    latest: string, required: string,
+    notes: string[],             // what's new, 0–5 lines
+    storeUrl: string             // from config per platform
+  },
+  maintenance: { on: boolean, message?: string, until?: string },
+  notices: Array<{
+    id: string, version: number,
+    kind: 'info' | 'good' | 'heads' | 'important',
+    title: string, body: string,
+    link?: { label: string, to: string },   // 'app:keepsake' | 'app:notifications' | 'app:account' | 'app:help' | 'https://…'
+    dismiss: 'never' | 'forever' | 'snooze', snoozeHours?: number,
+    beforeSignIn: boolean,                   // also on signed-out screens
+    endsAt?: string
+  }>                                          // live now, for this platform and version, sorted: important, heads, info, good, then newest
+}
+```
+- A notice is included when it's on, `startsAt <= now`, `endsAt` is empty or later, its platforms include `platform`, and for `belowVersion` notices the given version is lower.
+- Clients keep dismissals themselves (`id:version` → until), so there's no endpoint for them.
+
+### Data
+- **Notice:** id, kind, title (≤ 60), body (≤ 200), linkLabel? (≤ 30), linkTo? (`app:` + one of the four screens, or an `https://` URL), platforms (`ios`, `android`, `web`, at least one), beforeSignIn (bool), belowVersion? (x.y.z), dismiss, snoozeHours? (1–2160, only for `snooze`), startsAt, endsAt?, active (bool), version (int, starts at 1), createdById, updatedById, createdAt, updatedAt. Plain text only: store as typed, clients render as text, never HTML. Delete is a hard delete (the audit entry keeps the title).
+- **AppVersion** (one row per platform, `ios` and `android`): latest, required (both x.y.z, required ≤ latest), notes (string[], ≤ 5, each ≤ 80), updatedById, updatedAt. `storeUrl` comes from config (`IOS_STORE_URL`, `ANDROID_STORE_URL`).
+- **Maintenance** (a single row, cached in Redis and memory, read on every request): on, message (≤ 160), until? (≤ 40, free text), changedById, changedAt.
+
+### Admin endpoints (`/api/v1/admin`, every change audit-logged)
+```
+GET    /admin/notices?status=live|scheduled|off|ended    status worked out from active, startsAt and endsAt
+POST   /admin/notices                                    → notice.created
+PATCH  /admin/notices/:id   { …fields, active?, showAgain? }   → notice.updated / notice.activated / notice.deactivated
+       showAgain: true bumps version (allowed only when dismiss isn't 'never')
+DELETE /admin/notices/:id                                → notice.deleted
+GET    /admin/maintenance · PUT /admin/maintenance { on, message?, until? }   → maintenance.on / maintenance.off
+GET    /admin/app-versions · PUT /admin/app-versions/:platform { latest, required, notes }   → app_version.set { platform, from, to, notes }
+```
+- **Refusals** (messages written for the admin): `422` for a missing title or message, no platform, a link that isn't `https://` or a known screen, a version not written x.y.z, `endsAt` not after `startsAt` or in the past, required newer than latest, more than 5 notes or one over 80 characters; turning on an ended notice: `409 NOTICE_ENDED` ("This notice has ended. Change its end time to show it again.").
+- Audit `meta`: the notice's id and title (never needed beyond that), the fields changed and `shownAgain`; for maintenance the message; for versions `{ platform, from:{latest,required}, to:{latest,required}, notes:count }`.
+
+### Maintenance mode on the API
+- While on, every `/api/v1/*` route the apps and the web app use answers `503 { code:'MAINTENANCE', message, until? }`, including sign-in and refresh.
+- **Exempt:** `/api/v1/public/app-config`, `/api/v1/admin/*` (and admin sign-in), payment and store webhooks (Paystack, Flutterwave, Apple, Google: they must still settle), health checks, and the guest page GETs (`/i/…`, `/r/…`, `/h/…`, `/preview/…`, `/assets/invite/…`).
+- **Guest replies:** `POST /v1/public/rsvp` (and unlock, opened, song search if they write) answer `503 MAINTENANCE` with the guest's message: "Replies are paused for a few minutes. Try again shortly." The invite bundle shows it in the RSVP area.
+- Background jobs keep running unless they'd fight the work being done; that's an operator call, not part of this switch.
+
+### App version check on the API (safety net)
+- The phone apps send `X-Ona-Platform: ios|android` and `X-Ona-App-Version: x.y.z` on every request (add them to the generated client's base headers).
+- Below the platform's `required`, couple routes answer `426 { code:'UPDATE_REQUIRED', required, storeUrl }`. Exempt: `/public/app-config`, `/auth/refresh`, `/auth/logout`, webhooks, health.
+- **Fail open:** no headers (the web app, older builds, tools) or an unparseable version means no check.
+
+### Order
+1. Notice and AppVersion models, the public endpoint, admin CRUD (unblocks the admin pages and both clients).
+2. Maintenance mode (the switch, the guard with its exemptions, the guest reply message).
+3. The `426` header check.
+
+### Clients (for the build plans)
+- **ona-app:** the check on launch and on foreground; banner on root screens; Important sheet once per id and version; dismissals in MMKV; Update available (Not now: ask again in 3 days or for a newer `latest`); the required screen (no way past); the maintenance screen (retry every 30 seconds); What's new once after updating (compare the last version seen); the Help row; send the two headers.
+- **ona-frontend:** the check on load, every 5 minutes and on tab focus; the banner in the main column, a strip on the website and the sign-in page; Important as a dialog; dismissals in `localStorage`; the maintenance screen; the `version.json` reload bar (written by the build).
+- **ona-admin:** the Notices page (with the maintenance card and the bar on every page while it's on) and the App versions page, both in DESIGN §19.23 and `ona-admin.html`.
+
+## 22. Accounts only from the wizard or an invite, and phone-code limits (from `ona-frontend/docs/API-REQUESTS.md` §4 and §5, 25 Nov 2026)
+
+> **Built 25 Nov 2026** (BUILD-PLAN progress note, `API-SPEC.md` §5 and §10). Not a design change: the ona-frontend session asked for it, Niel decided it. Kept here so the clients' build plans have one place to look.
+
+**Why:** signing in was signing up, so a mistyped number or the wrong provider silently made an empty account; and every phone code is a paid message on an open endpoint.
+
+**What the clients send and read**
+- `purpose` (`signin | signup | invite`, default `signin`) on `POST /auth/phone/verify`, `/auth/apple` and `/auth/google`; `/auth/phone/start` takes the same values (plus `change-phone`) and behaves the same for every number.
+- The sign-in page and the app's sign-in send `signin`. The wizard's Save your invitation step sends `signup`. Joining as a helper from `/h/{token}` sends `invite`. Only `signup` and `invite` create an account.
+- `404 NO_ACCOUNT` on a plain sign-in with no account: "We couldn't find an Ona account for this number." (or "…for this Apple ID." / "…for this Google account."). No call to action in the message; the apps add their own "Start" link. A code that finds no account is used up, so the person asks for another.
+- **Apple:** the name is shared only on the first authorization. An app that gets `NO_ACCOUNT` should keep the name and send it again with `signup`; the API can't get it a second time.
+- `ACCOUNT_EXISTS` is checked before `NO_ACCOUNT`; suspended and deleted accounts are unchanged.
+- **Phone-code limits:** `429 TOO_MANY_CODES` with `retryAfter` (seconds, also the `Retry-After` header) and "Too many codes requested. Try again in 12 minutes." The same answer for every number. There is a 30-second gap between codes to one number (match the web app's countdown), 5 an hour from one address to one number, 10 an hour to one number, and a platform-wide hourly cap. `503 SERVICE_UNAVAILABLE` if Redis can't answer.
+
+**Honest limits:** `signup` and `invite` can't be verified (the wizard's draft lives on the device, and a co-host may join with another number than the one invited), so this guards against mistakes, not abuse; the code limits are the control for abuse.
+
+**Ops:** `ALERT_EMAILS` (else every active admin with an email) is emailed at 70% of the platform cap and when sends pause, once an hour each. The email service is still a stub, so until a provider is added the alert reaches the logs only. Set `OTP_MAX_SENDS_PER_HOUR` once the messaging provider and its price are known (default 3000 is a guess).
+
+**Clients to change:** ona-frontend (sign-in form takes a `purpose`; the wizard dialog sends `signup`; the helper invite sends `invite`; show the 429 message as it is) and ona-app (the same). Both need a fresh OpenAPI codegen first. The ona-frontend session has been told; ona-app hasn't.
+
+**Not built (Niel, "not for now"):** purging accounts that never made or joined a wedding.
+

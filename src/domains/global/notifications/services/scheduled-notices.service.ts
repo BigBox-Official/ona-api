@@ -1,4 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Prisma } from '@prisma-generated/client';
+import { can } from '@ona-domain/permissions';
 import { replyByPassed, todayIn } from '@ona-domain/guest-reply';
 import {
   eventLabel,
@@ -18,13 +20,19 @@ import {
 } from '../utils/recipients';
 import { DeliveryService } from './delivery.service';
 import { EventNoticesService } from './event-notices.service';
+import { toDateOnly } from '@utils/functions/date-only';
 import { TimeHelpers } from '@utils/functions/time-utils';
 
 export const DIGEST_JOB = 'notify:digest';
 export const REPLY_BY_JOB = 'notify:reply-by';
+export const KEEPSAKE_READY_JOB = 'notify:keepsake-ready';
 
 const DIGEST_HOUR = 19;
 const REMINDER_HOUR = 9;
+/** The keepsake nudge goes out at 10:00 where the last event was. */
+const KEEPSAKE_NUDGE_HOUR = 10;
+/** If the job was down on the morning after, it still sends, for a couple of days. */
+const KEEPSAKE_NUDGE_DAYS = 2;
 const DAY_MS = TimeHelpers.daysToMs(1);
 
 const addDays = (date: string, days: number) =>
@@ -54,8 +62,12 @@ export class ScheduledNoticesService implements OnModuleInit {
     this.jobs.register(REPLY_BY_JOB, (d) =>
       this.replyBy(d.now ? new Date(d.now as string) : new Date()),
     );
+    this.jobs.register(KEEPSAKE_READY_JOB, (d) =>
+      this.keepsakeReady(d.now ? new Date(d.now as string) : new Date()),
+    );
     this.jobs.schedule(DIGEST_JOB, '0 * * * *');
     this.jobs.schedule(REPLY_BY_JOB, '5 * * * *');
+    this.jobs.schedule(KEEPSAKE_READY_JOB, '15 * * * *');
   }
 
   /** One message per person, a line per wedding that had news in the last day. */
@@ -163,6 +175,70 @@ export class ScheduledNoticesService implements OnModuleInit {
       waiting && `${waiting} waiting for your OK`,
     ].filter(Boolean);
     return parts.join(', ');
+  }
+
+  /**
+   * "Your guest book is ready to make": once, to the owner and co-hosts, at
+   * 10:00 where the last event was, the morning after it. Skipped if a
+   * keepsake was already made, and for a wedding whose guests are deleted.
+   */
+  async keepsakeReady(now: Date) {
+    const weddings = await this.db.wedding.findMany({
+      where: {
+        deletedAt: null,
+        suspendedAt: null,
+        guestSummary: { equals: Prisma.DbNull },
+        keepsakes: { none: {} },
+        invitations: { some: { deletedAt: null } },
+      },
+      select: {
+        id: true,
+        nameA: true,
+        nameB: true,
+        timezone: true,
+        invitations: {
+          where: { deletedAt: null },
+          select: { date: true, timezone: true },
+        },
+      },
+    });
+    for (const wedding of weddings) {
+      const events = wedding.invitations.map((i) => ({
+        date: toDateOnly(i.date),
+        timezone: i.timezone,
+      }));
+      if (events.some((e) => e.date === null)) continue;
+      const last = [...events].sort((a, b) =>
+        (a.date as string).localeCompare(b.date as string),
+      )[events.length - 1];
+      const today = todayIn(last.timezone, now);
+      const morningAfter = addDays(last.date as string, 1);
+      if (
+        today < morningAfter ||
+        today > addDays(morningAfter, KEEPSAKE_NUDGE_DAYS) ||
+        Math.floor(localMinutes(last.timezone, now) / 60) < KEEPSAKE_NUDGE_HOUR
+      )
+        continue;
+      if (!(await this.notices.firstTime(wedding.id, 'keepsake-ready')))
+        continue;
+
+      const members = await this.db.weddingMember.findMany({
+        where: { weddingId: wedding.id, ...ACTIVE_MEMBER },
+        include: RECIPIENT_INCLUDE,
+      });
+      await this.delivery.toMembers(
+        members.filter(
+          (m) => can(m.role, 'keepsake') && settingsOf(m).reminders,
+        ),
+        {
+          title: `${wedding.nameA} & ${wedding.nameB}`,
+          body: 'Your guest book is ready to make. Keep who came, their notes and songs in a designed book.',
+          weddingId: wedding.id,
+          path: `/weddings/${wedding.id}/keepsake`,
+        },
+        wedding.timezone,
+      );
+    }
   }
 
   /** Three days before the reply-by date, and on the day, from 09:00 where the event is. */

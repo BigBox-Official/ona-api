@@ -205,6 +205,9 @@ export class AsoebiSectionDto implements AsoebiSection {
   @Switch('Show on invitation')
   shown!: boolean;
 
+  @OptionalText(CONTENT_LIMITS.sectionTitle)
+  title?: string;
+
   @OptionalText(CONTENT_LIMITS.title)
   fabric?: string;
 

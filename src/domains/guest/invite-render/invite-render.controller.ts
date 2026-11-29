@@ -29,6 +29,7 @@ import {
   LINK_NOT_WORKING,
   SERVER_TROUBLE,
 } from './template/status-page';
+import { Constants } from '@utils/constants/constants';
 
 /** A venue's guests can share one address, so pages get more room than the API. */
 const PAGE_LIMIT = { default: { limit: 300, ttl: TimeHelpers.minuteToMs(1) } };
@@ -97,7 +98,7 @@ export class InviteRenderController {
     const body = helperInvitePage({
       title: contributor
         ? `Help with ${couple}'s guest list`
-        : `Join ${couple}'s wedding on Ona`,
+        : `Join ${couple}'s wedding on ${Constants.APP_NAME}`,
       description: contributor
         ? `${landing.name ?? 'You'}, you've been asked to add your guests. No app needed.`
         : `${landing.name ?? 'You'}, you've been invited to help plan the wedding.`,

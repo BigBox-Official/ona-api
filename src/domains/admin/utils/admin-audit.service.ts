@@ -15,15 +15,35 @@ export type AdminOperation =
   | 'user.recovery_code_used'
   | 'wedding.suspended'
   | 'wedding.unsuspended'
+  | 'keepsake_price.set'
+  | 'keepsake_price.removed'
+  | 'payment_currency.set'
+  | 'payment_currency.removed'
+  | 'wedding.keepsake_granted'
+  | 'wedding.keepsake_refunded'
+  | 'wedding.keepsake_refund_requested'
   | 'wedding.guests_viewed'
   | 'music.created'
   | 'music.updated'
-  | 'music.deleted';
+  | 'music.deleted'
+  | 'notice.created'
+  | 'notice.updated'
+  | 'notice.activated'
+  | 'notice.deactivated'
+  | 'notice.deleted'
+  | 'contact.status_changed'
+  | 'contact.deleted'
+  | 'maintenance.on'
+  | 'maintenance.off'
+  | 'app_version.set';
 
 export interface AdminTarget {
   userId?: string;
   weddingId?: string;
   trackId?: string;
+  noticeId?: string;
+  contactMessageId?: string;
+  platform?: string;
 }
 
 /**

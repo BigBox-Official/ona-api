@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -17,14 +18,17 @@ import { TimeHelpers } from '@utils/functions/time-utils';
 import { ActivityFilterDto } from './dto/activity-filter.dto';
 import { BulkPartiesDto } from './dto/bulk-parties.dto';
 import { CreatePartyDto } from './dto/create-party.dto';
-import { ImportPartiesDto } from './dto/import-parties.dto';
+import { CheckImportDto, ImportPartiesDto } from './dto/import-parties.dto';
 import { MergePartyDto } from './dto/merge-party.dto';
 import { PartyFilterDto } from './dto/party-filter.dto';
 import { PartyInvitationParamsDto } from './dto/party-params.dto';
 import { UpdatePartyDto } from './dto/update-party.dto';
 import { ActivityEntity } from './entities/activity.entity';
 import { BulkResultEntity } from './entities/bulk-result.entity';
-import { ImportResultEntity } from './entities/import-result.entity';
+import {
+  ImportCheckEntity,
+  ImportResultEntity,
+} from './entities/import-result.entity';
 import { DuplicatePairEntity } from './entities/duplicate-pair.entity';
 import { PartyEntity } from './entities/party.entity';
 import { PartiesService } from './parties.service';
@@ -136,6 +140,23 @@ export class PartiesController {
     @Body() dto: CreatePartyDto,
   ) {
     return this.parties.create(userId, weddingId, dto);
+  }
+
+  @Post('weddings/:id/parties/import/check')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 300, ttl: TimeHelpers.hoursToMs(1) } })
+  @ApiDoc({
+    summary: 'Check guests before importing',
+    description:
+      'Adds nothing. Each of up to 2,000 rows comes back ok, needs-fix (with the field and what to do) or duplicate (the party already on the list). Rows may have no name. Contributors only match their own guests.',
+    type: ImportCheckEntity,
+  })
+  checkImport(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) weddingId: string,
+    @Body() dto: CheckImportDto,
+  ) {
+    return this.importer.check(userId, weddingId, dto);
   }
 
   @Post('weddings/:id/parties/import')

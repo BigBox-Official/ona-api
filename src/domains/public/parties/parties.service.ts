@@ -7,6 +7,7 @@ import { Prisma, type WeddingMember } from '@prisma-generated/client';
 import { WeddingPolicy } from '@domains/public/weddings/utils/wedding-policy.service';
 import { partySearchText } from '@ona-domain/guest-book';
 import type { WeddingAction } from '@ona-domain/permissions';
+import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { NotifyService } from '@shared/jobs/notify.service';
 import { RealtimeEventsService } from '@shared/realtime/realtime-events.service';
@@ -21,7 +22,11 @@ import {
 } from './dto/bulk-parties.dto';
 import type { CreatePartyDto } from './dto/create-party.dto';
 import type { MemberInputDto } from './dto/party-fields';
-import type { PartyFilterDto } from './dto/party-filter.dto';
+import {
+  DEFAULT_ORDER,
+  type PartyFilterDto,
+  type SortOrder,
+} from './dto/party-filter.dto';
 import type { UpdatePartyDto } from './dto/update-party.dto';
 import { ActivityEntity } from './entities/activity.entity';
 import { BulkResultEntity } from './entities/bulk-result.entity';
@@ -31,7 +36,7 @@ import {
   findDuplicate,
   LIVE_RECORD,
   liveInvitations,
-  PARTY_INCLUDE,
+  PARTY_ENTITY_INCLUDE,
   partyListWhere,
   toPartyEntity,
 } from './utils/party-queries';
@@ -49,6 +54,8 @@ import {
 import { partyScope } from './utils/party-scope';
 
 const DEFAULT_PAGE = 50;
+/** The cursor's stand-in for a party with no time (never replied, never opened). */
+const NO_TIME = 'none';
 const DEFAULT_ACTIVITY_PAGE = 30;
 
 const memberData = (member: MemberInputDto, position: number) => ({
@@ -86,7 +93,12 @@ export class PartiesService {
     private readonly policy: WeddingPolicy,
     private readonly realtime: RealtimeEventsService,
     private readonly notify: NotifyService,
+    private readonly config: CustomConfigService,
   ) {}
+
+  private get publicBaseUrl() {
+    return this.config.env.publicBaseUrl;
+  }
 
   async list(userId: string, weddingId: string, filter: PartyFilterDto) {
     const member = await this.policy.wedding(userId, weddingId, 'addGuests', {
@@ -103,40 +115,138 @@ export class PartiesService {
     const where = partyListWhere(member, filter);
 
     const sort = filter.sort ?? 'name';
+    const direction = filter.order ?? DEFAULT_ORDER[sort];
     const limit = filter.limit ?? DEFAULT_PAGE;
-    const orderBy: Prisma.PartyOrderByWithRelationInput[] =
-      sort === 'name'
-        ? [{ name: 'asc' }, { id: 'asc' }]
-        : [{ createdAt: 'desc' }, { id: 'desc' }];
-    const after = filter.cursor ? pageAfter(sort, filter.cursor) : undefined;
 
-    const [rows, total] = await Promise.all([
-      this.db.party.findMany({
-        where: after ? { AND: [where, after] } : where,
-        include: PARTY_INCLUDE,
-        orderBy,
-        take: limit + 1,
-      }),
-      this.db.party.count({ where }),
-    ]);
+    const { rows, total, cursorOf } =
+      sort === 'replied' || sort === 'opened'
+        ? await this.rankedByActivity(where, filter, sort, direction, limit)
+        : await this.pageByColumn(where, filter, sort, direction, limit);
 
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     const hasNextPage = rows.length > limit;
     return {
-      data: page.map((party) => toPartyEntity(party, member)),
+      data: page.map((party) =>
+        toPartyEntity(party, this.publicBaseUrl, member),
+      ),
       pagination: {
         total,
         limit,
         hasNextPage,
-        ...(hasNextPage &&
-          last && {
-            nextCursor: encodeCursor(
-              sort === 'name' ? last.name : last.createdAt.getTime(),
-              last.id,
-            ),
-          }),
+        ...(hasNextPage && last && { nextCursor: cursorOf(last) }),
       },
+    };
+  }
+
+  /** Name or added: the database orders and pages by the column. */
+  private async pageByColumn(
+    where: Prisma.PartyWhereInput,
+    filter: PartyFilterDto,
+    sort: 'name' | 'added',
+    direction: SortOrder,
+    limit: number,
+  ) {
+    const orderBy: Prisma.PartyOrderByWithRelationInput[] =
+      sort === 'name'
+        ? [{ name: direction }, { id: direction }]
+        : [{ createdAt: direction }, { id: direction }];
+    const after = filter.cursor
+      ? pageAfter(sort, direction, filter.cursor)
+      : undefined;
+    const [rows, total] = await Promise.all([
+      this.db.party.findMany({
+        where: after ? { AND: [where, after] } : where,
+        include: PARTY_ENTITY_INCLUDE,
+        orderBy,
+        take: limit + 1,
+      }),
+      this.db.party.count({ where }),
+    ]);
+    return {
+      rows,
+      total,
+      cursorOf: (party: (typeof rows)[number]) =>
+        encodeCursor(
+          sort === 'name' ? party.name : party.createdAt.getTime(),
+          party.id,
+        ),
+    };
+  }
+
+  /**
+   * Replied or last opened: a party's time is its latest on the chosen event,
+   * or on any event without one. Parties with none (never replied, never
+   * opened) come last whichever way it runs. A party's times sit on its
+   * records, which Prisma can't order by, so the matching parties (a wedding
+   * has a couple of thousand at most) are ranked here and the page is read.
+   */
+  private async rankedByActivity(
+    where: Prisma.PartyWhereInput,
+    filter: PartyFilterDto,
+    sort: 'replied' | 'opened',
+    direction: SortOrder,
+    limit: number,
+  ) {
+    const matches = await this.db.party.findMany({
+      where,
+      select: {
+        id: true,
+        invitations: {
+          where: {
+            ...LIVE_RECORD,
+            ...(filter.invitation && { invitationId: filter.invitation }),
+          },
+          select: { repliedAt: true, lastOpenedAt: true },
+        },
+      },
+    });
+    const ranked = matches.map(({ id, invitations }) => {
+      const times = invitations
+        .map((record) =>
+          sort === 'replied' ? record.repliedAt : record.lastOpenedAt,
+        )
+        .filter((time): time is Date => time !== null)
+        .map((time) => time.getTime());
+      return { id, at: times.length ? Math.max(...times) : null };
+    });
+
+    type Ranked = (typeof ranked)[number];
+    const sign = direction === 'asc' ? 1 : -1;
+    const compare = (a: Ranked, b: Ranked) => {
+      if (a.at !== b.at) {
+        if (a.at === null) return 1;
+        if (b.at === null) return -1;
+        return sign * (a.at - b.at);
+      }
+      return a.id === b.id ? 0 : sign * (a.id < b.id ? -1 : 1);
+    };
+    ranked.sort(compare);
+
+    let start = 0;
+    if (filter.cursor) {
+      const [value, id] = decodeCursor(filter.cursor);
+      if (typeof value === 'string' && value !== NO_TIME) throw badCursor();
+      const after: Ranked = {
+        id,
+        at: value === NO_TIME ? null : Number(value),
+      };
+      start = ranked.findIndex((row) => compare(row, after) > 0);
+      if (start === -1) start = ranked.length;
+    }
+    const pageIds = ranked.slice(start, start + limit + 1);
+    const found = await this.db.party.findMany({
+      where: { id: { in: pageIds.map(({ id }) => id) } },
+      include: PARTY_ENTITY_INCLUDE,
+    });
+    const byId = new Map(found.map((party) => [party.id, party]));
+    const rows = pageIds.flatMap(({ id }) => byId.get(id) ?? []);
+    const timeOf = new Map(pageIds.map(({ id, at }) => [id, at]));
+    return {
+      rows,
+      total: ranked.length,
+      cursorOf: (party: (typeof rows)[number]) =>
+        encodeCursor(timeOf.get(party.id) ?? NO_TIME, party.id),
     };
   }
 
@@ -210,7 +320,7 @@ export class PartiesService {
             },
           },
         },
-        include: PARTY_INCLUDE,
+        include: PARTY_ENTITY_INCLUDE,
       });
     });
     this.realtime.publish(weddingId, {
@@ -234,7 +344,7 @@ export class PartiesService {
       await this.notify.approvalPending({ weddingId, partyId: party.id });
     }
 
-    return toPartyEntity(party, member);
+    return toPartyEntity(party, this.publicBaseUrl, member);
   }
 
   async get(userId: string, partyId: string) {
@@ -629,9 +739,9 @@ export class PartiesService {
   private async detail(partyId: string, viewer: WeddingMember) {
     const party = await this.db.party.findUniqueOrThrow({
       where: { id: partyId },
-      include: PARTY_INCLUDE,
+      include: PARTY_ENTITY_INCLUDE,
     });
-    return toPartyEntity(party, viewer);
+    return toPartyEntity(party, this.publicBaseUrl, viewer);
   }
 }
 
@@ -645,17 +755,24 @@ function badCursor() {
 /** Keyset condition for the rows after a cursor, matching the sort order. */
 function pageAfter(
   sort: 'name' | 'added',
+  direction: SortOrder,
   cursor: string,
 ): Prisma.PartyWhereInput {
   const [value, id] = decodeCursor(cursor);
+  const past = direction === 'asc' ? 'gt' : 'lt';
   if (sort === 'name') {
     if (typeof value !== 'string') throw badCursor();
-    return { OR: [{ name: { gt: value } }, { name: value, id: { gt: id } }] };
+    return {
+      OR: [{ name: { [past]: value } }, { name: value, id: { [past]: id } }],
+    };
   }
   if (typeof value !== 'number') throw badCursor();
   const createdAt = new Date(value);
   return {
-    OR: [{ createdAt: { lt: createdAt } }, { createdAt, id: { lt: id } }],
+    OR: [
+      { createdAt: { [past]: createdAt } },
+      { createdAt, id: { [past]: id } },
+    ],
   };
 }
 

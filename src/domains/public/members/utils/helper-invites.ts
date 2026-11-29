@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { WeddingRole } from '@prisma-generated/client';
+import { Constants } from '@utils/constants/constants';
 
 export const hashInviteToken = (token: string) =>
   createHash('sha256').update(token).digest('hex');
@@ -29,9 +30,9 @@ export function inviteMessage(options: {
 }): string {
   const { name, role, events, url } = options;
   if (role === 'contributor') {
-    return `Hi ${name}! I've added you as a helper for our wedding guest list on Ona. Please add your guests for the ${eventsPhrase(events)} here: ${url}`;
+    return `Hi ${name}! I've added you as a helper for our wedding guest list on ${Constants.APP_NAME}. Please add your guests for the ${eventsPhrase(events)} here: ${url}`;
   }
-  return `Hi ${name}! I've added you as ${ROLE_PHRASE[role]} for our wedding on Ona. Join us here: ${url}`;
+  return `Hi ${name}! I've added you as ${ROLE_PHRASE[role]} for our wedding on ${Constants.APP_NAME}. Join us here: ${url}`;
 }
 
 /** A `wa.me` link with the message filled in, to send from the couple's phone. */

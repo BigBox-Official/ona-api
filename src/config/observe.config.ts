@@ -9,7 +9,7 @@ import { PHONE_NUMBER } from '@utils/functions/redact';
 // Open links (`/i/{weddingSlug}/{invSlug}`) hold no credential, so they stay
 // traced; personal links (`/i/{weddingSlug}/p/{token}`) don't.
 const UNTRACED_PATHS =
-  /^\/(?:api\/)?(?:health(?:[/?]|$)|i\/[^/?#]+\/p(?:[/?#]|$)|(?:r|h|preview)\/|v1\/public\/(?:rsvp|helpers|pages\/(?:personal|edit|preview))\/)/;
+  /^\/(?:api\/)?(?:health(?:[/?]|$)|i\/[^/?#]+\/p(?:[/?#]|$)|(?:r|h|preview)\/|v1\/public\/(?:rsvp|helpers|keepsake-downloads|pages\/(?:personal|edit|preview))\/)/;
 
 /**
  * `?l=` (open link code), `?t=` (preview token), `?ticket=` (realtime channel),

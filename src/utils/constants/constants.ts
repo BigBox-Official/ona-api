@@ -1,6 +1,8 @@
 import { TimeHelpers } from '@utils/functions/time-utils';
 
 export class Constants {
+  public static readonly APP_NAME = 'Ona';
+  public static readonly APP_NAME_LOWERCASE = 'ona';
   public static readonly DEFAULT_SEARCH_LIMIT = 10;
   public static readonly DEFAULT_MIN_LIMIT = 1;
   public static readonly DEFAULT_MAX_LIMIT = 100;
@@ -8,6 +10,10 @@ export class Constants {
   public static readonly DEFAULT_BODY_LIMIT = '100kb';
   // Comfortably fits a bulk import of a 1,500-party guest list.
   public static readonly LARGE_BODY_LIMIT = '2mb';
+  // A photo for the keepsake cover, before it is re-encoded.
+  public static readonly PHOTO_BODY_LIMIT = '10mb';
+  // Paystack needs an email on every payment; a phone-only buyer gets one at this domain.
+  public static readonly PAYMENT_PLACEHOLDER_EMAIL_DOMAIN = 'pay.ona.app';
 
   public static readonly ACCESS_TOKEN_TTL_SECONDS =
     TimeHelpers.minutesToSeconds(15);
@@ -35,6 +41,10 @@ export class Constants {
   public static readonly ADMIN_SIGN_IN_MAX_PER_IDENTIFIER_PER_HOUR = 20;
   public static readonly ADMIN_SIGN_IN_MAX_PER_ADDRESS_PER_HOUR = 50;
 
+  // Keepsake prices are looked up in the wedding's currency; with none set
+  // for it, in this one.
+  public static readonly KEEPSAKE_FALLBACK_CURRENCY = 'USD';
+
   // A deleted account can be restored by signing in until the purge wipes it.
   public static readonly ACCOUNT_DELETION_GRACE_DAYS = 30;
 
@@ -47,7 +57,11 @@ export class Constants {
 
   public static readonly OTP_TTL_MINUTES = 10;
   public static readonly OTP_MAX_ATTEMPTS = 5;
-  public static readonly OTP_MAX_SENDS_PER_PHONE_PER_HOUR = 5;
+  public static readonly OTP_MAX_SENDS_PER_PHONE_PER_HOUR = 10;
+  // From one address to one number, so a stranger can't use up a victim's allowance alone.
+  public static readonly OTP_MAX_SENDS_PER_PHONE_AND_IP_PER_HOUR = 5;
+  // Warn once an hour when the platform-wide count passes this share of its cap.
+  public static readonly OTP_GLOBAL_WARN_RATIO = 0.7;
   public static readonly OTP_RETENTION_HOURS = 24;
 
   // Enough for a sleeping database server to cold boot.

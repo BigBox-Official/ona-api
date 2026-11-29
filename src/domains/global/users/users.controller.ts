@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -13,6 +14,8 @@ import { Throttle } from '@nestjs/throttler';
 import { TimeHelpers } from '@utils/functions/time-utils';
 import { ApiTags } from '@nestjs/swagger';
 import { ApiDoc } from '@common/decorators/api/api.decorator';
+import { AllowPendingDeletion } from '@common/decorators/allow-pending-deletion/allow-pending-deletion.decorator';
+import { AuthorizedUserEntity } from '@domains/global/auth/entities/authorized-user.entity';
 import { CurrentUser } from '@common/decorators/current-user/current-user.decorator';
 import type { AuthUser } from '@utils/types/auth-user.type';
 import {
@@ -50,7 +53,13 @@ export class UsersController {
   }
 
   @Get()
-  @ApiDoc({ summary: 'Get my account', type: UserEntity })
+  @AllowPendingDeletion()
+  @ApiDoc({
+    summary: 'Get my account',
+    description:
+      'Open to an account waiting to be deleted too: `pendingDeletion` says when it is wiped.',
+    type: UserEntity,
+  })
   getMe(@CurrentUser('id') userId: string) {
     return this.users.getMe(userId);
   }
@@ -74,6 +83,22 @@ export class UsersController {
   })
   deletionPreview(@CurrentUser('id') userId: string) {
     return this.users.deletionPreview(userId);
+  }
+
+  @Post('restore')
+  @HttpCode(200)
+  @AllowPendingDeletion()
+  @ApiDoc({
+    summary: 'Restore my deleted account',
+    description:
+      'For an account set to be deleted (signing in after deleting no longer restores it). Brings back the weddings that went offline with it, with their invitations live again. A wedding handed to a co-host stays theirs: this account is a co-host there. Returns a fresh session without the deletion mark, so the old tokens stop working. Safe to repeat.',
+    type: AuthorizedUserEntity,
+  })
+  restoreMe(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('sessionId') sessionId: string,
+  ) {
+    return this.users.restoreMe(userId, sessionId);
   }
 
   @Delete()
@@ -110,14 +135,15 @@ export class UsersController {
     return this.users.connectIdentity(userId, provider, dto);
   }
 
-  @Delete('identities/:id')
-  @ApiDoc({ summary: 'Disconnect a sign-in method', status: 204, raw: true })
-  async removeIdentity(
-    @CurrentUser('id') userId: string,
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<void> {
-    await this.users.removeIdentity(userId, id);
-  }
+  // @Delete('identities/:id')
+  // @ApiDoc({ summary: 'Disconnect a sign-in method', status: 204, raw: true })
+  // async removeIdentity(
+  //   @CurrentUser('id') userId: string,
+  //   @Param('id', ParseUUIDPipe) id: string,
+  // ): Promise<void> {
+  //   /* For now, you can't remove identities */
+  //   // await this.users.removeIdentity(userId, id);
+  // }
 
   @Get('sessions')
   @ApiDoc({

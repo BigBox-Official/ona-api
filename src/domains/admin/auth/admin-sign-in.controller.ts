@@ -23,6 +23,7 @@ import {
   SignInChallengeEntity,
   TotpSetupEntity,
 } from './entities/admin-sign-in.entity';
+import { Constants } from '@utils/constants/constants';
 
 // On top of the lockout, which counts failures; this counts every request.
 const PER_MINUTE = { default: { limit: 10, ttl: TimeHelpers.minuteToMs(1) } };
@@ -128,9 +129,8 @@ export class AdminSignInController {
   @Throttle({ default: { limit: 30, ttl: TimeHelpers.minuteToMs(1) } })
   @Post('refresh')
   @ApiDoc({
-    summary: 'Swap an Ona Admin refresh token',
-    description:
-      'Ona Admin sessions only (app sessions use `/auth/refresh`). Sessions end 12 hours after sign-in, or after 30 minutes without an admin request: then `401 INVALID_REFRESH_TOKEN`, sign in again.',
+    summary: `Swap an ${Constants.APP_NAME} Admin refresh token`,
+    description: `${Constants.APP_NAME} Admin sessions only (app sessions use \`/auth/refresh\`). Sessions end 12 hours after sign-in, or after 30 minutes without an admin request: then \`401 INVALID_REFRESH_TOKEN\`, sign in again.`,
     status: 200,
     type: AuthTokensEntity,
   })
@@ -140,7 +140,11 @@ export class AdminSignInController {
 
   @ApiBearerAuth('access-token')
   @Post('sign-out')
-  @ApiDoc({ summary: 'Sign out of Ona Admin', status: 204, raw: true })
+  @ApiDoc({
+    summary: `Sign out of ${Constants.APP_NAME} Admin`,
+    status: 204,
+    raw: true,
+  })
   async signOut(@CurrentUser('sessionId') sessionId: string): Promise<void> {
     await this.sessions.revoke(sessionId);
   }

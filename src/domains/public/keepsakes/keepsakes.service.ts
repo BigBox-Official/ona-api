@@ -1,5 +1,4 @@
 import {
-  ForbiddenException,
   GoneException,
   HttpException,
   HttpStatus,
@@ -11,6 +10,7 @@ import { Prisma, type Keepsake } from '@prisma-generated/client';
 import { EntitlementsService } from '@domains/public/invitations/services/entitlements.service';
 import { WeddingPolicy } from '@domains/public/weddings/utils/wedding-policy.service';
 import { DatabaseService } from '@shared/database/database.service';
+import { CustomConfigService } from '@shared/config/config.service';
 import { EmailService } from '@shared/email/email.service';
 import { JobsService } from '@shared/jobs/jobs.service';
 import { LoggerService } from '@shared/logger/logger.service';
@@ -23,12 +23,22 @@ import { sanitizeToClass } from '@utils/functions/serialization';
 import { validationFailed } from '@utils/functions/validation-failed';
 import type { CreateKeepsakeDto } from './dto/create-keepsake.dto';
 import { KeepsakeEntity } from './entities/keepsake.entity';
-import { keepsakePage } from './template/keepsake-page';
+import { KeepsakeEntitlementEntity } from './entities/keepsake-entitlement.entity';
+import {
+  storeProductId,
+  type KeepsakeDesign,
+} from '@ona-domain/keepsake-designs';
+import { KeepsakePurchasesService } from './keepsake-purchases.service';
+import { PaymentProviders } from '@shared/payments/payment-providers';
+import { KeepsakePhotosService } from './keepsake-photos.service';
+import { assertGuestsKept } from './utils/keepsake-errors';
+import { renderKeepsake } from './template/render-keepsake';
 import {
   keepsakeContent,
   type KeepsakeOptions,
 } from './utils/keepsake-content';
 import { TimeHelpers } from '@utils/functions/time-utils';
+import { Constants } from '@utils/constants/constants';
 
 export const KEEPSAKE_JOBS = {
   make: 'keepsake:make',
@@ -48,12 +58,11 @@ const keepsakeNotFound = () =>
     message: "We couldn't find that keepsake.",
   });
 
-const keepsakeUnavailable = () =>
-  new GoneException({
-    code: 'KEEPSAKE_UNAVAILABLE',
-    message:
-      "This wedding's guest details have been deleted, so the keepsake can't be made any more.",
-  });
+const DESIGN_NAMES: Record<KeepsakeDesign, string> = {
+  classic: 'Classic',
+  heirloom: 'Heirloom',
+  signature: 'Signature',
+};
 
 /**
  * The guest book keepsake (DESIGN §19.15): a PDF of who came, their notes and
@@ -72,8 +81,12 @@ export class KeepsakesService implements OnModuleInit {
     private readonly redis: RedisService,
     private readonly storage: FileStorage,
     private readonly pdf: PdfRenderer,
+    private readonly photos: KeepsakePhotosService,
     private readonly email: EmailService,
+    private readonly payments: PaymentProviders,
+    private readonly purchases: KeepsakePurchasesService,
     private readonly logger: LoggerService,
+    private readonly config: CustomConfigService,
   ) {}
 
   onModuleInit() {
@@ -94,11 +107,23 @@ export class KeepsakesService implements OnModuleInit {
   async request(userId: string, weddingId: string, dto: CreateKeepsakeDto) {
     await this.policy.wedding(userId, weddingId, 'keepsake', { read: true });
     await this.assertGuestsKept(weddingId);
-    if (!(await this.entitlements.canMakeKeepsake(weddingId))) {
-      throw new ForbiddenException({
-        code: 'UPGRADE_REQUIRED',
-        message: 'The guest book keepsake isn’t included in your plan.',
-      });
+    const design = dto.design ?? 'classic';
+    if (
+      !(await this.entitlements.canMakeKeepsake(weddingId, design)) &&
+      // Paid but not yet confirmed? Ask the provider once before refusing.
+      !(
+        (await this.purchases.recheckPending(weddingId)) &&
+        (await this.entitlements.canMakeKeepsake(weddingId, design))
+      )
+    ) {
+      throw new HttpException(
+        {
+          code: 'KEEPSAKE_LOCKED',
+          message: `Unlock ${DESIGN_NAMES[design]} to make this design.`,
+          field: 'design',
+        },
+        HttpStatus.PAYMENT_REQUIRED,
+      );
     }
 
     const found = await this.db.invitation.findMany({
@@ -123,9 +148,20 @@ export class KeepsakesService implements OnModuleInit {
       );
     }
 
+    if (dto.photoId) {
+      if (design !== 'signature') {
+        throw validationFailed(
+          'photoId',
+          'Only the Signature design uses a cover photo.',
+        );
+      }
+      await this.photos.assertCurrent(weddingId, dto.photoId);
+    }
+
     await this.countAgainstLimit(weddingId);
 
     const options: KeepsakeOptions = {
+      design,
       invitationIds: dto.invitationIds,
       lookFromInvitationId: dto.lookFromInvitationId,
       include: {
@@ -135,6 +171,8 @@ export class KeepsakesService implements OnModuleInit {
         details: dto.include.details,
       },
       coverMessage: dto.coverMessage,
+      noteNames: dto.noteNames ?? 'first',
+      photoId: dto.photoId,
       size: dto.size,
     };
     const keepsake = await this.db.$transaction(async (tx) => {
@@ -156,6 +194,7 @@ export class KeepsakesService implements OnModuleInit {
             invitations: options.invitationIds.length,
             include: options.include,
             size: options.size,
+            design,
           },
         },
       });
@@ -170,6 +209,23 @@ export class KeepsakesService implements OnModuleInit {
     return this.toEntity(
       await this.db.keepsake.findUniqueOrThrow({ where: { id: keepsake.id } }),
     );
+  }
+
+  /** What the wedding has unlocked and what the rest cost, for the paywall. */
+  async entitlement(userId: string, weddingId: string) {
+    await this.policy.wedding(userId, weddingId, 'keepsake', { read: true });
+    // A payment whose webhook never came and whose buyer never came back.
+    await this.purchases.recheckPending(weddingId);
+    const { currency, designs } =
+      await this.entitlements.keepsakeEntitlement(weddingId);
+    return sanitizeToClass(KeepsakeEntitlementEntity, {
+      currency,
+      checkoutAvailable: await this.payments.canCharge(currency),
+      designs: designs.map((d) => ({
+        ...d,
+        storeProductId: storeProductId(d.design),
+      })),
+    });
   }
 
   async status(userId: string, weddingId: string, jobId: string) {
@@ -212,8 +268,13 @@ export class KeepsakesService implements OnModuleInit {
         keepsake.weddingId,
         options,
       );
-      const { pdf, pages } = await this.pdf.render(keepsakePage(content));
-      fileKey = `keepsake-${randomToken()}.pdf`;
+      // The photo the couple chose, in the print HTML (the pattern page if it
+      // has gone missing).
+      if (options.design === 'signature' && options.photoId) {
+        content.coverPhoto = await this.photos.printCopy(keepsake.weddingId);
+      }
+      const { pdf, pages } = await this.pdf.render(renderKeepsake(content));
+      fileKey = `keepsake-pdf-${randomToken()}.pdf`;
       await this.storage.put(fileKey, pdf, { contentType: 'application/pdf' });
       const expiresAt = new Date(
         Date.now() + TimeHelpers.hoursToMs(KEEPSAKE_DOWNLOAD_HOURS),
@@ -223,6 +284,7 @@ export class KeepsakesService implements OnModuleInit {
         data: {
           status: 'ready',
           fileKey,
+          shareCode: randomToken(),
           pages,
           bytes: pdf.length,
           expiresAt,
@@ -270,6 +332,7 @@ export class KeepsakesService implements OnModuleInit {
       select: { id: true },
     });
     await this.forget(rows.map(({ id }) => id));
+    await this.photos.forgetWedding(weddingId);
   }
 
   private async forget(ids: string[]) {
@@ -284,11 +347,8 @@ export class KeepsakesService implements OnModuleInit {
     }
   }
 
-  private async assertGuestsKept(weddingId: string) {
-    const purged = await this.db.wedding.count({
-      where: { id: weddingId, guestSummary: { not: Prisma.DbNull } },
-    });
-    if (purged) throw keepsakeUnavailable();
+  private assertGuestsKept(weddingId: string) {
+    return assertGuestsKept(this.db, weddingId);
   }
 
   /** `KEEPSAKES_PER_DAY` per wedding, counted in Redis (fails closed). */
@@ -348,7 +408,7 @@ export class KeepsakesService implements OnModuleInit {
         text: [
           `Here's the guest book keepsake for ${couple}: who came, their notes and the songs they asked for.`,
           '',
-          `Ona doesn't keep it: the download link in the app stops working in ${KEEPSAKE_DOWNLOAD_HOURS} hours. Save this copy somewhere safe.`,
+          `${Constants.APP_NAME} doesn't keep it: the download link in the app stops working in ${KEEPSAKE_DOWNLOAD_HOURS} hours. Save this copy somewhere safe.`,
         ].join('\n'),
         attachments: [
           {
@@ -380,6 +440,8 @@ export class KeepsakesService implements OnModuleInit {
     return sanitizeToClass(KeepsakeEntity, {
       jobId: keepsake.id,
       status: keepsake.status,
+      design:
+        (keepsake.options as { design?: KeepsakeDesign }).design ?? 'classic',
       pages: keepsake.pages,
       bytes: keepsake.bytes,
       downloadUrl: live
@@ -388,10 +450,62 @@ export class KeepsakesService implements OnModuleInit {
             filename: fileName(wedding),
           })
         : null,
+      shareUrl:
+        live && keepsake.shareCode
+          ? `${this.config.env.appBaseUrl}/d/${keepsake.shareCode}`
+          : null,
       expiresAt: keepsake.expiresAt,
     });
   }
+
+  /**
+   * The public side of the share link: the code is the credential. A fresh
+   * signed download link, short-lived, and nothing about the wedding.
+   */
+  async resolveShare(code: string, now = new Date()) {
+    const keepsake = SHARE_CODE.test(code)
+      ? await this.db.keepsake.findUnique({ where: { shareCode: code } })
+      : null;
+    if (!keepsake) {
+      throw new NotFoundException({
+        code: 'NOT_FOUND',
+        message: "This link isn't valid.",
+      });
+    }
+    if (
+      keepsake.status !== 'ready' ||
+      !keepsake.fileKey ||
+      !keepsake.expiresAt ||
+      keepsake.expiresAt <= now
+    ) {
+      throw new GoneException({
+        code: 'KEEPSAKE_EXPIRED',
+        message: 'This copy has expired. Ask the couple to make it again.',
+      });
+    }
+    const wedding = await this.db.wedding.findUniqueOrThrow({
+      where: { id: keepsake.weddingId },
+      select: { nameA: true, nameB: true },
+    });
+    const filename = fileName(wedding);
+    const linkEnds = new Date(
+      Math.min(
+        keepsake.expiresAt.getTime(),
+        now.getTime() + TimeHelpers.minuteToMs(10),
+      ),
+    );
+    return {
+      url: await this.storage.downloadUrl(keepsake.fileKey, {
+        expiresAt: linkEnds,
+        filename,
+      }),
+      filename,
+      expiresAt: keepsake.expiresAt,
+    };
+  }
 }
+
+const SHARE_CODE = /^[A-Za-z0-9_-]{24}$/;
 
 function fileName(wedding: { nameA: string; nameB: string }): string {
   const slug = `${wedding.nameA}-${wedding.nameB}`

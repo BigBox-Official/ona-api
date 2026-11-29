@@ -1,11 +1,12 @@
 import { html, raw } from './html';
+import { Constants } from '@utils/constants/constants';
 
 // Ona's own woven strips: the page has no couple to borrow a look from.
 const MARK = raw(
   '<span class="mark" aria-hidden="true"><i style="background:#B4532A"></i><i style="background:#1F1B16"></i><i style="background:#D9A441"></i><i style="background:#E9DFCC"></i><i style="background:#7A8B6F"></i></span>',
 );
 const BRAND = raw(
-  '<span class="brand"><span class="mark small" aria-hidden="true"><i style="background:#B4532A"></i><i style="background:#1F1B16"></i><i style="background:#D9A441"></i></span>Ona</span>',
+  `<span class="brand"><span class="mark small" aria-hidden="true"><i style="background:#B4532A"></i><i style="background:#1F1B16"></i><i style="background:#D9A441"></i></span>${Constants.APP_NAME}</span>`,
 );
 
 /**
@@ -24,7 +25,7 @@ export function statusPage(title: string, message: string): string {
         <meta name="referrer" content="no-referrer" />
         <meta name="robots" content="noindex, nofollow" />
         <meta name="color-scheme" content="light" />
-        <title>${title} · Ona</title>
+        <title>${title} · ${Constants.APP_NAME}</title>
         <style>
           body {
             margin: 0;
@@ -139,13 +140,13 @@ export function helperInvitePage(options: {
         <title>${title}</title>
         <meta name="description" content="${description}" />
         <meta property="og:type" content="website" />
-        <meta property="og:site_name" content="Ona" />
+        <meta property="og:site_name" content="${Constants.APP_NAME}" />
         <meta property="og:title" content="${title}" />
         <meta property="og:description" content="${description}" />
         <meta http-equiv="refresh" content="0;url=${appUrl}" />
       </head>
       <body>
-        <p><a href="${appUrl}">Continue to Ona</a></p>
+        <p><a href="${appUrl}">Continue to ${Constants.APP_NAME}</a></p>
       </body>
     </html>`.value
   );

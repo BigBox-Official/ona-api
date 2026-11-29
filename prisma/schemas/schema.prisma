@@ -380,6 +380,8 @@ model Wedding {
   duplicateDismissals DuplicateDismissal[]
   auditLogs           AuditLog[]
   keepsakes           Keepsake[]
+  keepsakePurchases   KeepsakePurchase[]
+  keepsakePhoto       KeepsakePhoto?
   noticeLogs          NoticeLog[]
 
   @@unique([createdById, clientDraftId])
@@ -817,6 +819,8 @@ enum AuditAction {
   account_export
   /// A guest book keepsake PDF was requested (names, notes and songs).
   keepsake
+  /// The couple's keepsake cover photo was uploaded or removed (never the file).
+  keepsake_photo
   /// Something a platform admin did or looked at: `meta.operation` says what
   /// ("user.suspended", "wedding.guests_viewed"…), with the target's id.
   admin
@@ -918,6 +922,9 @@ model Keepsake {
   bytes             Int?
   /// Where the file is in FileStorage; null once deleted.
   fileKey           String?        @map("file_key")
+  /// The opaque code in the shareable link (`APP_BASE_URL/d/{code}`), made when
+  /// the file is ready. Dead once the file is.
+  shareCode         String?        @unique @map("share_code")
   /// When the download stops working and the file is deleted.
   expiresAt         DateTime?      @map("expires_at") @db.Timestamptz(3)
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -928,4 +935,305 @@ model Keepsake {
   @@index([weddingId, createdAt])
   @@index([status, expiresAt])
   @@map("keepsakes")
+}
+
+/// The guest book keepsake's designs. Each is unlocked on its own: buying one
+/// never unlocks another.
+enum KeepsakeDesign {
+  classic
+  heirloom
+  signature
+
+  @@map("keepsake_design")
+}
+
+enum PurchaseProvider {
+  apple
+  google
+  paystack
+  stripe
+  flutterwave
+  /// Granted by a platform admin (support, a gift, testing): no payment.
+  admin
+
+  @@map("purchase_provider")
+}
+
+enum PurchaseStatus {
+  /// A checkout was started (Paystack, Stripe) and isn't paid yet: it unlocks
+  /// nothing. The amount and currency are what the payment must match.
+  pending
+  paid
+  /// Refunded or revoked: the design is locked again.
+  refunded
+
+  @@map("purchase_status")
+}
+
+/// Money that moved (or was asked for) through a payment provider or a store:
+/// one row per checkout. It knows nothing about what was bought; a product
+/// table (`KeepsakePurchase`) points at it. Admin grants are not transactions.
+/// Its status changes (pending, paid, refunded), so it is a ledger row, not a log.
+model PaymentTransaction {
+  id          String           @id @default(uuid()) @db.Uuid
+  provider    PurchaseProvider
+  /// Our reference (`ona_…`; a store purchase is `apple:…` or `google:…`).
+  /// Unique, so a retried webhook adds nothing twice. The API calls it `reference`.
+  reference   String           @unique
+  /// The provider's own id for the payment, saved when it settles (Flutterwave:
+  /// its `flw_ref`, which its refund notifications call `FlwRef`; Paystack: its
+  /// transaction id). Null while pending and for providers that don't need it.
+  providerRef String?          @map("provider_ref")
+  /// Integer minor units, with the ISO currency code.
+  amount      Int
+  currency    String
+  status      PurchaseStatus   @default(pending)
+  /// Who paid. An id, not a relation, so it outlives the account like
+  /// AuditLog.actorUserId.
+  buyerUserId String           @map("buyer_user_id") @db.Uuid
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When it became paid (null while pending).
+  paidAt      DateTime?        @map("paid_at") @db.Timestamptz(3)
+  /// When it was refunded in full (whoever started it: the provider's dashboard,
+  /// a store, an admin). Null before that, and for rows refunded before 24 Nov
+  /// 2026. Partial refunds don't set it. Who and why is in the audit log.
+  refundedAt  DateTime?        @map("refunded_at") @db.Timestamptz(3)
+
+  keepsakePurchase KeepsakePurchase?
+  refunds          TransactionRefund[]
+  refundRequests   TransactionRefundRequest[]
+
+  @@index([provider, providerRef])
+  @@index([status, createdAt])
+  @@map("transactions")
+}
+
+/// A refund the provider says went through, in minor units. Keyed by the
+/// provider's own refund id, so a notification that arrives twice counts once.
+/// Their total is what has been given back; a transaction is `refunded` when it
+/// reaches the price. Refunds still in progress aren't recorded here.
+model TransactionRefund {
+  id               String   @id @default(uuid()) @db.Uuid
+  transactionId    String   @map("transaction_id") @db.Uuid
+  providerRefundId String   @map("provider_refund_id")
+  amount           Int
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  transaction PaymentTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@unique([transactionId, providerRefundId])
+  @@map("transaction_refunds")
+}
+
+/// A refund an admin asked the provider for, until the provider's notification
+/// settles it. While one is waiting, a second admin (or a reload) can see that a
+/// refund is in flight and what is left to ask for. A request the provider never
+/// answers stops counting after a week (REFUND_REQUEST_EXPIRES_AFTER_DAYS).
+model TransactionRefundRequest {
+  id                String    @id @default(uuid()) @db.Uuid
+  transactionId     String    @map("transaction_id") @db.Uuid
+  amount            Int
+  /// The admin who asked. An id, not a relation, like AuditLog.actorUserId.
+  requestedByUserId String    @map("requested_by_user_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When it was settled; null while waiting for the provider.
+  resolvedAt        DateTime? @map("resolved_at") @db.Timestamptz(3)
+  /// `confirmed` (the provider says it went through), `failed` (it refused or
+  /// reversed it) or `superseded` (the purchase was locked another way).
+  resolution        String?
+
+  transaction PaymentTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId, resolvedAt])
+  @@map("transaction_refund_requests")
+}
+
+/// One design unlocked for a whole wedding (DESIGN §19.15). Designs are
+/// independent: a purchase unlocks only its own design. It was either paid
+/// for (`transactionId`) or given by an admin (`grantedByUserId`): exactly one
+/// of the two, enforced in the database. It unlocks the design once its
+/// transaction is paid (or it is a grant), until it is revoked or refunded.
+model KeepsakePurchase {
+  id              String         @id @default(uuid()) @db.Uuid
+  weddingId       String         @map("wedding_id") @db.Uuid
+  design          KeepsakeDesign
+  transactionId   String?        @unique @map("transaction_id") @db.Uuid
+  /// The admin who gave it. An id, not a relation, like buyerUserId.
+  grantedByUserId String?        @map("granted_by_user_id") @db.Uuid
+  /// When an admin took a grant back (a paid purchase locks through its transaction's refund).
+  revokedAt       DateTime?      @map("revoked_at") @db.Timestamptz(3)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  wedding     Wedding             @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+  transaction PaymentTransaction? @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([weddingId])
+  @@map("keepsake_purchases")
+}
+
+/// What a keepsake design costs in one currency, set by admins. A wedding is
+/// charged in its own currency (`Wedding.currency`). Zero means free. A design
+/// with no price in a currency isn't for sale there, except Classic, which is
+/// free until priced.
+/// Which checkout provider takes a currency, chosen by a platform admin. No row
+/// means the first configured provider that can charge in it. A purchase keeps
+/// the provider it was made with, so changing this only affects new checkouts.
+model PaymentCurrency {
+  /// ISO currency code, upper case.
+  currency  String           @id @db.Char(3)
+  provider  PurchaseProvider
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("payment_currencies")
+}
+
+model KeepsakePrice {
+  id        String         @id @default(uuid()) @db.Uuid
+  design    KeepsakeDesign
+  /// ISO currency code, upper case.
+  currency  String         @db.Char(3)
+  /// Integer minor units (kobo, cents).
+  amount    Int
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([design, currency])
+  @@map("keepsake_prices")
+}
+
+/// The cover photo for the Signature keepsake (DESIGN §19.15): one per wedding,
+/// and a new upload replaces it. Only the re-encoded copies are kept (every
+/// bit of metadata, GPS included, is stripped); the original is never stored.
+/// Private files in FileStorage, deleted with the guest data.
+model KeepsakePhoto {
+  id               String   @id @default(uuid()) @db.Uuid
+  weddingId        String   @unique @map("wedding_id") @db.Uuid
+  /// The copy embedded in the PDF (about 350 KB).
+  printKey         String   @map("print_key")
+  thumbnailKey     String   @map("thumbnail_key")
+  /// The uploaded photo's size, after turning it upright.
+  width            Int
+  height           Int
+  /// Under 1200 px wide: it may look soft in print.
+  lowRes           Boolean  @map("low_res")
+  /// An id, not a relation, like AuditLog.actorUserId.
+  uploadedByUserId String   @map("uploaded_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  wedding Wedding @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+
+  @@map("keepsake_photos")
+}
+
+// -----------------------------
+// SYSTEM NOTICES, MAINTENANCE, APP VERSIONS (DESIGN §19.23)
+// -----------------------------
+
+enum NoticeKind {
+  info
+  good
+  heads
+  important
+
+  @@map("notice_kind")
+}
+
+/// How a client lets a person put a notice away: never, for good, or for a while.
+enum NoticeDismiss {
+  never
+  forever
+  snooze
+
+  @@map("notice_dismiss")
+}
+
+/// A message an Ona admin shows in the apps and the web app. Plain text only:
+/// stored as typed and rendered as text. Created and updated by an id, not a
+/// relation, so it outlives the admin's account.
+model Notice {
+  id           String        @id @default(uuid()) @db.Uuid
+  kind         NoticeKind
+  title        String
+  body         String
+  linkLabel    String?       @map("link_label")
+  /// `app:keepsake`, `app:notifications`, `app:account`, `app:help` or an https URL.
+  linkTo       String?       @map("link_to")
+  platforms    Platform[]
+  /// Also shown on signed-out screens.
+  beforeSignIn Boolean       @default(false) @map("before_sign_in")
+  /// x.y.z: only for app builds older than this.
+  belowVersion String?       @map("below_version")
+  dismiss      NoticeDismiss
+  snoozeHours  Int?          @map("snooze_hours")
+  startsAt     DateTime      @map("starts_at") @db.Timestamptz
+  endsAt       DateTime?     @map("ends_at") @db.Timestamptz
+  active       Boolean       @default(true)
+  /// Starts at 1; "show again" adds one, so people who dismissed it see it again.
+  version      Int           @default(1)
+  createdById  String?       @map("created_by_id") @db.Uuid
+  updatedById  String?       @map("updated_by_id") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([active, startsAt])
+  @@map("notices")
+}
+
+/// What each phone platform's latest and oldest allowed build is. One row per
+/// platform (`ios`, `android`); the web has none. The store link comes from config.
+model AppVersion {
+  platform    Platform @id
+  latest      String
+  required    String
+  notes       String[]
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("app_versions")
+}
+
+/// The one maintenance switch (`id` is always 1). Read on every request, so it is
+/// cached in memory and Redis; this row is the source.
+model Maintenance {
+  id          Int      @id @default(1)
+  on          Boolean  @default(false) @map("is_on")
+  message     String?
+  /// Free text ("about 20 minutes"), not a timestamp.
+  until       String?
+  changedById String?  @map("changed_by_id") @db.Uuid
+  changedAt   DateTime @default(now()) @map("changed_at") @db.Timestamptz
+
+  @@map("maintenance")
+}
+
+enum ContactStatus {
+  new
+  read
+  done
+
+  @@map("contact_status")
+}
+
+/// A message from the website's contact form. Kept for the admin portal; the
+/// sender is a stranger, so this is never linked to an account.
+model ContactMessage {
+  id              String        @id @default(uuid()) @db.Uuid
+  /// One of the DTO's `CONTACT_TOPICS`: text, so a new topic needs no migration.
+  topic           String
+  name            String
+  email           String
+  /// Only kept as text; never fetched.
+  weddingLink     String?       @map("wedding_link")
+  message         String
+  /// reCAPTCHA v3's score; null where the check was skipped (development).
+  recaptchaScore  Float?        @map("recaptcha_score")
+  status          ContactStatus @default(new)
+  handledByUserId String?       @map("handled_by_user_id") @db.Uuid
+  handledAt       DateTime?     @map("handled_at") @db.Timestamptz(3)
+  /// Set once the email to the team went out; null means it didn't (the row
+  /// is the record).
+  emailedAt       DateTime?     @map("emailed_at") @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@map("contact_messages")
 }

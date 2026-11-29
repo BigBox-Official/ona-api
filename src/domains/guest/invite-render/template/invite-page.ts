@@ -44,6 +44,7 @@ import {
   WEAVE_BAND,
   WEAVE_COVER,
 } from './icons';
+import { Constants } from '@utils/constants/constants';
 
 export type InvitePageModel = Pick<
   GuestPage,
@@ -116,7 +117,7 @@ function head(model: InvitePageModel, title: string, description: string) {
     <title>${title}</title>
     <meta name="description" content="${description}" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Ona" />
+    <meta property="og:site_name" content="${Constants.APP_NAME}" />
     <meta property="og:title" content="${title}" />
     <meta property="og:description" content="${description}" />
     <meta name="twitter:card" content="summary" />
@@ -380,7 +381,7 @@ function asoebiSection(content: InvitationContent, index: number) {
     'aso',
     index,
     KICKER.asoebi,
-    'Aso-ebi',
+    aso.title?.trim() || 'Aso-ebi',
     'Wear the family colours',
     'Optional, and very much appreciated',
     html`<div class="list">

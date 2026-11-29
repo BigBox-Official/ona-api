@@ -95,8 +95,6 @@ export class PaystackBankDirectory extends BankDirectory {
   }
 
   private async get<T>(path: string, params: URLSearchParams) {
-    console.log(`${BASE_URL}${path}?${params}`);
-    console.log(`Bearer ${this.secretKey}`);
     const response = await fetch(`${BASE_URL}${path}?${params}`, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: {

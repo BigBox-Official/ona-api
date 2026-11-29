@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
+import { AppConfigModule } from './app-config/app-config.module';
 import { AuthModule } from './auth/auth.module';
 import { BanksModule } from './banks/banks.module';
+import { ContactModule } from './contact/contact.module';
 import { FilesModule } from './files/files.module';
 import { HealthModule } from './health/health.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
@@ -18,7 +20,9 @@ export const ACCOUNT_MODULES = [HealthModule, UsersModule];
 export const GLOBAL_MODULES = [
   ...ACCOUNT_MODULES,
   AuthModule,
+  AppConfigModule,
   BanksModule,
+  ContactModule,
   FilesModule,
   NotificationsModule,
   MaintenanceModule,

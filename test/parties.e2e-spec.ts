@@ -174,6 +174,10 @@ describe('Guest book (e2e)', () => {
       });
       expect(party.invitations[0].token).toMatch(TOKEN);
       expect(party).not.toHaveProperty('searchText');
+      // The personal link comes ready to share: clients never build guest URLs.
+      expect(party.invitations[0].url).toBe(
+        `http://localhost:3000/i/tolu-marco/p/${party.invitations[0].token}`,
+      );
 
       const { data: activity } = await activityOf(party.id);
       expect(activity).toMatchObject([
@@ -534,6 +538,119 @@ describe('Guest book (e2e)', () => {
         field: 'cursor',
         message: 'That page link has expired. Start again from the top.',
       });
+    });
+
+    it('sorts by latest reply or last opened, and either way round', async () => {
+      const day = (n: number) => new Date(`2026-11-0${n}T10:00:00Z`);
+      const ids: Record<string, string> = {};
+      for (const name of ['Ada', 'Bola', 'Chioma', 'Dayo', 'Emeka']) {
+        ids[name] = (await addParty({ name, invitationIds: [trad, white] }))
+          .id as string;
+      }
+      await setRecord(ids.Ada, trad, { repliedAt: day(1) });
+      await setRecord(ids.Bola, trad, { repliedAt: day(3) });
+      await setRecord(ids.Chioma, trad, { repliedAt: day(2) });
+      // Emeka's reply on the white wedding is the newest of all.
+      await setRecord(ids.Emeka, white, { repliedAt: day(5) });
+      await setRecord(ids.Ada, white, { repliedAt: day(0 + 1) });
+      await setRecord(ids.Bola, white, { lastOpenedAt: day(4) });
+      await setRecord(ids.Ada, trad, { lastOpenedAt: day(2) });
+
+      const ordered = async (query: Body) =>
+        names((await listParties({ limit: 100, ...query })).data);
+
+      // Latest on any event; no reply at all (Dayo) comes last.
+      expect(await ordered({ sort: 'replied' })).toEqual([
+        'Emeka',
+        'Bola',
+        'Chioma',
+        'Ada',
+        'Dayo',
+      ]);
+      expect(await ordered({ sort: 'replied', order: 'asc' })).toEqual([
+        'Ada',
+        'Chioma',
+        'Bola',
+        'Emeka',
+        'Dayo',
+      ]);
+      // On one event: Emeka and Dayo have no reply there.
+      expect(
+        (await ordered({ sort: 'replied', invitation: trad })).slice(0, 3),
+      ).toEqual(['Bola', 'Chioma', 'Ada']);
+      expect((await ordered({ sort: 'opened' })).slice(0, 2)).toEqual([
+        'Bola',
+        'Ada',
+      ]);
+      // On the traditional invitation only Ada was opened.
+      expect((await ordered({ sort: 'opened', invitation: trad })).at(0)).toBe(
+        'Ada',
+      );
+
+      // Pages follow the same order, with no gaps or repeats.
+      for (const order of ['desc', 'asc']) {
+        const whole = await ordered({ sort: 'replied', order });
+        const seen: string[] = [];
+        let cursor: string | undefined;
+        do {
+          const page = await listParties({
+            sort: 'replied',
+            order,
+            limit: 2,
+            ...(cursor && { cursor }),
+          });
+          expect(page.pagination.total).toBe(5);
+          seen.push(...names(page.data));
+          cursor = page.pagination.nextCursor as string | undefined;
+        } while (cursor);
+        expect(seen).toEqual(whole);
+      }
+
+      // Name and added run backwards too.
+      expect(await ordered({ sort: 'name', order: 'desc' })).toEqual([
+        'Emeka',
+        'Dayo',
+        'Chioma',
+        'Bola',
+        'Ada',
+      ]);
+      expect(await ordered({ sort: 'added', order: 'asc' })).toEqual([
+        'Ada',
+        'Bola',
+        'Chioma',
+        'Dayo',
+        'Emeka',
+      ]);
+      const backwards = await listParties({
+        sort: 'name',
+        order: 'desc',
+        limit: 2,
+      });
+      expect(
+        names(
+          (
+            await listParties({
+              sort: 'name',
+              order: 'desc',
+              limit: 2,
+              cursor: backwards.pagination.nextCursor,
+            })
+          ).data,
+        ),
+      ).toEqual(['Chioma', 'Bola']);
+
+      await ctx
+        .http()
+        .get(partiesOf())
+        .query({ order: 'sideways' })
+        .set(owner.auth)
+        .expect(422);
+      await ctx
+        .http()
+        .get(partiesOf())
+        .query({ sort: 'replied', cursor: 'nonsense' })
+        .set(owner.auth)
+        .expect(422);
     });
 
     it("hides a deleted invitation's records", async () => {
@@ -1122,6 +1239,82 @@ describe('Guest book (e2e)', () => {
         field: 'phone',
         message: 'Add the country code, like +234.',
       });
+    });
+
+    it('checks rows before importing, adding nothing', async () => {
+      const existing = await addParty({
+        name: 'Already here',
+        phone: GUEST_PHONE,
+        email: 'here@example.com',
+      });
+      const check = (body: Body, as = owner) =>
+        ctx.http().post(`${partiesOf()}/import/check`).set(as.auth).send(body);
+
+      const res = await check({
+        rows: [
+          { name: 'Fresh', phone: '0803 111 2222' },
+          { phone: '+2348031112222' },
+          { email: 'Here@Example.com' },
+          { name: 'Same number', phone: '08031234567' },
+          { name: 'Bad email', email: 'nope' },
+          { name: 'Short', phone: '0803 222' },
+          { name: '', plusOnes: 3 },
+        ],
+        defaults: { assumeCountry: 'NG' },
+      }).expect(200);
+      expect(res.body.data.results).toEqual([
+        { row: 0, outcome: 'ok' },
+        { row: 1, outcome: 'ok' },
+        {
+          row: 2,
+          outcome: 'duplicate',
+          partyId: existing.id,
+          partyName: 'Already here',
+        },
+        {
+          row: 3,
+          outcome: 'duplicate',
+          partyId: existing.id,
+          partyName: 'Already here',
+        },
+        {
+          row: 4,
+          outcome: 'needs-fix',
+          field: 'email',
+          message: 'Check the email address, like ada@example.com.',
+        },
+        {
+          row: 5,
+          outcome: 'needs-fix',
+          field: 'phone',
+          message: 'This number looks too short. Check it and try again.',
+        },
+        { row: 6, outcome: 'ok' },
+      ]);
+      expect((await listParties()).pagination.total).toBe(1);
+
+      // The import says the same about the same rows.
+      const imported = await importGuests({
+        rows: [{ name: 'Same number', phone: '08031234567' }],
+        defaults: { assumeCountry: 'NG', invitationIds: [trad] },
+      }).expect(201);
+      expect(imported.body.data.results[0].outcome).toBe('duplicate');
+
+      // A helper who adds their own guests never learns who the couple has.
+      const contributor = await addMember('contributor', CONTRIBUTOR_PHONE);
+      await ctx.db.weddingMember.updateMany({
+        where: { weddingId, userId: contributor.userId },
+        data: { allowedInvitationIds: [trad] },
+      });
+      const theirs = await check(
+        { rows: [{ name: 'Same number', phone: GUEST_PHONE }] },
+        contributor,
+      ).expect(200);
+      expect(theirs.body.data.results).toEqual([{ row: 0, outcome: 'ok' }]);
+
+      await check({ rows: [] }).expect(422);
+      const stranger = await signInWithPhone(ctx, '+2348039990001');
+      await check({ rows: [{ name: 'X' }] }, stranger).expect(404);
     });
 
     it('adds nothing twice when the app retries an import', async () => {

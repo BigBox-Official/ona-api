@@ -19,6 +19,7 @@ import {
 } from '@domains/global/notifications/utils/recipients';
 import { fullDate } from '@domains/guest/invite-render/template/format';
 import { TimeHelpers } from '@utils/functions/time-utils';
+import { Constants } from '@utils/constants/constants';
 
 const REMINDER_DAYS = [30, 7] as const;
 /**
@@ -198,7 +199,7 @@ export class RetentionService {
           to: host.user?.email as string,
           subject: `Your guest list for ${couple}`,
           text: [
-            `As set in Privacy & data, the guest details for ${couple} have now been deleted from Ona.`,
+            `As set in Privacy & data, the guest details for ${couple} have now been deleted from ${Constants.APP_NAME}.`,
             'Your full guest list is attached. It includes phone numbers, so keep it somewhere safe.',
             '',
             `${this.config.env.appBaseUrl}/weddings/${weddingId}`,

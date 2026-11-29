@@ -22,3 +22,16 @@ export class AdminGuestFilterDto extends AdminSearchListDto {
   @IsBoolean()
   includeRemoved?: boolean;
 }
+
+export class AdminGuestListFilterDto extends AdminGuestFilterDto {
+  @ApiPropertyOptional({
+    description:
+      'Send true on the request that opens the guest list (the "Show the guest list" press). It always writes an audit entry, even inside the 15-minute window. It can only add entries, never skip them.',
+  })
+  @IsOptional()
+  @Transform(
+    ({ value }: { value: unknown }) => value === true || value === 'true',
+  )
+  @IsBoolean()
+  opened?: boolean;
+}

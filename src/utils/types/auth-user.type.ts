@@ -5,6 +5,8 @@ export type AuthUser = {
   id: string;
   sessionId: string;
   role: UserRole;
+  /** Signed in to an account that's deleted but not yet purged: it can only restore or sign out. */
+  pendingDeletion?: true;
 };
 
 export type CurrentUserType = AuthUser;
@@ -17,4 +19,6 @@ export type AccessTokenPayload = {
   sub: string;
   sid: string;
   role: UserRole;
+  /** Set while the account is deleted; dropped when the token is next issued after a restore. */
+  pd?: true;
 };

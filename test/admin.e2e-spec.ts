@@ -449,11 +449,155 @@ describe('Platform admin (e2e)', () => {
       await get(`/weddings/${weddingId}/parties?search=chidi`).expect(200);
       const logs = await adminLogs('wedding.guests_viewed');
       expect(logs.map((log) => log.meta)).toEqual([
-        expect.objectContaining({ weddingId, parties: 1, searched: true }),
-        expect.objectContaining({ weddingId, parties: 1, searched: false }),
+        expect.objectContaining({
+          weddingId,
+          total: 1,
+          searched: true,
+          limit: 25,
+        }),
+        expect.objectContaining({
+          weddingId,
+          total: 1,
+          searched: false,
+          limit: 25,
+        }),
       ]);
       // The search term itself is never logged: it can be a guest's name.
       expect(JSON.stringify(logs)).not.toContain('chidi');
+    });
+
+    describe('numbered pages and the one-entry-per-look audit', () => {
+      const guestsPath = () => `/weddings/${weddingId}/parties`;
+
+      async function addGuests(count: number) {
+        for (let i = 0; i < count; i++) {
+          await addGuest({
+            name: `Guest ${i}`,
+            phone: null,
+            email: null,
+            members: [{ name: `Person ${i}` }],
+          });
+        }
+      }
+
+      it('page 1 equals the default, page 2 equals following nextCursor, pageCount is right', async () => {
+        await addGuests(5);
+        const plain = await get(`${guestsPath()}?limit=2`).expect(200);
+        const one = await get(`${guestsPath()}?limit=2&page=1`).expect(200);
+        expect(one.body.data).toEqual(plain.body.data);
+        expect(one.body.pagination).toMatchObject({
+          page: 1,
+          pageCount: 3,
+          total: 5,
+        });
+        const viaCursor = await get(
+          `${guestsPath()}?limit=2&cursor=${plain.body.pagination.nextCursor}`,
+        ).expect(200);
+        const two = await get(`${guestsPath()}?limit=2&page=2`).expect(200);
+        expect(two.body.data).toEqual(viaCursor.body.data);
+        expect(two.body.pagination.page).toBe(2);
+        expect(viaCursor.body.pagination.page).toBeUndefined();
+      });
+
+      it('a page past the end is empty with the real total', async () => {
+        await addGuests(3);
+        const res = await get(`${guestsPath()}?limit=2&page=9`).expect(200);
+        expect(res.body.data).toEqual([]);
+        expect(res.body.pagination).toMatchObject({ total: 3, pageCount: 2 });
+      });
+
+      it('refuses page with cursor, and pages too far down', async () => {
+        const both = await get(`${guestsPath()}?page=2&cursor=abc`).expect(422);
+        expect(both.body).toMatchObject({
+          code: 'VALIDATION_FAILED',
+          field: 'page',
+        });
+        const far = await get(`${guestsPath()}?page=101&limit=100`).expect(200);
+        expect(far.body.data).toEqual([]);
+        const tooFar = await get(`${guestsPath()}?page=102&limit=100`).expect(
+          422,
+        );
+        expect(tooFar.body.field).toBe('page');
+        await get('/users?page=0').expect(422);
+      });
+
+      it('pageCount is at least 1, and counts whole pages', async () => {
+        const empty = await get(`${guestsPath()}?limit=25`).expect(200);
+        expect(empty.body.pagination.pageCount).toBe(1);
+        await addGuests(2);
+        const exact = await get(`${guestsPath()}?limit=2`).expect(200);
+        expect(exact.body.pagination.pageCount).toBe(1);
+        await addGuests(1);
+        const over = await get(`${guestsPath()}?limit=2`).expect(200);
+        expect(over.body.pagination.pageCount).toBe(2);
+      });
+
+      it('numbered pages work on the other admin lists', async () => {
+        await get('/users?limit=1&page=2').expect(200);
+        await get('/weddings?limit=1&page=1').expect(200);
+        await get('/keepsakes?limit=1&page=1').expect(200);
+        const logs = await get('/audit-logs?limit=1&page=1').expect(200);
+        expect(logs.body.pagination.page).toBe(1);
+      });
+
+      it('logs one entry for a look, not one per page or page size', async () => {
+        await addGuests(3);
+        await get(`${guestsPath()}?limit=1`).expect(200);
+        await get(`${guestsPath()}?limit=1&page=2`).expect(200);
+        await get(`${guestsPath()}?limit=2&page=2`).expect(200);
+        const logs = await adminLogs('wedding.guests_viewed');
+        expect(logs).toHaveLength(1);
+        expect(logs[0].meta).toMatchObject({
+          total: 3,
+          searched: false,
+          includeRemoved: false,
+          limit: 1,
+        });
+      });
+
+      it('logs every search, never with the term', async () => {
+        await addGuest({ name: 'Ada', members: [{ name: 'Ada' }] });
+        await get(`${guestsPath()}?search=ada`).expect(200);
+        await get(`${guestsPath()}?search=bola`).expect(200);
+        const logs = await adminLogs('wedding.guests_viewed');
+        expect(logs).toHaveLength(2);
+        expect(JSON.stringify(logs)).not.toMatch(/ada|bola/i);
+      });
+
+      it('logs again when includeRemoved changes, and for opened=true', async () => {
+        await get(guestsPath()).expect(200);
+        await get(`${guestsPath()}?includeRemoved=true`).expect(200);
+        await get(`${guestsPath()}?includeRemoved=true`).expect(200);
+        expect(await adminLogs('wedding.guests_viewed')).toHaveLength(2);
+        await get(`${guestsPath()}?opened=true`).expect(200);
+        await get(`${guestsPath()}?opened=true`).expect(200);
+        expect(await adminLogs('wedding.guests_viewed')).toHaveLength(4);
+      });
+
+      it('logs again once the window has lapsed', async () => {
+        await get(guestsPath()).expect(200);
+        const keys = await ctx.redis.keys('*admin:guests-look:*');
+        expect(keys).toHaveLength(1);
+        await ctx.redis.del(keys[0].replace(/^ona:/, ''));
+        await get(guestsPath()).expect(200);
+        expect(await adminLogs('wedding.guests_viewed')).toHaveLength(2);
+      });
+
+      it("another admin's look doesn't suppress this admin's entry", async () => {
+        const other = await signInAsAdmin(OTHER_ADMIN_PHONE);
+        await get(guestsPath(), other).expect(200);
+        await get(guestsPath()).expect(200);
+        expect(await adminLogs('wedding.guests_viewed')).toHaveLength(2);
+      });
+
+      it('still logs when Redis is down', async () => {
+        const set = vi
+          .spyOn(ctx.redis, 'set')
+          .mockRejectedValueOnce(new Error('down'));
+        await get(guestsPath()).expect(200);
+        set.mockRestore();
+        expect(await adminLogs('wedding.guests_viewed')).toHaveLength(1);
+      });
     });
 
     it('suspends a wedding: guest links 404, hosts read-only, until lifted', async () => {

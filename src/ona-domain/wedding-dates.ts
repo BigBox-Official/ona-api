@@ -105,3 +105,19 @@ export function purgeDate(
   const last = [...(eventDates as string[])].sort().at(-1) as string;
   return addMonths(last, RETENTION_MONTHS[retention]);
 }
+
+/**
+ * The guest book keepsake is ready to make from the day after the last event
+ * (where it happens) until the guests are deleted. Never while an event has no
+ * date: it may still happen. The caller checks the purge.
+ */
+export function keepsakeReady(
+  events: readonly EventDate[],
+  now = new Date(),
+): boolean {
+  if (!events.length || events.some((e) => e.date === null)) return false;
+  const last = [...events].sort((a, b) =>
+    (a.date as string).localeCompare(b.date as string),
+  )[events.length - 1];
+  return eventHasPassed(last, now);
+}

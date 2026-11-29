@@ -124,7 +124,7 @@ export class SongRequestDto {
 
 /** How an open-link guest can be reached. One is enough. */
 export class GuestContactDto {
-  @GuestPhoneField()
+  @GuestPhoneField({ lenient: true })
   phone?: string | null;
 
   @ApiPropertyOptional({ type: String, maxLength: GUEST_REPLY_LIMITS.email })

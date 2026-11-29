@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { AppVersionGuard } from '@common/guards/platform-state/app-version.guard';
+import { MaintenanceGuard } from '@common/guards/platform-state/maintenance.guard';
 import { createObserveModule } from '@nestjs/observe';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { JwtAuthGuard } from '@common/guards/jwt-auth/jwt-auth.guard';
@@ -37,9 +39,12 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       useFactory: (config: CustomConfigService) => observeOptions(config.env),
     }),
   ],
-  // In order: rate limit first, then who you are, then what you may do. Every
+  // In order: maintenance and the app version first (they answer before anything
+  // else is looked at), then the rate limit, then who you are, then what you may do. Every
   // route needs a signed-in user unless it opts out with @Public().
   providers: [
+    { provide: APP_GUARD, useClass: MaintenanceGuard },
+    { provide: APP_GUARD, useClass: AppVersionGuard },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },

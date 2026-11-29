@@ -17,6 +17,11 @@ export interface ApiError {
   };
   /** Seconds until it can be tried again (ALREADY_REPLIED over the resend limit). */
   retryAfter?: number;
+  /** MAINTENANCE: free text such as "about 20 minutes". */
+  until?: string;
+  /** UPDATE_REQUIRED: the oldest build that still works, and where to get a newer one. */
+  required?: string;
+  storeUrl?: string;
 }
 
 /** What clients receive: the same `success` and `statusCode` as a success response. */

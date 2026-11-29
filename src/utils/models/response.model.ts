@@ -5,6 +5,15 @@ export class PaginationMeta {
   @ApiProperty() limit!: number;
   @ApiPropertyOptional() nextCursor?: string;
   @ApiProperty() hasNextPage!: boolean;
+  @ApiPropertyOptional({
+    description:
+      'The page returned. Left out when the request followed a cursor.',
+  })
+  page?: number;
+  @ApiPropertyOptional({
+    description: 'Pages in all, at least 1. Only on the admin lists.',
+  })
+  pageCount?: number;
 }
 
 export class BaseResponseDto<T = unknown> {

@@ -11,6 +11,14 @@ export interface RenderedPdf {
  */
 export abstract class PdfRenderer {
   abstract render(html: string): Promise<RenderedPdf>;
+  /**
+   * HTML in, PNG out, for a single card (the page is laid out at exactly
+   * `width` × `height` pixels, so its `100vw` / `100vh` fill the picture).
+   */
+  abstract renderImage(
+    html: string,
+    size: { width: number; height: number },
+  ): Promise<Buffer>;
 }
 
 /** Page objects in a PDF (`/Type /Page`, not `/Pages`). */

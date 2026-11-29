@@ -18,7 +18,9 @@ import { assertTrack } from '@domains/public/invitations/utils/invitation-look';
 import { PENDING } from '@domains/public/dashboard/services/dashboard-scope';
 import { foldForSearch } from '@ona-domain/guest-book';
 import { defaultContent } from '@ona-domain/invitation-content';
+import { can } from '@ona-domain/permissions';
 import {
+  keepsakeReady,
   purgeDate,
   weddingDates,
   weddingState,
@@ -195,6 +197,12 @@ export class WeddingsService {
         role: member.role,
         ...weddingDates(events(visible), now),
         state: weddingState(events(wedding.invitations), now),
+        keepsakeReady: this.keepsakeReady(
+          member.role,
+          wedding.guestSummary,
+          events(wedding.invitations),
+          now,
+        ),
         hidden: member.hiddenAt !== null,
         stat: stats.get(member.id),
       });
@@ -340,6 +348,7 @@ export class WeddingsService {
     return sanitizeToClass(WeddingDetailEntity, {
       ...rest,
       state,
+      keepsakeReady: this.keepsakeReady(member.role, rest.guestSummary, events),
       // Nothing left to delete once the purge has run.
       purgeAt: rest.guestSummary
         ? null
@@ -356,6 +365,21 @@ export class WeddingsService {
         return entity;
       }),
     });
+  }
+
+  /**
+   * The keepsake card on Home: the day after the last event until the guests
+   * are deleted, for the people who can make one.
+   */
+  private keepsakeReady(
+    role: WeddingMember['role'],
+    summary: Prisma.JsonValue,
+    events: { date: string | null; timezone: string }[],
+    now = new Date(),
+  ): boolean {
+    return (
+      can(role, 'keepsake') && summary === null && keepsakeReady(events, now)
+    );
   }
 
   /** Replies for hosts, guests added for contributors: one query each. */

@@ -2,7 +2,13 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma-generated/client';
 import { DatabaseService } from '@shared/database/database.service';
 import { sanitizeToClass } from '@utils/functions/serialization';
-import { ADMIN_PAGE_SIZE, newestAfter, toPage } from '../utils/admin-page';
+import {
+  ADMIN_PAGE_SIZE,
+  currentPage,
+  newestAfter,
+  pageSkip,
+  toPage,
+} from '../utils/admin-page';
 import type { AuditLogFilterDto } from './dto/audit-log-filter.dto';
 import { AuditLogEntity } from './entities/audit-log.entity';
 
@@ -30,6 +36,7 @@ export class AuditLogsService {
       });
     }
     const where: Prisma.AuditLogWhereInput = { AND: conditions };
+    const skip = pageSkip(filter.page, limit, filter.cursor);
     const after = newestAfter(filter.cursor, 'at');
 
     const [rows, total] = await Promise.all([
@@ -37,6 +44,7 @@ export class AuditLogsService {
         where: after ? { AND: [where, after] } : where,
         include: { wedding: { select: { nameA: true, nameB: true } } },
         orderBy: [{ at: 'desc' }, { id: 'desc' }],
+        skip,
         take: limit + 1,
       }),
       this.db.auditLog.count({ where }),
@@ -51,18 +59,22 @@ export class AuditLogsService {
     });
     const names = new Map(actors.map((actor) => [actor.id, actor.name]));
 
-    return toPage(rows, { limit, total, sortedBy: (row) => row.at }, (row) => {
-      const meta = (row.meta ?? {}) as Record<string, unknown>;
-      return sanitizeToClass(AuditLogEntity, {
-        ...row,
-        operation: typeof meta.operation === 'string' ? meta.operation : null,
-        weddingNames: row.wedding
-          ? `${row.wedding.nameA} & ${row.wedding.nameB}`
-          : null,
-        actorName: row.actorUserId
-          ? (names.get(row.actorUserId) ?? null)
-          : null,
-      });
-    });
+    return toPage(
+      rows,
+      { limit, total, page: currentPage(filter), sortedBy: (row) => row.at },
+      (row) => {
+        const meta = (row.meta ?? {}) as Record<string, unknown>;
+        return sanitizeToClass(AuditLogEntity, {
+          ...row,
+          operation: typeof meta.operation === 'string' ? meta.operation : null,
+          weddingNames: row.wedding
+            ? `${row.wedding.nameA} & ${row.wedding.nameB}`
+            : null,
+          actorName: row.actorUserId
+            ? (names.get(row.actorUserId) ?? null)
+            : null,
+        });
+      },
+    );
   }
 }
