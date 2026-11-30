@@ -59,6 +59,11 @@ export class RecaptchaService {
     }
 
     const score = typeof answer.score === 'number' ? answer.score : 0;
+
+    this.logger.log(score);
+    this.logger.log(answer);
+    this.logger.log(action);
+    this.logger.log(recaptchaHostname);
     if (
       answer.success !== true ||
       answer.action !== action ||
