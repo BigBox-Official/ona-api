@@ -41,7 +41,7 @@ export default defineConfig({
       FLUTTERWAVE_WEBHOOK_HASH: '',
       JWT_ACCESS_SECRET: 'test-jwt-access-secret-long-enough-for-validation',
       OTP_SECRET: 'test-otp-secret-long-enough-for-the-validation-rule',
-      APPLE_CLIENT_IDS: 'app.ona.ios',
+      APPLE_CLIENT_IDS: 'com.bigbox.ona',
       GOOGLE_CLIENT_IDS: 'ona-google-ios,ona-google-web',
     },
   },

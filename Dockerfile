@@ -6,7 +6,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --include=dev
 COPY . .
 # prisma.config.ts reads DATABASE_URL even for `generate`; no connection is made.
 RUN DATABASE_URL=postgresql://build:build@localhost:5432/build npx prisma generate \
