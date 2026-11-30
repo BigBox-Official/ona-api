@@ -67,7 +67,8 @@ export function setupApp(
   );
   app.enableShutdownHooks();
 
-  if (!production) setupApiDocs(app, options);
+  // if (!production)
+    setupApiDocs(app, options);
 }
 
 interface ApiDocument {
