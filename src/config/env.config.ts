@@ -72,6 +72,12 @@ export default registerAs('env', () => {
       appleClientIds: clientIds(env.APPLE_CLIENT_IDS),
       googleClientIds: clientIds(env.GOOGLE_CLIENT_IDS),
     },
+    email: {
+      resendApiKey: env.RESEND_API_KEY,
+      from: env.EMAIL_FROM,
+      replyTo: env.EMAIL_REPLY_TO,
+      apiUrl: env.RESEND_API_URL,
+    },
     alerts: { emails: clientIds(env.ALERT_EMAILS) },
     contact: {
       recaptchaSecret: env.RECAPTCHA_SECRET,

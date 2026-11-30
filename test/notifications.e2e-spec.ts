@@ -768,7 +768,7 @@ describe('Notifications and jobs (e2e)', () => {
   describe('email', () => {
     it('refuses to start in production without a provider', () => {
       const config = {
-        env: { production: true },
+        env: { production: true, email: {} },
       } as unknown as CustomConfigService;
       const email = new EmailService(
         config,

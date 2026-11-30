@@ -237,6 +237,29 @@ export class Env {
   @IsString()
   GOOGLE_PLAY_PUBSUB_SERVICE_ACCOUNT?: string;
 
+  /**
+   * Resend (https://resend.com) sends all email. Unset, development and tests
+   * use a stub that logs only the subject; production won't start without it.
+   * The From address must be on a domain verified in Resend.
+   */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  RESEND_API_KEY?: string;
+
+  @IsString()
+  EMAIL_FROM: string = 'Ona <no-reply@ona.app>';
+
+  // Where a reply goes when a message names no one else (a contact message
+  // sets the sender instead).
+  @IsEmail()
+  EMAIL_REPLY_TO: string = 'hello@ona.app';
+
+  // Only changed to point tests at a local fake: production must use Resend's
+  // own address, since the API key is sent wherever this points.
+  @IsString()
+  RESEND_API_URL: string = 'https://api.resend.com';
+
   // Who is emailed when the platform needs attention (comma separated). Left
   // empty, every active platform admin with an email is told.
   @Transform(emptyToUndefined)
@@ -372,6 +395,16 @@ export function parseEnv(raw: Record<string, string | undefined>): Env {
     if (!env.ADMIN_TOTP_KEY) {
       problems.push(
         '  ADMIN_TOTP_KEY: Required in production (openssl rand -hex 32).',
+      );
+    }
+    if (!env.RESEND_API_KEY) {
+      problems.push(
+        '  RESEND_API_KEY: Required in production (all email goes through Resend).',
+      );
+    }
+    if (env.RESEND_API_URL !== 'https://api.resend.com') {
+      problems.push(
+        '  RESEND_API_URL: Leave it unset in production (it is for tests only).',
       );
     }
     if (!env.RECAPTCHA_SECRET) {

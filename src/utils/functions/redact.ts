@@ -12,6 +12,7 @@ const TOKEN_IN_PATH = /(\/(?:i|r|h|preview|v1\/public\/rsvp)\/)[^\s/?#"']+/g;
 const SECRET_FIELDS =
   /("?(?:password|newPassword|currentPassword|temporaryPassword|recoveryCodes?|secret|otpauthUri|challengeToken|accountNumber|account_number)"?\s*[:=]\s*)("(?:[^"\\]|\\.)*"|\[[^\]]*\]|[^\s,&}]+)/gi;
 
+const RESEND_KEY = /\bre_[A-Za-z0-9_]{16,}/g;
 const PAYSTACK_KEY = /sk_(?:test|live)_[A-Za-z0-9]+/g;
 const FLUTTERWAVE_KEY = /FLW(?:SECK|PUBK)(?:_TEST)?-[A-Za-z0-9_-]+/g;
 
@@ -21,6 +22,7 @@ const OTPAUTH_URI = /otpauth:\/\/\S+/g;
 export function redact(text: string): string {
   return text
     .replace(OTPAUTH_URI, 'otpauth://[REDACTED]')
+    .replace(RESEND_KEY, '[REDACTED]')
     .replace(PAYSTACK_KEY, '[REDACTED]')
     .replace(FLUTTERWAVE_KEY, '[REDACTED]')
     .replace(SECRET_FIELDS, '$1[REDACTED]')

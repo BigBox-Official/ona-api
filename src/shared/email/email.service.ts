@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { LoggerService } from '@shared/logger/logger.service';
+import { sendWithResend } from './resend-sender';
 
 export interface EmailAttachment {
   filename: string;
@@ -21,8 +22,9 @@ export interface EmailMessage {
 }
 
 /**
- * All outgoing email goes through here. Add one named method per email as its
- * milestone needs it. A stub until a provider is chosen: it never sends.
+ * All outgoing email goes through here. Resend sends it when `RESEND_API_KEY`
+ * is set; without one (development and tests) it only logs the subject. A new
+ * provider means a new sender beside `resend-sender.ts`, not changes to callers.
  */
 @Injectable()
 export class EmailService implements OnModuleInit {
@@ -37,7 +39,7 @@ export class EmailService implements OnModuleInit {
    * links and notifications depend on it, and failing quietly would hide that.
    */
   onModuleInit(): void {
-    if (this.config.env.production) {
+    if (this.config.env.production && !this.config.env.email.resendApiKey) {
       throw new Error(
         'No email provider is configured. Add one before running in production.',
       );
@@ -45,6 +47,11 @@ export class EmailService implements OnModuleInit {
   }
 
   send(message: EmailMessage): Promise<void> {
+    const { resendApiKey } = this.config.env.email;
+    if (resendApiKey) {
+      return sendWithResend(this.config.env.email, resendApiKey, message);
+    }
+
     // Better a visible failure in production than mail silently dropped.
     if (this.config.env.production) {
       return Promise.reject(new Error('No email provider is configured.'));

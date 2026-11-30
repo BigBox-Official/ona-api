@@ -34,6 +34,8 @@ export default defineConfig({
       R2_SECRET_ACCESS_KEY: '',
       R2_BUCKET: '',
       R2_ENDPOINT: '',
+      // Never the real Resend, whatever .env holds: the stub that only logs.
+      RESEND_API_KEY: '',
       // Never the real Paystack, whatever .env holds: the stub bank directory.
       PAYSTACK_SECRET_KEY: '',
       // Nor the real Flutterwave: tests add their own provider to the registry.
