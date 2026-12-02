@@ -344,7 +344,7 @@ enum InvitationAccess {
 
 model Wedding {
   id              String    @id @default(uuid()) @db.Uuid
-  /// ona.app/{slug}. Old slugs live on in SlugAlias.
+  /// {domain}/{slug}. Old slugs live on in SlugAlias.
   slug            String    @unique
   /// In the order the couple set. Shared by every invitation and read live by
   /// guest pages, so a change shows without publishing.
@@ -450,7 +450,7 @@ model WeddingMember {
 model Invitation {
   id                 String           @id @default(uuid()) @db.Uuid
   weddingId          String           @map("wedding_id") @db.Uuid
-  /// ona.app/{weddingSlug}/{slug}. Fixed once created.
+  /// {domain}/{weddingSlug}/{slug}. Fixed once created.
   slug               String
   kind               InvitationKind
   /// Required for `other`.

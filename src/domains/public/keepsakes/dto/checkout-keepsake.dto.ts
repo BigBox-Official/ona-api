@@ -13,7 +13,7 @@ export class CheckoutKeepsakeDto {
   @ApiPropertyOptional({
     description:
       "Where the buyer's browser goes after paying; the reference is added to it (`?reference=…`). Must be on the web app's own origin (a universal link works for the app). Default: the wedding's page in the web app.",
-    example: 'https://app.ona.app/weddings/…/keepsake',
+    example: 'https://onarsvp.com/weddings/…/keepsake',
   })
   @IsOptional()
   @IsUrl({ require_tld: false, protocols: ['http', 'https'] })

@@ -60,13 +60,13 @@ export class Env {
 
   /** Where guests open links: the origin in personal, open and edit links. */
   @Matches(/^https?:\/\/[^/]+$/, {
-    message: 'Set it to an origin like https://ona.app, with no path.',
+    message: 'Set it to an origin like https://my-ona.link, with no path.',
   })
   PUBLIC_BASE_URL: string = 'http://localhost:3000';
 
   /** The couple's web app, where a helper's invite link lands after its preview page. */
   @Matches(/^https?:\/\/[^/]+$/, {
-    message: 'Set it to an origin like https://app.ona.app, with no path.',
+    message: 'Set it to an origin like https://onarsvp.com, with no path.',
   })
   APP_BASE_URL: string = 'http://localhost:4200';
 
@@ -248,12 +248,12 @@ export class Env {
   RESEND_API_KEY?: string;
 
   @IsString()
-  EMAIL_FROM: string = 'Ona <no-reply@ona.app>';
+  EMAIL_FROM: string = 'Ona <no-reply@onarsvp.com>';
 
   // Where a reply goes when a message names no one else (a contact message
   // sets the sender instead).
   @IsEmail()
-  EMAIL_REPLY_TO: string = 'hello@ona.app';
+  EMAIL_REPLY_TO: string = 'hello@onarsvp.com';
 
   // Only changed to point tests at a local fake: production must use Resend's
   // own address, since the API key is sent wherever this points.
@@ -308,10 +308,10 @@ export class Env {
 
   // Where contact messages are emailed; privacy ones go to the second.
   @IsEmail()
-  CONTACT_EMAIL: string = 'hello@ona.app';
+  CONTACT_EMAIL: string = 'hello@onarsvp.com';
 
   @IsEmail()
-  CONTACT_PRIVACY_EMAIL: string = 'privacy@ona.app';
+  CONTACT_PRIVACY_EMAIL: string = 'privacy@onarsvp.com';
 
   // Messages accepted per hour across the whole platform: it sends email, so
   // it has a circuit breaker.

@@ -662,7 +662,7 @@ describe('Ona Admin sign-in (e2e)', () => {
 
   it('keeps passwords, codes and secrets out of logs', () => {
     const line = redact(
-      '{"identifier":"ife@ona.app","password":"hunter2-hunter2","temporaryPassword":"K7QPM-4XWRT","recoveryCodes":["AAAAA-BBBBB"],"challengeToken":"abc"} otpauth://totp/Ona%20Admin:x?secret=JBSW',
+      '{"identifier":"ife@onarsvp.com","password":"hunter2-hunter2","temporaryPassword":"K7QPM-4XWRT","recoveryCodes":["AAAAA-BBBBB"],"challengeToken":"abc"} otpauth://totp/Ona%20Admin:x?secret=JBSW',
     );
     expect(line).not.toMatch(/hunter2|K7QPM|AAAAA|abc"|JBSW/);
   });

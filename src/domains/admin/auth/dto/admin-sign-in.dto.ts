@@ -18,7 +18,7 @@ export class AdminSignInDto {
   @ApiProperty({
     description:
       'The account’s email (any case) or phone number (as typed; 0… is read as +234)',
-    example: 'ife@ona.app',
+    example: 'ife@onarsvp.com',
   })
   @IsString()
   @IsNotEmpty({ message: 'Enter your email or phone number.' })

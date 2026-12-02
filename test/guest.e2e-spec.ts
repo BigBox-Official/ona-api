@@ -964,7 +964,7 @@ describe('Guest side (e2e)', () => {
         const res = await page(path).expect(200);
         expect(res.text).toContain('Thank you for dancing with us.');
         expect(res.text).toContain('With thanks');
-        expect(res.text).toContain('Made with <a href="https://ona.app"');
+        expect(res.text).toContain('Made with <a href="https://onarsvp.com"');
         expect(res.text).not.toContain('id="rsvp-form"');
         expect(res.text).not.toContain('The Ọ̀rẹ́ Gardens');
         expect(res.text).not.toContain('GTBank');

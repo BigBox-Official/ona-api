@@ -47,7 +47,7 @@ export class TotpSetupEntity {
   @ApiProperty({
     description: 'Draw as a QR code in the portal. Never log it.',
     example:
-      'otpauth://totp/Ona%20Admin%3Aife%40ona.app?secret=JBSWY3DPEHPK3PXP&issuer=Ona%20Admin&algorithm=SHA1&digits=6&period=30',
+      'otpauth://totp/Ona%20Admin%3Aife%40onarsvp.com?secret=JBSWY3DPEHPK3PXP&issuer=Ona%20Admin&algorithm=SHA1&digits=6&period=30',
   })
   otpauthUri!: string;
 

@@ -29,7 +29,7 @@ export class UpdateWeddingDto extends PartialType(
   @IsEnum(Retention, { message: 'Choose how long to keep guest details.' })
   retention?: Retention;
 
-  /** ona.app/{slug}. The old one keeps working. */
+  /** {domain}/{slug}. The old one keeps working. */
   @ApiPropertyOptional({ example: 'tolu-and-marco' })
   @IsOptional()
   @IsString({ message: 'Choose a link name.' })

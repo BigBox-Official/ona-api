@@ -959,7 +959,7 @@ function endedPage(model: InvitePageModel): string {
               ${snapshot.nameA} &amp; ${snapshot.nameB}
             </p>
             <p class="ended-made">
-              Made with <a href="https://ona.app" rel="noopener">Ọ̀nà</a>
+              Made with <a href="https://onarsvp.com" rel="noopener">Ọ̀nà</a>
             </p>
           </div>
         </main>

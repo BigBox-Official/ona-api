@@ -53,7 +53,7 @@ const SLUG_BASES: Record<InvitationKind, string> = {
 /** Shorter names fall back to the kind's slug, so no link name is under 3 characters. */
 export const INVITATION_SLUG_MIN = 3;
 
-/** ona.app/i/{wedding}/{this}: from the event kind, or the name for `other`. */
+/** {domain}/i/{wedding}/{this}: from the event kind, or the name for `other`. */
 export function invitationSlug(
   kind: InvitationKind,
   name: string | null | undefined,

@@ -200,7 +200,7 @@ describe('Notices, maintenance and app versions (e2e)', () => {
       await createNotice({ linkLabel: 'Open', linkTo: 'app:keepsake' });
       const snoozed = await createNotice({
         linkLabel: 'Read more',
-        linkTo: 'https://ona.app/help',
+        linkTo: 'https://onarsvp.com/help',
         dismiss: 'snooze',
         snoozeHours: 72,
         belowVersion: '1.3.0',

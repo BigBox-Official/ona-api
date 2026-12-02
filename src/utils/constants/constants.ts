@@ -13,7 +13,7 @@ export class Constants {
   // A photo for the keepsake cover, before it is re-encoded.
   public static readonly PHOTO_BODY_LIMIT = '10mb';
   // Paystack needs an email on every payment; a phone-only buyer gets one at this domain.
-  public static readonly PAYMENT_PLACEHOLDER_EMAIL_DOMAIN = 'pay.ona.app';
+  public static readonly PAYMENT_PLACEHOLDER_EMAIL_DOMAIN = 'pay.onarsvp.com';
 
   public static readonly ACCESS_TOKEN_TTL_SECONDS =
     TimeHelpers.minutesToSeconds(15);

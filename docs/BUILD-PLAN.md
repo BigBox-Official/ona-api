@@ -63,6 +63,7 @@ _(logged 23 Nov 2026. Claude: remind Niel of this list before launch, and again 
 - [ ] Messaging provider for OTP and edit links (every message is billed), and the push provider decision (Expo or OneSignal).
 - [ ] Hosting and CDN; the Next.js question (guest page hosting, `og:image`, Google Fonts on the guest page).
 - [ ] `ADMIN_TOTP_KEY` set, the first admin made (`npm run admin:set-password`), `PUBLIC_BASE_URL` and `APP_BASE_URL` on https.
+- [ ] `TRUST_PROXY` set to match the hosting (read in `main.ts`, empty by default). Behind a proxy or CDN without it, `@Ip()` is the proxy's address, so every visitor shares one budget for the per-address limits (contact form 5 an hour and 20 a minute, OTP sends, bank lookups, admin sign-in lockout, song search, the unlock-code guesses) and a few people could lock everyone out. Check with one request from your own phone: the logged or limited address should be yours, not the proxy's.
 - [ ] Apple and Google store env (`APPLE_*`, `GOOGLE_PLAY_*`) if store purchases ship.
 - [ ] `IOS_STORE_URL` and `ANDROID_STORE_URL` (the apps' update screens and the `426` answer send people there; empty until the apps are listed), and set each platform's versions in Ona Admin before the first release so the update check has something to compare.
 

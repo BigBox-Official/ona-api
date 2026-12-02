@@ -1,9 +1,9 @@
 /** Production web origins. Add the Angular app's origin once hosting is decided. */
 export const AllowedOrigins: string[] = [
-  'http://localhost:4200',
-  'https://www.ona.app',
+  ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:4200']),
   'https://ona-admin-psi.vercel.app',
-  'https://ona-frontend.vercel.app'
+  'https://onarsvp.com',
+  'https://my-ona.link',
 ];
 
 /** Native apps send no Origin header, so CORS doesn't apply to them. */

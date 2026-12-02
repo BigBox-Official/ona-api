@@ -1,4 +1,4 @@
-/** Rules for a wedding's link name: ona.app/{slug}. */
+/** Rules for a wedding's link name: {domain}/{slug}. */
 
 export const SLUG_MIN = 3;
 export const SLUG_MAX = 60;

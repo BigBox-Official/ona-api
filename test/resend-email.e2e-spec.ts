@@ -48,8 +48,8 @@ describe('Resend email (e2e)', () => {
         production,
         email: {
           resendApiKey: key,
-          from: 'Ona <no-reply@ona.app>',
-          replyTo: 'hello@ona.app',
+          from: 'Ona <no-reply@onarsvp.com>',
+          replyTo: 'hello@onarsvp.com',
           apiUrl,
         },
       },
@@ -80,17 +80,17 @@ describe('Resend email (e2e)', () => {
     });
     expect(requests[0].auth).toBe('Bearer re_x');
     expect(requests[0].body).toMatchObject({
-      from: 'Ona <no-reply@ona.app>',
+      from: 'Ona <no-reply@onarsvp.com>',
       to: ['owner@example.com'],
       subject: 'Hello',
       text: 'Body',
-      reply_to: 'hello@ona.app',
+      reply_to: 'hello@onarsvp.com',
     });
   });
 
   it('uses the sender as Reply-To for a contact message', async () => {
     await emailService().send({
-      to: 'hello@ona.app',
+      to: 'hello@onarsvp.com',
       subject: 'Contact',
       text: 'Hi',
       replyTo: 'guest@example.com',

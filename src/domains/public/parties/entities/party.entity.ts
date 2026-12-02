@@ -41,7 +41,7 @@ export class PartyRecordEntity extends PickType(PartyInvitationDto, [
   @ApiProperty({
     description:
       "The guest's personal link, ready to share. Clients never build guest URLs.",
-    example: 'https://ona.app/i/tolu-marco/p/Ab3dE5gH7jK9mN2pQ4sT6vXy',
+    example: 'https://my-ona.link/i/tolu-marco/p/Ab3dE5gH7jK9mN2pQ4sT6vXy',
   })
   url!: string;
 

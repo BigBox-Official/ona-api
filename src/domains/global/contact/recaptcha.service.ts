@@ -10,7 +10,7 @@ import { TimeHelpers } from '@utils/functions/time-utils';
 
 const SITEVERIFY = 'https://www.google.com/recaptcha/api/siteverify';
 export const RECAPTCHA_MESSAGE =
-  "We couldn't check that you're a person. Try again, or email us at hello@ona.app.";
+  "We couldn't check that you're a person. Try again, or email us at hello@onarsvp.com.";
 
 interface SiteVerifyAnswer {
   success?: boolean;

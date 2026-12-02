@@ -12,7 +12,7 @@ const FORM = {
   topic: 'payment',
   name: 'Amara Okafor',
   email: 'amara@example.com',
-  weddingLink: 'https://ona.app/i/tolu-marco/trad',
+  weddingLink: 'https://onarsvp.com/i/tolu-marco/trad',
   message: 'I paid for Signature but it still says locked.',
   recaptchaToken: 'token-from-the-browser',
 };
@@ -63,14 +63,14 @@ describe('Contact form (e2e)', () => {
       topic: 'payment',
       name: 'Amara Okafor',
       email: 'amara@example.com',
-      weddingLink: 'https://ona.app/i/tolu-marco/trad',
+      weddingLink: 'https://onarsvp.com/i/tolu-marco/trad',
       status: 'new',
       recaptchaScore: null,
       emailedAt: expect.any(Date),
     });
     expect(email).toHaveBeenCalledWith(
       expect.objectContaining({
-        to: 'hello@ona.app',
+        to: 'hello@onarsvp.com',
         replyTo: 'amara@example.com',
         text: expect.stringContaining('still says locked'),
       }),
@@ -81,7 +81,7 @@ describe('Contact form (e2e)', () => {
     const email = vi.spyOn(ctx.app.get(EmailService), 'send');
     await send({ topic: 'privacy' }).expect(204);
     expect(email).toHaveBeenCalledWith(
-      expect.objectContaining({ to: 'privacy@ona.app' }),
+      expect.objectContaining({ to: 'privacy@onarsvp.com' }),
     );
   });
 
@@ -146,7 +146,7 @@ describe('Contact form (e2e)', () => {
       captcha(answer);
       const res = await send().expect(422);
       expect(res.body.code).toBe('RECAPTCHA_FAILED');
-      expect(res.body.message).toContain('hello@ona.app');
+      expect(res.body.message).toContain('hello@onarsvp.com');
       expect(await ctx.db.contactMessage.count()).toBe(0);
     });
 
