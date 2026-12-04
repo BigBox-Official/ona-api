@@ -183,7 +183,7 @@ Implement as a `WeddingPolicy` that resolves the caller's membership once per re
 
 ## 5. Endpoints (`/api/v1`)
 
-Three OpenAPI documents, one per client (meant for non-production, but served in production for now: see "Before go live" in `BUILD-PLAN.md`): `/api-docs` (the couple's apps), `/admin-api-docs` (the admin portal: Ona Admin sign-in, admin routes, `/me`, health) and `/guest-api-docs` (the guest invite). Successful responses are wrapped: `{ success, statusCode, message, path, timestamp, data, pagination? }`. Errors are `{ success: false, statusCode, code, message, field? }`. Shapes below describe `data`. HTML, SSE and CSV responses aren't wrapped.
+Three OpenAPI documents, one per client (served outside production only; production gets them as files from `npm run docs:export`, published on Vercel): `/api-docs` (the couple's apps), `/admin-api-docs` (the admin portal: Ona Admin sign-in, admin routes, `/me`, health) and `/guest-api-docs` (the guest invite). Successful responses are wrapped: `{ success, statusCode, message, path, timestamp, data, pagination? }`. Errors are `{ success: false, statusCode, code, message, field? }`. Shapes below describe `data`. HTML, SSE and CSV responses aren't wrapped.
 
 ### Auth and account
 

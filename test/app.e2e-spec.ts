@@ -23,6 +23,7 @@ import { RawResponse } from '../src/common/decorators/raw-response/raw-response.
 import { AppModule } from '../src/app.module';
 import { buildApiDocuments, setupApp } from '../src/app.setup';
 import { sanitizeToClass } from '../src/utils/functions/serialization';
+import { CustomConfigService } from '../src/shared/config/config.service';
 import { EmailService } from '../src/shared/email/email.service';
 import { isUntracedPath } from '../src/config/observe.config';
 
@@ -159,6 +160,35 @@ describe('App (e2e)', () => {
         'access-token',
       );
       expect(res.body.security).toEqual([{ 'access-token': [] }]);
+    });
+
+    it('serves no Swagger in production, though the export still builds the documents', async () => {
+      const module = await Test.createTestingModule({
+        imports: [AppModule],
+      }).compile();
+      const prod = module.createNestApplication<NestNodeApplication>(
+        new NodeAdapter(),
+        { logger: false },
+      );
+      // setupApp reads the flag once, here. Put it back before init: the rest of
+      // production start-up (a real email provider and so on) isn't under test.
+      const env = prod.get(CustomConfigService).env;
+      Object.assign(env, { production: true });
+      setupApp(prod);
+      Object.assign(env, { production: false });
+      prod.useLogger(false);
+      await prod.init();
+      try {
+        const server = request(prod.getHttpServer());
+        await server.get('/api/health').expect(200);
+        for (const doc of ['api-docs', 'admin-api-docs', 'guest-api-docs']) {
+          await server.get(`/${doc}/swagger/api-json`).expect(404);
+          await server.get(`/${doc}/`).expect(404);
+        }
+        expect(buildApiDocuments(prod)).toHaveLength(3);
+      } finally {
+        await prod.close();
+      }
     });
 
     it('exports the same documents the running API serves', async () => {

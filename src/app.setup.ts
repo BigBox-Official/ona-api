@@ -77,8 +77,7 @@ export function setupApp(
   );
   app.enableShutdownHooks();
 
-  // if (!production)
-  setupApiDocs(app, options);
+  if (!production) setupApiDocs(app, options);
 }
 
 interface ApiDocument {
@@ -94,7 +93,7 @@ interface ApiDocument {
  * One OpenAPI document per client, so each generates an SDK with only the
  * routes it may call (the `of-backend` set-up): the couple's apps, the admin
  * portal, and the guest invite (a separately hosted front end, say Next.js).
- * Sign-in and account routes are in both signed-in documents. Not in production.
+ * Sign-in and account routes are in both signed-in documents. Served outside production only; `npm run docs:export` writes them as files.
  */
 export const API_DOCUMENTS: ApiDocument[] = [
   {
