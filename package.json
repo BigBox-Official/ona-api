@@ -30,7 +30,7 @@
     "prisma:generate": "prisma generate",
     "prisma:seed-dev": "prisma db execute --file prisma/seed.sql",
     "prisma:seed-demo": "prisma db execute --file prisma/seed-demo.sql",
-    "api-docs:export": "nest build && node dist/src/scripts/export-api-docs.js",
+    "api-docs:export": "node scripts/prisma-generate.mjs && nest build && node dist/src/scripts/export-api-docs.js",
     "admin:set-password": "nest build && node dist/src/scripts/admin-set-password.js"
   },
   "dependencies": {
