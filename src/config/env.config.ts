@@ -38,6 +38,10 @@ export default registerAs('env', () => {
             }
           : undefined,
     },
+    guestRevalidate:
+      env.GUEST_REVALIDATE_URL && env.GUEST_REVALIDATE_SECRET
+        ? { url: env.GUEST_REVALIDATE_URL, secret: env.GUEST_REVALIDATE_SECRET }
+        : undefined,
     pdf: { gotenbergUrl: env.GOTENBERG_URL },
     banks: { paystackSecretKey: env.PAYSTACK_SECRET_KEY },
     payments: {

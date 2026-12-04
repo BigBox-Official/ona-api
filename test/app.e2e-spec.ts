@@ -21,7 +21,7 @@ import { PickType } from '../src/common/decorators/expose-swagger/mapped-types.u
 import { IsPublic } from '@common/decorators/api/is-public.decorator';
 import { RawResponse } from '../src/common/decorators/raw-response/raw-response.decorator';
 import { AppModule } from '../src/app.module';
-import { setupApp } from '../src/app.setup';
+import { buildApiDocuments, setupApp } from '../src/app.setup';
 import { sanitizeToClass } from '../src/utils/functions/serialization';
 import { EmailService } from '../src/shared/email/email.service';
 import { isUntracedPath } from '../src/config/observe.config';
@@ -159,6 +159,75 @@ describe('App (e2e)', () => {
         'access-token',
       );
       expect(res.body.security).toEqual([{ 'access-token': [] }]);
+    });
+
+    it('exports the same documents the running API serves', async () => {
+      // `npm run docs:export` builds them with buildApiDocuments, in preview mode.
+      const built = buildApiDocuments(app as NestNodeApplication);
+      for (const doc of ['admin-api-docs', 'guest-api-docs']) {
+        const served = await http().get(`/${doc}/swagger/api-json`);
+        const exported = built.find(({ path }) => path === doc)?.document;
+        expect(JSON.parse(JSON.stringify(exported))).toEqual(served.body);
+      }
+    });
+
+    it('documents the guest pages, their errors and the artwork image', async () => {
+      const { body } = await http().get('/guest-api-docs/swagger/api-json');
+      const page =
+        body.paths['/api/v1/public/pages/open/{weddingSlug}/{invitationSlug}']
+          .get;
+      const ok = JSON.stringify(page.responses['200']);
+      expect(ok).toContain('GuestPageEntity');
+      expect(ok).toContain('GuestPageMovedEntity');
+      expect(
+        page.responses['404'].content['application/json'].schema,
+      ).toBeDefined();
+      expect(JSON.stringify(page.responses['404'])).toContain('NOT_FOUND');
+
+      // Optional inputs: the open link's code and the unlock cookie.
+      const required = Object.fromEntries(
+        page.parameters.map((p: { name: string; required: boolean }) => [
+          p.name,
+          p.required,
+        ]),
+      );
+      expect(required).toMatchObject({ l: false, cookie: false });
+      const rsvpCookie = body.paths['/api/v1/public/rsvp'].post.parameters.find(
+        (p: { name: string }) => p.name === 'cookie',
+      );
+      expect(rsvpCookie.required).toBe(false);
+
+      const schemas = body.components.schemas;
+      expect(schemas.GuestInvitationContentEntity.required.sort()).toEqual([
+        'rsvp',
+        'thanks',
+      ]);
+      expect(schemas.GuestPageEventEntity.properties.startsAt.type).toBe(
+        'integer',
+      );
+
+      const reply = body.paths['/api/v1/public/rsvp'].post;
+      expect(JSON.stringify(reply.responses['409'])).toContain(
+        'ALREADY_REPLIED',
+      );
+      expect(JSON.stringify(reply.responses['409'])).toContain('RSVP_CLOSED');
+      expect(JSON.stringify(reply.responses['429'])).toContain(
+        'TOO_MANY_REQUESTS',
+      );
+
+      const card = body.paths['/api/v1/public/helpers/{token}/card'].get;
+      expect(JSON.stringify(card.responses['200'])).toContain(
+        'HelperInviteCardEntity',
+      );
+      const cardSchema = JSON.stringify(
+        body.components.schemas.HelperInviteCardEntity,
+      );
+      expect(cardSchema).not.toMatch(/phone|role|rules|invitedBy/);
+
+      const artwork =
+        body.paths['/api/v1/songs/artwork/{provider}/{providerId}'].get;
+      expect(artwork.responses['200'].content['image/jpeg']).toBeDefined();
+      expect(artwork.responses['200'].headers['Cache-Control']).toBeDefined();
     });
 
     it('resolves every schema reference in each document', async () => {

@@ -14,6 +14,8 @@ type ApiDocOptions = {
   description?: string;
   /** The class of the response's `data`, or of the whole body when `raw`. */
   type?: Type<unknown>;
+  /** The answer is one of several shapes (a page, or where it moved to). */
+  oneOf?: Type<unknown>[];
   isArray?: boolean;
   /** A paginated list: `data` is an array, and the body has `pagination`. */
   isPaginated?: boolean;
@@ -52,14 +54,17 @@ export function ApiDoc(rawOptions: ApiDocOptions) {
         }),
       );
     }
-  } else if (options.type) {
-    const item = { $ref: getSchemaPath(options.type) };
+  } else if (options.type || options.oneOf) {
+    const models = options.oneOf ?? [options.type!];
+    const item = options.oneOf
+      ? { oneOf: models.map((model) => ({ $ref: getSchemaPath(model) })) }
+      : { $ref: getSchemaPath(models[0]) };
 
     decorators.push(
       ApiExtraModels(
         BaseResponseDto,
         PaginationMeta,
-        options.type,
+        ...models,
       ) as MethodDecorator,
       ApiResponse({
         status,

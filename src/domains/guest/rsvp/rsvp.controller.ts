@@ -9,9 +9,10 @@ import {
   Res,
 } from '@nestjs/common';
 import type { NodeResponse } from '@nestjs/platform-node';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiHeader, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ApiDoc } from '@common/decorators/api/api.decorator';
+import { ApiErrors } from '@common/decorators/api/api-errors.decorator';
 import { IsPublic } from '@common/decorators/api/is-public.decorator';
 import { TimeHelpers } from '@utils/functions/time-utils';
 import { GuestLinksService } from '../links/guest-links.service';
@@ -50,6 +51,7 @@ export class RsvpController {
       'Sent by the invite page after it renders. Crawlers and signed-in hosts are ignored. Always 204.',
     status: 204,
   })
+  @ApiErrors({ 422: ['VALIDATION_FAILED'], 429: ['TOO_MANY_REQUESTS'] })
   async openedBeacon(
     @Body() dto: OpenedBeaconDto,
     @Headers('user-agent') userAgent?: string,
@@ -67,6 +69,20 @@ export class RsvpController {
     status: 200,
     type: GuestReplyEntity,
   })
+  @ApiErrors({
+    403: ['LOCKED'],
+    404: ['NOT_FOUND'],
+    409: ['ALREADY_REPLIED', 'RSVP_CLOSED'],
+    422: ['VALIDATION_FAILED'],
+    429: ['TOO_MANY_REQUESTS'],
+    503: ['MAINTENANCE', 'SERVICE_UNAVAILABLE'],
+  })
+  @ApiHeader({
+    name: 'cookie',
+    required: false,
+    description:
+      'The unlock cookie. Only a new reply through an open link with "Code to open" needs it.',
+  })
   reply(@Body() dto: GuestReplyDto, @Headers('cookie') cookies?: string) {
     return this.rsvp.reply(dto, cookies);
   }
@@ -77,6 +93,11 @@ export class RsvpController {
     summary: "An open-link guest's reply, from their edit link",
     type: GuestReplyEntity,
   })
+  @ApiErrors({
+    404: ['NOT_FOUND'],
+    422: ['VALIDATION_FAILED'],
+    429: ['TOO_MANY_REQUESTS'],
+  })
   byEditToken(@Param() { editToken }: EditTokenParamsDto) {
     return this.rsvp.byEditToken(editToken);
   }
@@ -86,8 +107,14 @@ export class RsvpController {
   @ApiDoc({
     summary: 'Open an invitation that needs a code',
     description:
-      'Sets a cookie for that invitation. Personal links never need it.',
+      'Sets an HttpOnly cookie (`Path=/`) for that invitation, which later page and reply calls send back. Personal links never need it. A wrong code is `VALIDATION_FAILED` on `field: code`.',
     status: 204,
+  })
+  @ApiErrors({
+    404: ['NOT_FOUND'],
+    422: ['VALIDATION_FAILED'],
+    429: ['TOO_MANY_REQUESTS'],
+    503: ['MAINTENANCE', 'SERVICE_UNAVAILABLE'],
   })
   async unlockInvitation(
     @Body() dto: UnlockDto,

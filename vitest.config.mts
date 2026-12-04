@@ -41,6 +41,9 @@ export default defineConfig({
       // Nor the real Flutterwave: tests add their own provider to the registry.
       FLUTTERWAVE_SECRET_KEY: '',
       FLUTTERWAVE_WEBHOOK_HASH: '',
+      // Never the real guest app, whatever .env holds: tests point it at a fake.
+      GUEST_REVALIDATE_URL: '',
+      GUEST_REVALIDATE_SECRET: '',
       JWT_ACCESS_SECRET: 'test-jwt-access-secret-long-enough-for-validation',
       OTP_SECRET: 'test-otp-secret-long-enough-for-the-validation-rule',
       APPLE_CLIENT_IDS: 'com.bigbox.ona',

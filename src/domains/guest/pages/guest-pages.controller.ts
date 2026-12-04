@@ -1,11 +1,24 @@
 import { Controller, Get, Headers, Param, Query } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiHeader, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ApiDoc } from '@common/decorators/api/api.decorator';
+import { ApiErrors } from '@common/decorators/api/api-errors.decorator';
 import { IsPublic } from '@common/decorators/api/is-public.decorator';
 import { TimeHelpers } from '@utils/functions/time-utils';
+import {
+  eventLabel,
+  guestContent,
+  type InvitationKind,
+} from '@ona-domain/invitation-content';
 import { guestLinkNotFound } from '../rsvp/rsvp.service';
+import {
+  GuestPageEntity,
+  GuestPageMovedEntity,
+} from './entities/guest-page.entity';
 import { GuestPagesService, type PageResult } from './guest-pages.service';
+
+const PAGE_ERRORS = { 404: ['NOT_FOUND'], 429: ['TOO_MANY_REQUESTS'] };
+const PAGE_TYPES = [GuestPageEntity, GuestPageMovedEntity];
 
 const LIMIT = { default: { limit: 120, ttl: TimeHelpers.minuteToMs(1) } };
 
@@ -27,7 +40,9 @@ export class GuestPagesController {
     summary: 'A personal link’s page',
     description:
       'If the wedding’s link name changed, answers `{ movedTo }` with the current one. After the retention purge, any token under the wedding’s link name answers its `ended` page with no guest name.',
+    oneOf: PAGE_TYPES,
   })
+  @ApiErrors(PAGE_ERRORS)
   async personal(
     @Param('weddingSlug') weddingSlug: string,
     @Param('token') token: string,
@@ -40,7 +55,20 @@ export class GuestPagesController {
   @ApiDoc({
     summary: 'An open link’s page',
     description:
-      'Without the unlock cookie, an invitation with "Code to open" answers `locked: true` and no content. After the event, every guest page answers `state: \'ended\'`: names, date and the thank-you only.',
+      'Without the unlock cookie, an invitation with "Code to open" answers `locked: true` and no content. After the event, every guest page answers `state: \'ended\'`: names, date and the thank-you only. A moved link name answers `{ movedTo }`.',
+    oneOf: PAGE_TYPES,
+  })
+  @ApiErrors(PAGE_ERRORS)
+  @ApiQuery({
+    name: 'l',
+    required: false,
+    description: 'A group’s open link code, when the link has one',
+  })
+  @ApiHeader({
+    name: 'cookie',
+    required: false,
+    description:
+      'The unlock cookie, for an invitation with "Code to open". A browser sends it itself; a server that fetches for one must pass it on.',
   })
   async open(
     @Param('weddingSlug') weddingSlug: string,
@@ -60,14 +88,22 @@ export class GuestPagesController {
 
   @Get('edit/:editToken')
   @Throttle(LIMIT)
-  @ApiDoc({ summary: 'An open-link guest’s edit link page' })
+  @ApiDoc({
+    summary: 'An open-link guest’s edit link page',
+    type: GuestPageEntity,
+  })
+  @ApiErrors(PAGE_ERRORS)
   async edit(@Param('editToken') editToken: string) {
     return toJson(await this.pages.edit(editToken));
   }
 
   @Get('preview/:invitationId')
   @Throttle(LIMIT)
-  @ApiDoc({ summary: 'A draft, for the builder’s preview' })
+  @ApiDoc({
+    summary: 'A draft, for the builder’s preview',
+    type: GuestPageEntity,
+  })
+  @ApiErrors(PAGE_ERRORS)
   async preview(
     @Param('invitationId') invitationId: string,
     @Query('t') token?: string,
@@ -102,6 +138,16 @@ function toJson(result: PageResult) {
         ? { ...look, emblem: page.snapshot.emblem }
         : page.locked
           ? look
-          : page.snapshot,
+          : {
+              ...page.snapshot,
+              event: {
+                ...page.snapshot.event,
+                label: eventLabel({
+                  kind: page.snapshot.event.kind as InvitationKind,
+                  name: page.snapshot.event.name,
+                }),
+              },
+              content: guestContent(page.snapshot.content),
+            },
   };
 }

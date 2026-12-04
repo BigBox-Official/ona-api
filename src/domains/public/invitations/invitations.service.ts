@@ -21,6 +21,7 @@ import {
 } from './utils/guest-snapshot';
 import { invitationSlug } from './utils/invitation-content.helpers';
 import { assertTrack, LOOK_FIELDS, pickLook } from './utils/invitation-look';
+import { PageCacheService } from '@shared/page-cache/page-cache.service';
 import { generateAccessCode } from './services/access-codes';
 
 export function toInvitationEntity(
@@ -38,6 +39,7 @@ export class InvitationsService {
   constructor(
     private readonly db: DatabaseService,
     private readonly policy: WeddingPolicy,
+    private readonly pageCache: PageCacheService,
   ) {}
 
   async list(userId: string, weddingId: string) {
@@ -143,6 +145,10 @@ export class InvitationsService {
       include: WITH_WEDDING,
     });
 
+    // Who can open it applies straight away, without a publish.
+    if (dto.access !== undefined)
+      await this.pageCache.purgeInvitation(invitationId);
+
     const entity = toInvitationEntity(updated);
     const dateChanged =
       entity.date !== toDateOnly(invitation.date) ||
@@ -222,5 +228,6 @@ export class InvitationsService {
         data: { deletedAt: new Date() },
       });
     });
+    await this.pageCache.purgeInvitation(invitationId);
   }
 }

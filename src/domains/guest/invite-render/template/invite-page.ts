@@ -6,8 +6,7 @@
 import type { GuestSnapshot } from '@domains/public/invitations/utils/guest-snapshot';
 import type { GuestPage } from '../../pages/guest-pages.service';
 import {
-  colourName,
-  DRESS_PALETTES,
+  dressSwatches,
   eventLabel,
   sectionReady,
   type InvitationContent,
@@ -341,15 +340,7 @@ function daySection(content: InvitationContent, index: number) {
 
 function dressSection(content: InvitationContent, index: number) {
   const dress = content.dress;
-  const swatches = [
-    ...(dress.palette
-      ? DRESS_PALETTES[dress.palette].colours.map((hex) => ({
-          hex,
-          name: colourName(hex),
-        }))
-      : []),
-    ...dress.custom,
-  ];
+  const swatches = dressSwatches(dress);
   return strip(
     'dress',
     index,

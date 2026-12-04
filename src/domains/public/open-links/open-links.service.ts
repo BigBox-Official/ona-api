@@ -7,6 +7,7 @@ import type { OpenLink } from '@prisma-generated/client';
 import { WeddingPolicy } from '@domains/public/weddings/utils/wedding-policy.service';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
+import { PageCacheService } from '@shared/page-cache/page-cache.service';
 import { openLinkUrl } from '@utils/functions/guest-urls';
 import { randomToken } from '@utils/functions/random-token';
 import { sanitizeToClass } from '@utils/functions/serialization';
@@ -32,6 +33,7 @@ export class OpenLinksService {
     private readonly db: DatabaseService,
     private readonly policy: WeddingPolicy,
     private readonly config: CustomConfigService,
+    private readonly pageCache: PageCacheService,
   ) {}
 
   async list(userId: string, invitationId: string) {
@@ -74,6 +76,7 @@ export class OpenLinksService {
         closeOnReplyBy: dto.closeOnReplyBy,
       },
     });
+    await this.pageCache.purgeInvitation(invitationId);
     return this.toEntity(link, {
       weddingSlug: invitation.wedding.slug,
       invitationSlug: invitation.slug,
@@ -86,6 +89,7 @@ export class OpenLinksService {
       where: { id: link.id },
       data: dto,
     });
+    await this.pageCache.purgeInvitation(link.invitationId);
     return this.toEntity(updated, place);
   }
 
@@ -103,6 +107,7 @@ export class OpenLinksService {
       where: { id: link.id },
       data: { deletedAt: new Date() },
     });
+    await this.pageCache.purgeInvitation(link.invitationId);
   }
 
   private async find(userId: string, linkId: string) {

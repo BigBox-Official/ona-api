@@ -102,7 +102,9 @@ export class UnlockService {
 
     return [
       `${COOKIE_PREFIX}${invitation.id}=${this.sign(invitation.id, accessCode)}`,
-      'Path=/api',
+      // Not /api: the invite pages at /i/... read this cookie too (the server-rendered
+      // page, and a separately hosted front end fetching the page JSON).
+      'Path=/',
       `Max-Age=${COOKIE_MAX_AGE_SECONDS}`,
       'HttpOnly',
       'SameSite=Lax',

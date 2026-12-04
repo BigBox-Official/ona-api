@@ -8,15 +8,17 @@ Status: **decided** · 2026-11-06 · Owner: Niel
 |---|---|---|
 | Couple app (iOS, Android) | **React Native + Expo** | TypeScript end to end with NestJS, EAS builds and OTA updates, native modules we need (Apple/Google sign-in, contacts, notifications, sharing). |
 | Couple web app (dashboard + builder, and the public website) | **Angular 21, repo `ona-frontend`** (started 25 Nov 2026 from Niel's Angular template, like `ona-admin`) | Niel's strongest stack; best fit for desktop tables, filters and forms. Accepted cost: two host UIs. Generates its SDK from `/api-docs`. Design: DESIGN §19.22 and §19.22a. Plan: `ona-frontend/docs/BUILD-PLAN.md`. |
-| Guest invite page | **NestJS renders HTML + a small Vite-built TS bundle** | One template, per-guest preview tags in the same request, tiny JS, no extra framework. The locked prototype ports almost 1:1. |
+| Guest invite page | **Next.js 16 (React 19), repo `ona-guest-frontend`, on `my-ona.link`** (decided 3 Dec 2026; replaces the API's own renderer at launch) | Server Components fetch the API's page JSON; Open Graph images generated per guest; `next/font` self-hosting. Accepted cost: the React runtime breaks the old 60 KB page budget, re-set in its milestone 0 (DESIGN §15). Plan: `ona-guest-frontend/docs/BUILD-PLAN.md`. |
 | Admin portal (Ona staff) | **Angular 21, repo `ona-admin`** (decided 10 Nov 2026), client-side rendering only | Started from Niel's Angular template (22 Nov 2026): standalone components, signals, PrimeNG themed with Ona's tokens, `ngx-secure-storage`, `ngx-network-monitor`. Generates its SDK from `/admin-api-docs`. API guide: `ona-api/docs/ADMIN-API.md`. Design: DESIGN §19.19. Plan: `ona-admin/docs/BUILD-PLAN.md`. |
 | API | **NestJS** | Already decided. |
+
+Decided later:
+- **Next.js for the invite: decided 3 Dec 2026** (was under consideration from 9 Nov). The page model is already JSON, so the invite can move to a separately hosted Next.js app. What it would bring: Open Graph image generation for the WhatsApp preview (DESIGN §19.16) and `next/font` self-hosting (settles the Google Fonts issue, apart from the names script's per-couple subset). The "Code to open" cookie stays a cookie: the guest's browser calls the API through a same-origin proxy on `my-ona.link`, so no token is needed (`ona-guest-frontend/docs/API-REQUESTS.md`).
 
 Rejected:
 - **Flutter.** It would mean Dart instead of TypeScript, no types shared with NestJS, and Flutter Web is too heavy for the guest page. Its strengths (pixel-identical rendering, heavy animation) aren't needed.
 - **Expo web for the host dashboard.** One codebase, but desktop tables are weaker; Niel chose Angular.
 - **Astro or Angular SSR for the invite.** Both are overkill for a single page; Angular would ship its runtime just to hydrate one form. Revisit if the invite becomes a multi-page wedding website.
-- **Next.js for the invite: under consideration (9 Nov 2026).** The page model is already JSON, so the invite can move to a separately hosted Next.js app. What it would bring: Open Graph image generation for the WhatsApp preview (DESIGN §19.16) and `next/font` self-hosting (settles the Google Fonts issue, apart from the names script's per-couple subset). The "Code to open" cookie would become a token returned by `unlock` if it's on another domain. Decide before launch.
 
 ## Rule: duplicate only the UI
 
@@ -31,6 +33,7 @@ Separate repos, chosen over a monorepo to keep stock Expo and stock Angular CLI 
 | `ona-api` | NestJS API, `InviteRender` module, `invite/` (template, CSS, TS entry for opening, music and RSVP; built with Vite) | Publishing `openapi.json` on every release (CI artifact + `@ona/contract`) |
 | `ona-frontend` | Angular dashboard + builder, and the public website (called `ona-web` in earlier notes) | Generating its own TS client from `/api-docs/swagger/api-json`; tokens from `@ona/tokens` |
 | `ona-app` | Expo couple app (iOS, Android) | Generating its own TS client from `openapi.json` |
+| `ona-guest-frontend` | Next.js guest invitation on `my-ona.link`: invite pages, RSVP, previews, link-preview images | Generating its own TS client from `/guest-api-docs/swagger/api-json` |
 | `ona-admin` | Angular admin portal for Ona staff | Generating its own TS client from `/admin-api-docs/swagger/api-json`; tokens from `@ona/tokens` |
 | `ona-shared` | `@ona/tokens`, `@ona/domain` | GitHub Packages (private npm), versioned with Changesets |
 
@@ -62,6 +65,8 @@ Separate repos, chosen over a monorepo to keep stock Expo and stock Angular CLI 
 - **The public website** (DESIGN §19.22a) lives in this app, signed out, at its root. The web app's origin is the API's `APP_BASE_URL`; guest links stay on the API's `PUBLIC_BASE_URL`.
 
 ## Guest invite page
+
+> **Moving to `ona-guest-frontend` (Next.js, decided 3 Dec 2026).** What follows is how the API renders it today; it stays until the cut-over, and the routes, page model and rules carry over unchanged. The new app's plan is in its `docs/BUILD-PLAN.md`.
 
 - **Route:** `GET /i/:weddingSlug/:invSlug` (open link; `?l=` for a group's link), `GET /i/:weddingSlug/p/:token` (personal link), `/h/:token` (helper invite) and `/preview/:invitationId`. **Outside the `/api` prefix** (`setGlobalPrefix('api', { exclude })`, done 9 Nov 2026), because these URLs end up in WhatsApp messages and printed QR codes and can never change. Rendered by the `invite-render` module, kept apart from the API controllers; the same page model is served as JSON at `/api/v1/public/pages/*`.
 - **Per request:**

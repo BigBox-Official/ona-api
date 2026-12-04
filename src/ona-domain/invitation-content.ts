@@ -399,6 +399,52 @@ export function sectionReady(
   }
 }
 
+export interface DressSwatch {
+  hex: string;
+  name: string;
+}
+
+/** The dress code's colours: the palette's, then the couple's own, each with its name. */
+export function dressSwatches(dress: DressSection): DressSwatch[] {
+  return [
+    ...(dress.palette
+      ? DRESS_PALETTES[dress.palette].colours.map((hex) => ({
+          hex,
+          name: colourName(hex),
+        }))
+      : []),
+    ...dress.custom,
+  ];
+}
+
+/**
+ * What a guest may be sent of an invitation's content: only the sections that
+ * are switched on and filled in (see `sectionReady`), so a section the couple
+ * switched off never leaves the server (it keeps its details for the builder).
+ * RSVP settings and the thank-you are always there. Dress gains its resolved
+ * `swatches`.
+ */
+export type GuestContent = Pick<InvitationContent, 'rsvp' | 'thanks'> &
+  Partial<Omit<InvitationContent, 'rsvp' | 'thanks' | 'dress'>> & {
+    dress?: DressSection & { swatches: DressSwatch[] };
+  };
+
+export function guestContent(content: InvitationContent): GuestContent {
+  const out: GuestContent = { rsvp: content.rsvp, thanks: content.thanks };
+  for (const key of TOGGLE_SECTIONS) {
+    if (!content[key].shown || !sectionReady(key, content)) continue;
+    if (key === 'dress') {
+      out.dress = {
+        ...content.dress,
+        swatches: dressSwatches(content.dress),
+      };
+    } else {
+      Object.assign(out, { [key]: content[key] });
+    }
+  }
+  return out;
+}
+
 export interface ChecklistItem {
   /** A section key, or `date` for the event date. */
   section: SectionKey | 'date';

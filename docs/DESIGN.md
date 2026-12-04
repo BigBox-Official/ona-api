@@ -1,7 +1,7 @@
 # Ona Design System
 
 **Status:** Guest invitation v1 is locked. Couple dashboard (section 17) and invitation builder (section 19) decided; prototypes under review.
-**Last updated:** 27 November 2026
+**Last updated:** 3 December 2026
 **Reference builds:** `prototypes/ona-guest-invite.html` (guest), `prototypes/ona-app.html` (couple app, phone) and `prototypes/ona-web.html` (couple web app, desktop; built on the phone prototype's screens). `ona-host-dashboard.html` and `ona-builder.html` are kept as history only. Every value in this doc is taken from those files. If the two ever disagree, fix whichever one is wrong, and record the fix in the changelog at the bottom.
 
 > **How to use this doc.** Follow it for every new screen, and give it to AI tools as context. When you have to decide something it doesn't cover, decide, write it in here, and add a line to the changelog. Order of precedence: Niel's explicit decision, then this doc, then your own judgement.
@@ -953,7 +953,7 @@ One account can belong to many weddings with a different role on each: a couple'
 
 ### 19.16 Link preview image and guest-page edge states
 **WhatsApp link preview (`og:image`)**
-- Generated with Next.js's Open Graph image generation, if the invite moves to Next.js: per invitation for open links, per guest for personal links. 1200×630, in the invitation's look and name style.
+- Generated with Next.js's Open Graph image generation in `ona-guest-frontend` (the invite moved to Next.js, 3 Dec 2026): per invitation for open links, per guest for personal links. 1200×630, in the invitation's look and name style.
 - **Composition:** woven strips frame the left and right edges. Everything that matters sits in the **centre square** (some chat apps crop to a square thumbnail): monogram ring, "You're invited", names, "White wedding · 12 June 2027", then "For Amara + 2" (personal, first name only) or "Reply by 1 May" (open).
 - **Text tags:**
   - `og:title` "Tolu & Marco · You're invited"
@@ -1293,6 +1293,7 @@ No store, but the same problem: a tab left open runs an old build after a deploy
 
 | Date | Change |
 |---|---|
+| 2026-12-03 | v1.16.1. The guest invitation moves to Next.js, repo `ona-guest-frontend`, on `my-ona.link` (§19.16; STACK). §15's byte budget is re-set after its milestone 0 measurement; the first readable paint and opening frame rate stay. |
 | 2026-11-27 | v1.16. System notices, maintenance mode and app versions (§19.23): four notice types with the status palette, three dismissing rules, schedule and on/off, one notice at a time on root screens (a strip on the website and sign-in), Important as a sheet once; maintenance mode with its full screen and paused guest replies; Latest and Required versions per platform with optional What's new, Update available, the required screen and the admin guardrails; the web app's reload bar after a deploy; admin Notices and App versions pages (`ona-admin.html` v8, `ona-app.html` v23, `ona-web.html`). |
 | 2026-11-25 | v1.15. Public website and the web sign-in page (§19.22a): Home, Contact, Terms and Privacy as the signed-out web app (prerendered, fixed light palette), the nav with Sign in and Start on the web, store buttons opening the Get the Ona app dialog, the contact form (needs an API endpoint), and `/sign-in` as its own half-and-half page with four illustrations picked at random; the sign-in form is shared with the wizard’s Save your invitation dialog. |
 | 2026-11-24 | v1.14. Couple web app designed (§19.22; `prototypes/ona-web.html`, replacing `ona-host-dashboard.html` and `ona-builder.html` as the desktop reference): sidebar shell, two-column Home, guest table with bulk actions and the party side panel, three-column builder with live preview, dialogs for sheets, and the web-only differences (no contacts, downloads, checkout redirect and return, notifications via the phone app). Also: the checkout copy names "the payment provider" where it isn't Paystack, since admins now choose the provider per currency (Paystack or Flutterwave, ona-api 23 Nov 2026). |

@@ -6,11 +6,17 @@ import {
   Query,
   StreamableFile,
 } from '@nestjs/common';
-import { ApiProperty, ApiTags } from '@nestjs/swagger';
+import {
+  ApiOkResponse,
+  ApiProduces,
+  ApiProperty,
+  ApiTags,
+} from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Transform } from 'class-transformer';
 import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { ApiDoc } from '@common/decorators/api/api.decorator';
+import { ApiErrors } from '@common/decorators/api/api-errors.decorator';
 import { IsPublic } from '@common/decorators/api/is-public.decorator';
 import { ExposeSwagger } from '@common/decorators/expose-swagger/expose-swagger.decorator';
 import { SONG_PROVIDERS, SONG_SEARCH } from '@ona-domain/guest-reply';
@@ -83,6 +89,7 @@ export class SongsController {
     type: SongMatchEntity,
     isArray: true,
   })
+  @ApiErrors({ 422: ['VALIDATION_FAILED'], 429: ['TOO_MANY_REQUESTS'] })
   search(@Query() { search }: SongSearchDto) {
     return this.songs.search(search);
   }
@@ -95,6 +102,34 @@ export class SongsController {
   )
   @Header('X-Content-Type-Options', 'nosniff')
   @ApiDoc({ summary: "A song's artwork, served from our cache", raw: true })
+  @ApiProduces('image/jpeg', 'image/png', 'image/webp')
+  @ApiOkResponse({
+    description:
+      'The image itself, not wrapped in the usual envelope. `artworkUrl` from a search points here.',
+    content: {
+      'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+      'image/png': { schema: { type: 'string', format: 'binary' } },
+      'image/webp': { schema: { type: 'string', format: 'binary' } },
+    },
+    headers: {
+      'Cache-Control': {
+        description: 'public, max-age=604800 (one week), immutable',
+        schema: { type: 'string' },
+      },
+      'Content-Type': {
+        description: 'The image’s type, as the provider sent it',
+        schema: { type: 'string' },
+      },
+      'X-Content-Type-Options': {
+        schema: { type: 'string', example: 'nosniff' },
+      },
+    },
+  })
+  @ApiErrors({
+    404: ['NOT_FOUND'],
+    422: ['VALIDATION_FAILED'],
+    429: ['TOO_MANY_REQUESTS'],
+  })
   async artwork(@Param() { provider, providerId }: ArtworkParamsDto) {
     const { bytes, type } = await this.songs.artwork(provider, providerId);
     return new StreamableFile(bytes, { type, length: bytes.length });

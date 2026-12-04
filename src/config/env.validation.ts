@@ -7,6 +7,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUrl,
   Matches,
   Max,
   Min,
@@ -142,6 +143,29 @@ export class Env {
     message: 'Set it to an origin, with no path.',
   })
   R2_ENDPOINT?: string;
+
+  /**
+   * The guest app's cache purge (ona-guest-frontend `POST /api/revalidate`).
+   * After a publish, a name or link-name change, an access change and the like,
+   * the API posts the tags to purge here, best effort (the guest app also
+   * revalidates on a timer). Set both or neither; unset, nothing is sent.
+   */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsUrl(
+    {
+      require_tld: false,
+      require_protocol: true,
+      protocols: ['http', 'https'],
+    },
+    { message: 'Set it to the guest app’s revalidate URL.' },
+  )
+  GUEST_REVALIDATE_URL?: string;
+
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @MinLength(32, { message: 'Use at least 32 random characters.' })
+  GUEST_REVALIDATE_SECRET?: string;
 
   /**
    * Gotenberg (headless Chromium as its own container) for PDFs, e.g.
@@ -353,6 +377,21 @@ export function parseEnv(raw: Record<string, string | undefined>): Env {
     problems.push(
       '  OBSERVE_APP_SECRET: Set OBSERVE_APP_KEY and OBSERVE_APP_SECRET together, or neither.',
     );
+  }
+
+  if (
+    Boolean(env.GUEST_REVALIDATE_URL) !== Boolean(env.GUEST_REVALIDATE_SECRET)
+  ) {
+    problems.push(
+      '  GUEST_REVALIDATE_SECRET: Set GUEST_REVALIDATE_URL and GUEST_REVALIDATE_SECRET together, or neither.',
+    );
+  }
+  if (
+    env.NODE_ENV === 'production' &&
+    env.GUEST_REVALIDATE_URL &&
+    !env.GUEST_REVALIDATE_URL.startsWith('https://')
+  ) {
+    problems.push('  GUEST_REVALIDATE_URL: Use https in production.');
   }
 
   const r2 = [

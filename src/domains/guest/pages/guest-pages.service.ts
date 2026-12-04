@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { OpenLink } from '@prisma-generated/client';
 import { replyByPassed } from '@ona-domain/guest-reply';
+import {
+  eventLabel,
+  type InvitationKind,
+} from '@ona-domain/invitation-content';
 import { eventHasPassed } from '@ona-domain/wedding-dates';
 import { pageOg, type PageOg } from './page-og';
 import {
@@ -228,6 +232,10 @@ export class GuestPagesService {
           },
           closed: Boolean(input.closedMessage),
           event: {
+            label: eventLabel({
+              kind: event.kind as InvitationKind,
+              name: event.name,
+            }),
             startsAt: event.date
               ? zonedInstant(
                   event.date,
@@ -318,6 +326,10 @@ export class GuestPagesService {
           event: locked
             ? null
             : {
+                label: eventLabel({
+                  kind: event.kind as InvitationKind,
+                  name: event.name,
+                }),
                 date: event.date,
                 timezone: event.timezone,
                 fullDate: event.date ? fullDate(event.date) : null,

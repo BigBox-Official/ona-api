@@ -242,6 +242,29 @@ describe('Hosts and helpers (e2e)', () => {
         rules: { quota: 10, plusOneCap: null, requiresApproval: false },
       });
 
+      // The guest app's cut-down card: no role, phone or rules.
+      const card = await ctx
+        .http()
+        .get(`/api/v1/public/helpers/${token}/card`)
+        .expect(200);
+      expect(card.body.data).toEqual({
+        nameA: 'Tolu',
+        nameB: 'Marco',
+        firstName: 'Aunty',
+        events: [{ label: 'White wedding', date: '2027-06-12' }],
+      });
+      for (const dead of [
+        'AAAAAAAAAAAAAAAAAAAAAAAA',
+        'short',
+        'x'.repeat(90),
+      ]) {
+        const gone = await ctx
+          .http()
+          .get(`/api/v1/public/helpers/${dead}/card`)
+          .expect(404);
+        expect(gone.body.code).toBe('NOT_FOUND');
+      }
+
       // The link's preview card, then on to the web app.
       const page = await ctx
         .http()

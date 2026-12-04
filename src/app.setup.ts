@@ -68,7 +68,7 @@ export function setupApp(
   app.enableShutdownHooks();
 
   // if (!production)
-    setupApiDocs(app, options);
+  setupApiDocs(app, options);
 }
 
 interface ApiDocument {
@@ -112,34 +112,57 @@ export const API_DOCUMENTS: ApiDocument[] = [
   },
 ];
 
+/** One OpenAPI document, built from its module list only. */
+function buildApiDocument(
+  app: NestNodeApplication,
+  doc: ApiDocument,
+  options: SetupOptions,
+): OpenAPIObject {
+  const builder = new DocumentBuilder()
+    .setTitle(doc.title)
+    .setDescription(doc.description)
+    .setVersion('1.0');
+  if (doc.signedIn) {
+    builder
+      .addBearerAuth(
+        {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+          description: 'Enter JWT token',
+        },
+        'access-token',
+      )
+      .addSecurityRequirements('access-token');
+  }
+  const extra =
+    doc.path === 'api-docs' ? (options.extraAppDocModules ?? []) : [];
+  // Only the listed modules' own controllers: no deep scan, since a module
+  // that imports another (guest → invitations) would pull its routes in.
+  const document = SwaggerModule.createDocument(app, builder.build(), {
+    include: [...doc.modules, ...extra],
+  });
+  applyRouteSecurity(document);
+  return document;
+}
+
+/**
+ * Every document, without serving any: for `npm run docs:export`, which builds
+ * them from a Nest app in preview mode (no database or Redis needed).
+ */
+export function buildApiDocuments(
+  app: NestNodeApplication,
+  options: SetupOptions = {},
+): Array<{ path: string; document: OpenAPIObject }> {
+  return API_DOCUMENTS.map((doc) => ({
+    path: doc.path,
+    document: buildApiDocument(app, doc, options),
+  }));
+}
+
 function setupApiDocs(app: NestNodeApplication, options: SetupOptions): void {
   for (const doc of API_DOCUMENTS) {
-    const builder = new DocumentBuilder()
-      .setTitle(doc.title)
-      .setDescription(doc.description)
-      .setVersion('1.0');
-    if (doc.signedIn) {
-      builder
-        .addBearerAuth(
-          {
-            type: 'http',
-            scheme: 'bearer',
-            bearerFormat: 'JWT',
-            description: 'Enter JWT token',
-          },
-          'access-token',
-        )
-        .addSecurityRequirements('access-token');
-    }
-    const extra =
-      doc.path === 'api-docs' ? (options.extraAppDocModules ?? []) : [];
-    // Only the listed modules' own controllers: no deep scan, since a module
-    // that imports another (guest → invitations) would pull its routes in.
-    const document = SwaggerModule.createDocument(app, builder.build(), {
-      include: [...doc.modules, ...extra],
-    });
-    applyRouteSecurity(document);
-    SwaggerModule.setup(doc.path, app, document, {
+    SwaggerModule.setup(doc.path, app, buildApiDocument(app, doc, options), {
       jsonDocumentUrl: `${doc.path}/swagger/api-json`,
       swaggerOptions: { persistAuthorization: true },
     });

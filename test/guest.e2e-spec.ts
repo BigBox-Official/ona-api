@@ -527,6 +527,20 @@ describe('Guest side (e2e)', () => {
         event: { kind: 'traditional', date: '2027-06-11' },
         content: { where: { venue: 'The Ọ̀rẹ́ Gardens' } },
       });
+      // Only what a guest should see: switched-off (aso-ebi) and empty (stay)
+      // sections never leave the server; rsvp and thanks are always there.
+      const sections = Object.keys((invitation as Body).content).sort();
+      expect(sections).toEqual(
+        ['day', 'dress', 'faq', 'gifts', 'rsvp', 'thanks', 'where'].sort(),
+      );
+      expect(JSON.stringify(res.body)).not.toContain('Burnt clay damask');
+      expect((invitation as Body).content.dress.swatches).toEqual([
+        { hex: '#B4532A', name: expect.any(String) },
+        { hex: '#8A9A73', name: expect.any(String) },
+      ]);
+      expect((invitation as Body).event.label).toBe('Traditional');
+      expect(data.event.label).toBe('Traditional');
+      expect(typeof data.event.startsAt).toBe('number');
 
       await json('/personal/tolu-marco/AAAAAAAAAAAAAAAAAAAAAAAA').expect(404);
       await json('/edit/AAAAAAAAAAAAAAAAAAAAAAAA').expect(404);
@@ -987,6 +1001,7 @@ describe('Guest side (e2e)', () => {
         locked: false,
         couple: 'Tolu & Marco',
         event: {
+          label: 'Traditional',
           date: lagosDay(-1),
           timezone: 'Africa/Lagos',
           fullDate: expect.any(String),
@@ -1437,6 +1452,8 @@ describe('Guest side (e2e)', () => {
         right.headers['set-cookie'] as unknown as string[]
       )[0].split(';')[0];
       expect(right.headers['set-cookie'][0]).toContain('HttpOnly');
+      // Sent to /i/... too (the page, and a front end fetching the page JSON).
+      expect(right.headers['set-cookie'][0]).toMatch(/; Path=\/;/);
 
       const open = await page('/i/tolu-marco/trad', { cookie }).expect(200);
       expect(open.text).toContain('The Ọ̀rẹ́ Gardens');

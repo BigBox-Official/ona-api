@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { InvitationsModule } from '@domains/public/invitations/invitations.module';
 import { MembersModule } from '@domains/public/members/members.module';
+import { HelperInviteController } from './helpers/helper-invite.controller';
 import { InviteAssetsService } from './invite-render/invite-assets.service';
 import { InviteRenderController } from './invite-render/invite-render.controller';
 import { GuestPagesController } from './pages/guest-pages.controller';
@@ -17,7 +18,7 @@ import { SongsService } from './songs/songs.service';
 
 /**
  * Everything a guest reaches without an account: the invite pages, replies,
- * the opened beacon, unlocking a code, and song search.
+ * the opened beacon, unlocking a code, song search and a helper invite's card.
  */
 @Module({
   imports: [InvitationsModule, MembersModule],
@@ -26,6 +27,7 @@ import { SongsService } from './songs/songs.service';
     GuestPagesController,
     RsvpController,
     SongsController,
+    HelperInviteController,
   ],
   providers: [
     GuestLinksService,
