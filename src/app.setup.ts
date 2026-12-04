@@ -28,6 +28,22 @@ export interface SetupOptions {
   extraAppDocModules?: Type<unknown>[];
 }
 
+/**
+ * The URL shape: the `api` prefix and `/v1` versioning. It decides every route's
+ * path and its OpenAPI operation id (Nest adds the version to it), so a document
+ * built without it, as `npm run docs:export` does, would describe different
+ * routes from the ones the API serves. `buildApiDocuments` applies it itself.
+ */
+export function applyRouting(app: NestNodeApplication): void {
+  // Known trade-off, to revisit after the last milestone: the adapter answers
+  // paths outside this prefix itself, in plain text with the path echoed, and
+  // misses our filter. Guest pages stay under it until then.
+  app.setGlobalPrefix('api', {
+    exclude: ['i/*', 'r/*', 'h/*', 'preview/*', 'assets/*'],
+  });
+  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+}
+
 /** Everything that shapes HTTP behaviour, shared by `main.ts` and the e2e tests. */
 export function setupApp(
   app: NestNodeApplication,
@@ -37,13 +53,7 @@ export function setupApp(
   const { production } = app.get(CustomConfigService).env;
 
   app.useLogger(app.get(LoggerService));
-  // Known trade-off, to revisit after the last milestone: the adapter answers
-  // paths outside this prefix itself, in plain text with the path echoed, and
-  // misses our filter. Guest pages stay under it until then.
-  app.setGlobalPrefix('api', {
-    exclude: ['i/*', 'r/*', 'h/*', 'preview/*', 'assets/*'],
-  });
-  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+  applyRouting(app);
   app.enableCors({
     origin: (origin, callback) =>
       callback(null, isAllowedOrigin(origin, production)),
@@ -154,6 +164,7 @@ export function buildApiDocuments(
   app: NestNodeApplication,
   options: SetupOptions = {},
 ): Array<{ path: string; document: OpenAPIObject }> {
+  applyRouting(app);
   return API_DOCUMENTS.map((doc) => ({
     path: doc.path,
     document: buildApiDocument(app, doc, options),

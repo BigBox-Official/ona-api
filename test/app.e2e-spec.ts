@@ -162,13 +162,25 @@ describe('App (e2e)', () => {
     });
 
     it('exports the same documents the running API serves', async () => {
-      // `npm run docs:export` builds them with buildApiDocuments, in preview mode.
-      const built = buildApiDocuments(app as NestNodeApplication);
+      // `npm run docs:export` builds them from a bare app that never ran
+      // setupApp, so the export must not depend on anything setupApp did first
+      // (it once lacked the /api/v1 prefix, and so did its operation ids).
+      const bare = (
+        await Test.createTestingModule({ imports: [AppModule] }).compile()
+      ).createNestApplication<NestNodeApplication>(new NodeAdapter(), {
+        logger: false,
+      });
+      const built = buildApiDocuments(bare);
+      await bare.close();
       for (const doc of ['admin-api-docs', 'guest-api-docs']) {
         const served = await http().get(`/${doc}/swagger/api-json`);
         const exported = built.find(({ path }) => path === doc)?.document;
         expect(JSON.parse(JSON.stringify(exported))).toEqual(served.body);
       }
+      const guest = built.find(({ path }) => path === 'guest-api-docs')!;
+      expect(Object.keys(guest.document.paths)).toContain(
+        '/api/v1/public/pages/open/{weddingSlug}/{invitationSlug}',
+      );
     });
 
     it('documents the guest pages, their errors and the artwork image', async () => {
