@@ -9,6 +9,7 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { NestNodeApplication, NodeAdapter } from '@nestjs/platform-node';
+import { NestFactory } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -211,6 +212,24 @@ describe('App (e2e)', () => {
       expect(Object.keys(guest.document.paths)).toContain(
         '/api/v1/public/pages/open/{weddingSlug}/{invitationSlug}',
       );
+    });
+
+    it('keeps /admin on the admin routes when exported in preview mode', async () => {
+      // Preview mode (what `npm run docs:export` uses) creates no providers, so
+      // RouterModule never records the `admin` prefix by itself.
+      const preview = await NestFactory.create<NestNodeApplication>(
+        AppModule,
+        new NodeAdapter(),
+        { preview: true, logger: false },
+      );
+      const built = buildApiDocuments(preview);
+      await preview.close();
+      const admin = built.find(({ path }) => path === 'admin-api-docs')!;
+      const paths = Object.keys(admin.document.paths);
+      expect(paths).toContain('/api/v1/admin/stats');
+      expect(paths).toContain('/api/v1/admin/auth/sign-in');
+      expect(paths).not.toContain('/api/v1/stats');
+      expect(paths).not.toContain('/api/v1/users');
     });
 
     it('documents the guest pages, their errors and the artwork image', async () => {

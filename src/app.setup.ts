@@ -1,4 +1,5 @@
 import { type Type, VersioningType } from '@nestjs/common';
+import { MODULE_PATH } from '@nestjs/common/constants';
 import { HttpAdapterHost, Reflector } from '@nestjs/core';
 import type { NestNodeApplication } from '@nestjs/platform-node';
 import {
@@ -14,7 +15,7 @@ import { TrimStringsPipe } from '@common/pipes/transforms/trim-string/trim-strin
 import { createValidationPipe } from '@common/pipes/validation/global-validation/global-validation.pipe';
 import { GlobalResponseInterceptor } from '@common/interceptors/global-response/global-response.interceptor';
 import { LoggerAuthContextInterceptor } from '@common/interceptors/logger-auth-context/logger-auth-context.interceptor';
-import { ADMIN_MODULES } from '@domains/admin/admin.module';
+import { ADMIN_MODULES, ADMIN_PATH } from '@domains/admin/admin.module';
 import { ACCOUNT_MODULES, GLOBAL_MODULES } from '@domains/global/global.module';
 import { GuestModule } from '@domains/guest/guest.module';
 import { PUBLIC_MODULES } from '@domains/public/public.module';
@@ -164,6 +165,12 @@ export function buildApiDocuments(
   options: SetupOptions = {},
 ): Array<{ path: string; document: OpenAPIObject }> {
   applyRouting(app);
+  // `RouterModule` records the `admin` prefix when its providers are created,
+  // which a preview-mode app never does, so the admin routes would lose
+  // `/admin`. Swagger falls back to this unsuffixed key.
+  for (const module of ADMIN_MODULES) {
+    Reflect.defineMetadata(MODULE_PATH, ADMIN_PATH, module);
+  }
   return API_DOCUMENTS.map((doc) => ({
     path: doc.path,
     document: buildApiDocument(app, doc, options),

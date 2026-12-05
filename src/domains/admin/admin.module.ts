@@ -36,12 +36,15 @@ export const ADMIN_MODULES: Type<unknown>[] = [
   AuditLogsModule,
 ];
 
+/** The path every admin module sits under. */
+export const ADMIN_PATH = 'admin';
+
 @Module({
   imports: [
     ...ADMIN_MODULES,
     RouterModule.register([
       {
-        path: 'admin',
+        path: ADMIN_PATH,
         module: AdminModule,
         children: ADMIN_MODULES.map((module) => ({ path: '', module })),
       },
