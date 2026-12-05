@@ -6,6 +6,13 @@ import { CustomConfigService } from '@shared/config/config.service';
 import { LoggerService } from '@shared/logger/logger.service';
 
 async function bootstrap() {
+  // The adapter has no hop count (as with Fastify): a number would be read as an
+  // address and trust nothing, so every visitor would share the proxy's address.
+  if (/^\d+$/.test(process.env.TRUST_PROXY?.trim() ?? '')) {
+    throw new Error(
+      'TRUST_PROXY is a list of proxy addresses or subnets (for example 10.0.0.0/8), not a number of proxies.',
+    );
+  }
   const app = await NestFactory.create<NestNodeApplication>(
     AppModule,
     // Read directly because the adapter exists before the config module loads.
@@ -36,7 +43,7 @@ async function bootstrap() {
         if (remaining > 0 && !req.method.startsWith('OPTIONS')) {
           remaining -= 1;
           checkLogger.log(
-            `ip=${req.ip} forwardedFor=${req.headers['x-forwarded-for'] ?? '-'} cloudflare=${req.headers['cf-connecting-ip'] ?? '-'} socket=${req.socket.remoteAddress}`,
+            `ip=${req.ip} forwardedFor=${req.headers['x-forwarded-for'] ?? '-'} cloudflare=${req.headers['cf-connecting-ip'] ?? '-'} socket=${req.socket.remoteAddress} trustProxy=${process.env.TRUST_PROXY ? `${process.env.TRUST_PROXY.length} characters, starts ${process.env.TRUST_PROXY.slice(0, 12)}` : 'unset'}`,
             'ClientIpCheck',
           );
         }
