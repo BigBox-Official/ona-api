@@ -1,7 +1,7 @@
 # Ona Design System
 
 **Status:** Guest invitation v1 is locked. Couple dashboard (section 17) and invitation builder (section 19) decided; prototypes under review.
-**Last updated:** 3 December 2026
+**Last updated:** 4 December 2026
 **Reference builds:** `prototypes/ona-guest-invite.html` (guest), `prototypes/ona-app.html` (couple app, phone) and `prototypes/ona-web.html` (couple web app, desktop; built on the phone prototype's screens). `ona-host-dashboard.html` and `ona-builder.html` are kept as history only. Every value in this doc is taken from those files. If the two ever disagree, fix whichever one is wrong, and record the fix in the changelog at the bottom.
 
 > **How to use this doc.** Follow it for every new screen, and give it to AI tools as context. When you have to decide something it doesn't cover, decide, write it in here, and add a line to the changelog. Order of precedence: Niel's explicit decision, then this doc, then your own judgement.
@@ -438,15 +438,15 @@ The sign-off uses the ring divider with an extra tick above and below the centre
 
 | Item | Budget |
 |---|---|
-| Core guest page (HTML + CSS + JS, gzipped) | ≤ 60KB |
+| Core guest page (HTML + CSS + JS, gzipped) | ≤ 200KB (measured 181KB on 3 Dec 2026: HTML 15, CSS 10, JS 156, most of it React and the Next router; the 60KB target predates the move to Next.js and was set aside by decision) |
 | Each theme's own assets | ≤ 60KB |
-| Fonts (Latin subset, two families) | ≤ 90KB |
+| Fonts fetched on first load (only the subsets a page uses) | ≤ 220KB (measured 211KB on the cover: Fraunces regular, light, medium and italic, Manrope, the couple's name style; to trim later, load Light and Italic only when their sections render) |
 | Names script (`text=` subset of the couple's names) | ≤ 10KB |
 | Raster images in the opening | **0** |
 | Audio | 0 bytes until the opening tap |
 | Third-party scripts on the guest page | **0** (song search and anything similar go through our backend) |
-| First readable paint on a mid-range Android over 3G | ≤ 2.5s |
-| Opening animation | 60fps on a mid-range Android |
+| First readable paint on a mid-range Android over 3G | ≤ 2.5s (measured 2.1s median, 2.7s worst of three, on Lighthouse's simulated slow profile: 4× CPU, 300ms RTT, 1.6Mbps; not a real device) |
+| Opening animation | 60fps on a mid-range Android (measured: steady 16.7ms frames, none over 20ms, at 4× CPU slowdown on a laptop; not a real device) |
 
 ---
 
@@ -1215,6 +1215,13 @@ The same product as the phone app, for the browser. Angular, own repo `ona-front
   - **Helper invites** land on the web app (`/h/{token}`), at phone width, and the contributor can stay on the web.
 - **Offline:** the same quiet banner as the app, across the main column.
 
+#### 19.22-preview The builder's preview contract (proposed 3 Dec 2026, not agreed or built)
+The builder frames `my-ona.link/preview/{invitationId}?t=` (iframe on the web, WebView in the phone app). §19.22 wants the preview to scroll to and outline the section being edited, update as you type, and open a section's editor from its Edit chip. That needs a small `postMessage` protocol, which **ona-frontend and ona-app must agree to before the guest app builds it**:
+- parent → preview: `{ type: 'ona:draft', content }` (re-render from unsaved draft content), `{ type: 'ona:focus', section }` (scroll to and outline it).
+- preview → parent: `{ type: 'ona:ready' }`, `{ type: 'ona:edit', section }` (an Edit chip was pressed).
+- Every message is checked against the expected origin (`APP_BASE_URL`; the WebView's own bridge in the app). The preview only accepts messages when it is framed, and never sends data it was not given.
+- Until agreed, the preview page is a plain draft render: reload to see changes.
+
 #### 19.22a Public website and the web sign-in page (designed 24–25 Nov 2026)
 
 Signed-out visitors to the web app see Ona's public website, not the phone app's welcome screen. Signing out, starting over and an ended session all land on its Home. Designed on the website canvas (Design artifact: Home, Terms, Privacy, Contact, each at desktop and phone width), then built into `prototypes/ona-web.html` (Prototype → Website (signed out)). Reference copies of the four pages: `ona-frontend/docs/reference/website/`.
@@ -1289,10 +1296,51 @@ No store, but the same problem: a tab left open runs an old build after a deploy
 - **App versions** (sidebar, after Notices): an iPhone card and an Android card (Latest, Required, What's new, who changed it and when, **Change**), a Web app card explaining reloads, and "If the apps can't reach Ona to check, they open as normal".
 - **Audit operations:** `notice.created`, `notice.updated` (fields, and whether it was shown again), `notice.activated`, `notice.deactivated`, `notice.deleted`, `maintenance.on`, `maintenance.off`, `app_version.set` (platform, from, to).
 
+## 20. The Ona mark: app icon, favicon and splash (decided 4 Dec 2026)
+
+**Niel's pick:** direction **D, the three strips** (clay, ink, gold) as the app icon and the mark everywhere, and **Loom** as its animated version. Chosen on the app icon canvas ("Path as a logo + D animated"). The path (H) and the woven bands (A) are not the mark; the woven strips stay the invitation's own motif (§7.2).
+
+**Files:** `brand/` in the shared docs (`claude/brand/`) and `docs/reference/brand/` in every repo: the SVG sources, the PNGs below, and `ona-mark-loom.html` (the animation, light and dark, with the splash; open it in a browser).
+
+### 20.1 The mark
+- Three upright strips with soft corners on a warm paper square: **clay `#B4532A` · ink `#1F1B16` · gold `#D9A441`** on **`#F7F1E6`** (the builder's background). It's the same clay, ink and gold as the website's three-strip logo and the dashboard's sidebar accent (§17.1), so the brand already reads this way.
+- **Geometry, as a share of the square** (1024 grid in brackets): strips 14.65% wide (150) and 54.7% tall (560), top at 22.66% (232), left edges at 25.1%, 42.68% and 60.25% (257, 437, 617), so the gaps are about 3% (30). Strip corners 2.22% (23). Where we draw the rounded square ourselves (favicon, web, splash card) its corner is 22.37% (229); the stores mask the app icon themselves, so that file is a full square.
+- **Dark:** background ink `#1F1B16`, the middle strip turns cream `#E9DFCC`; clay and gold stay. (As in the admin's dark sidebar.)
+- **Monochrome** (Android's themed icons): the three strips in one colour, no background.
+- **Always ship it in its square** (or circle). Never put a background colour behind the bare strips other than the paper or ink above, never recolour, stretch, add a shadow or put text inside it.
+- **Next to the name:** the mark, then "Ona" in Fraunces 400, the mark the height of the word's capital plus a little (the website header and the admin sidebar already do this). In copy and the sign-off the name rules in §13 still apply ("Ọ̀nà" in the sign-off).
+
+### 20.2 Where it goes
+
+| Use | File | Notes |
+|---|---|---|
+| iOS app icon | `ona-icon-1024.png` (from `ona-icon-ios.svg`) | Full square, no transparency; iOS rounds it. |
+| Android adaptive icon | `android-foreground-1024.png` on background `#F7F1E6` | The strips sit inside the central 72 dp of the 108 dp canvas, well inside the safe circle. |
+| Android themed icon (13+) | `android-monochrome-1024.png` | |
+| Favicon | `favicon.svg`, `favicon-32.png`, `favicon-16.png` | In its rounded square, never the bare strips (they use a third of the space). |
+| Apple touch icon | `apple-touch-icon.png` (180) | |
+| PWA / web manifest | `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` | Theme colour `#F7F1E6`. |
+| Social avatar | `ona-mark.svg` | Survives a circle crop. |
+| Link preview images | unchanged | The OG images keep their own designs; the mark appears as the logo where they use one. |
+
+Every repo's favicon and logo placeholders (`ona-admin`, `ona-frontend`, `ona-guest-frontend`) and the Expo template's icon and splash (`ona-app`) are replaced with these.
+
+### 20.3 Loom (the animated mark)
+- **The motion:** the outer strips (clay, gold) drop in from above and the middle one (ink) rises from below, like threads on a loom, each landing at once into the finished mark. Each strip moves 190% of its own height, `cubic-bezier(.3,.7,.2,1)`, 1.1 s, fading in over its first quarter; the gold strip starts 0.1 s after the other two. **Done in about 1.2 s, then it holds.** The square clips the strips while they travel.
+- **With the name** (splash): "Ona" in Fraunces 28 px under a 120 px mark (bare strips, no square), 16 px gap, fades up 6 px over 0.5 s starting at 1.15 s.
+- **Where it plays:**
+  - **App splash** (iOS and Android): the native splash is the still mark on `#F7F1E6` (dark: `#17130F` with the dark strips), so the hand-off is seamless; then Loom plays once in the first screen (Reanimated, transforms only) and the app continues. **It never holds the app back**: if the app is ready first, it finishes the animation (at most 1.2 s); if the app is slower, the finished mark waits with it.
+  - **Web app's first load** and the sign-in page's brand half may use it once per visit. Not on every route change.
+  - **Not on guest pages.** The invitation's opening is the guest's one showpiece (§8.1); Ona's mark stays quiet there.
+- **Reduced motion:** the finished mark and the name show straight away, no animation.
+- **Not a loader.** It plays once; loading states keep the spinners and skeletons each app already has. (Rise, the looping alternative on the canvas, was not picked.)
+- **Cost:** about half a day in the app (an animated splash with Reanimated, plus `expo-splash-screen` timing), an hour on the web (the CSS in `ona-mark-loom.html`).
+
 ## Changelog
 
 | Date | Change |
 |---|---|
+| 2026-12-04 | v1.17. The Ona mark (§20): direction D, the three strips (clay, ink, gold on paper; dark: ink and cream), as the app icon, favicon and everywhere Ona signs; Loom as the animated mark (outer strips drop, the middle one rises, about 1.2 s, once) on the app splash and the web app's first load, never on guest pages. Files in `brand/`. |
 | 2026-12-03 | v1.16.1. The guest invitation moves to Next.js, repo `ona-guest-frontend`, on `my-ona.link` (§19.16; STACK). §15's byte budget is re-set after its milestone 0 measurement; the first readable paint and opening frame rate stay. |
 | 2026-11-27 | v1.16. System notices, maintenance mode and app versions (§19.23): four notice types with the status palette, three dismissing rules, schedule and on/off, one notice at a time on root screens (a strip on the website and sign-in), Important as a sheet once; maintenance mode with its full screen and paused guest replies; Latest and Required versions per platform with optional What's new, Update available, the required screen and the admin guardrails; the web app's reload bar after a deploy; admin Notices and App versions pages (`ona-admin.html` v8, `ona-app.html` v23, `ona-web.html`). |
 | 2026-11-25 | v1.15. Public website and the web sign-in page (§19.22a): Home, Contact, Terms and Privacy as the signed-out web app (prerendered, fixed light palette), the nav with Sign in and Start on the web, store buttons opening the Get the Ona app dialog, the contact form (needs an API endpoint), and `/sign-in` as its own half-and-half page with four illustrations picked at random; the sign-in form is shared with the wizard’s Save your invitation dialog. |
