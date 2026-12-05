@@ -15,6 +15,36 @@ async function bootstrap() {
 
   setupApp(app);
 
+  // A temporary check for TRUST_PROXY, off unless CHECK_CLIENT_IP=true: logs how
+  // each of the first 30 requests arrived (the address the API will limit by,
+  // the forwarded-for header and the socket), never a path or any header that
+  // holds a credential. Addresses are personal data: switch it off after.
+  if (process.env.CHECK_CLIENT_IP === 'true') {
+    let remaining = 30;
+    const checkLogger = app.get(LoggerService);
+    app.use(
+      (
+        req: {
+          ip?: string;
+          method: string;
+          headers: Record<string, string | string[] | undefined>;
+          socket: { remoteAddress?: string };
+        },
+        _res: unknown,
+        next: () => void,
+      ) => {
+        if (remaining > 0 && !req.method.startsWith('OPTIONS')) {
+          remaining -= 1;
+          checkLogger.log(
+            `ip=${req.ip} forwardedFor=${req.headers['x-forwarded-for'] ?? '-'} cloudflare=${req.headers['cf-connecting-ip'] ?? '-'} socket=${req.socket.remoteAddress}`,
+            'ClientIpCheck',
+          );
+        }
+        next();
+      },
+    );
+  }
+
   const { port, production } = app.get(CustomConfigService).env;
   await app.listen(port);
 

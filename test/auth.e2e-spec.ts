@@ -72,7 +72,7 @@ describe('Auth (e2e)', () => {
   ) =>
     ctx.apple.sign(
       { sub: 'apple-user-1', ...claims },
-      { issuer: APPLE_ISSUER, audience: audience ?? 'app.ona.ios' },
+      { issuer: APPLE_ISSUER, audience: audience ?? 'com.bigbox.ona' },
     );
 
   const googleToken = (claims: Record<string, unknown> = {}) =>
@@ -803,7 +803,7 @@ describe('Auth (e2e)', () => {
         await expectRejected(
           await ctx.apple.sign(
             { sub: 'x' },
-            { issuer: 'https://evil.example', audience: 'app.ona.ios' },
+            { issuer: 'https://evil.example', audience: 'com.bigbox.ona' },
           ),
         );
       });
@@ -814,7 +814,7 @@ describe('Auth (e2e)', () => {
             { sub: 'x' },
             {
               issuer: APPLE_ISSUER,
-              audience: 'app.ona.ios',
+              audience: 'com.bigbox.ona',
               expiresIn: '-1m',
             },
           ),
@@ -825,7 +825,7 @@ describe('Auth (e2e)', () => {
         await expectRejected(
           await ctx.google.sign(
             { sub: 'x' },
-            { issuer: APPLE_ISSUER, audience: 'app.ona.ios' },
+            { issuer: APPLE_ISSUER, audience: 'com.bigbox.ona' },
           ),
         );
       });
@@ -836,7 +836,7 @@ describe('Auth (e2e)', () => {
         await expectRejected(
           `${encode({ alg: 'none' })}.${encode({
             iss: APPLE_ISSUER,
-            aud: 'app.ona.ios',
+            aud: 'com.bigbox.ona',
             sub: 'x',
             exp: 9999999999,
           })}.`,

@@ -338,7 +338,7 @@ describe('Hosts and helpers (e2e)', () => {
       // Signed up with Apple, so the account has no phone yet.
       const identityToken = await ctx.apple.sign(
         { sub: 'apple-aunty' },
-        { issuer: 'https://appleid.apple.com', audience: 'app.ona.ios' },
+        { issuer: 'https://appleid.apple.com', audience: 'com.bigbox.ona' },
       );
       const signedIn = await ctx
         .http()
