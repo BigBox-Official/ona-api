@@ -1,7 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { ExposeSwagger } from '@common/decorators/expose-swagger/expose-swagger.decorator';
 import { KEEPSAKE_DESIGNS } from '@ona-domain/keepsake-designs';
-import { PurchaseProvider, PurchaseStatus } from '@prisma-generated/client';
+import { PurchaseStatus } from '@prisma-generated/client';
+import {
+  PAYMENT_PROVIDERS,
+  type PaymentProviderName,
+} from '../../../../ona-domain/payment-providers';
 
 @ExposeSwagger()
 export class AdminKeepsakePurchaseEntity {
@@ -12,11 +16,11 @@ export class AdminKeepsakePurchaseEntity {
   design!: (typeof KEEPSAKE_DESIGNS)[number];
 
   @ApiProperty({
-    enum: PurchaseProvider,
+    enum: PAYMENT_PROVIDERS,
     enumName: 'PurchaseProvider',
     description: '`admin` is a grant: no payment was taken.',
   })
-  provider!: PurchaseProvider;
+  provider!: PaymentProviderName;
 
   @ApiProperty({ type: 'integer', description: 'Minor units; 0 for a grant' })
   amount!: number;

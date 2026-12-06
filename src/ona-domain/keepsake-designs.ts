@@ -5,6 +5,11 @@
 export const KEEPSAKE_DESIGNS = ['classic', 'heirloom', 'signature'] as const;
 export type KeepsakeDesign = (typeof KEEPSAKE_DESIGNS)[number];
 
+/** Narrows a stored value: a design that has been retired is not one to sell or build. */
+export function isKeepsakeDesign(value: string): value is KeepsakeDesign {
+  return (KEEPSAKE_DESIGNS as readonly string[]).includes(value);
+}
+
 /** A price row: minor units in one currency. */
 export interface DesignPrice {
   design: KeepsakeDesign;

@@ -1,13 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import type {
-  Platform,
-  Prisma,
-  Session,
-  SessionMethod,
-  User,
-} from '@prisma-generated/client';
+import type { Platform, Prisma, Session, User } from '@prisma-generated/client';
+import type { SessionMethodName } from '@ona-domain/accounts';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { LoggerService } from '@shared/logger/logger.service';
@@ -45,8 +40,7 @@ export function adminSessionIdle(lastSeenAt: Date, now = Date.now()): boolean {
   );
 }
 
-const isAdminMethod = (method: SessionMethod | null) =>
-  method === 'admin_password';
+const isAdminMethod = (method: string | null) => method === 'admin_password';
 
 /** One session per device. Refresh tokens rotate, and only their hashes are stored. */
 @Injectable()
@@ -66,7 +60,7 @@ export class SessionsService {
   async create(
     user: SessionUser,
     device: { platform: Platform; deviceName?: string; deviceId?: string },
-    method: SessionMethod,
+    method: SessionMethodName,
   ): Promise<AuthTokens> {
     const admin = isAdminMethod(method);
     // Only this user's sessions, so a borrowed device ID can't sign anyone else

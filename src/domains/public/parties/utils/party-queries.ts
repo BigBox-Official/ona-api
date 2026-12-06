@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma-generated/client';
 import type { WeddingMember } from '@prisma-generated/client';
-import { searchNeedle } from '@ona-domain/guest-book';
+import { searchNeedle, type ActivityKind } from '@ona-domain/guest-book';
 import type { InvitationContent } from '@ona-domain/invitation-content';
 import { statusOf, type RsvpStatus } from '@ona-domain/status';
 import { personalLinkUrl } from '@utils/functions/guest-urls';
@@ -145,7 +145,7 @@ export interface PartyListFilter {
   side?: Prisma.PartyWhereInput['side'];
   addedBy?: string;
   openLink?: string;
-  diet?: Prisma.EnumDietNullableListFilter['has'];
+  diet?: string;
   search?: string;
 }
 
@@ -236,7 +236,7 @@ export async function findDuplicate(
 export function activityRow(
   partyId: string,
   actorMemberId: string,
-  kind: Prisma.ActivityCreateManyInput['kind'],
+  kind: ActivityKind,
   options: { invitationId?: string; meta?: Prisma.InputJsonObject } = {},
 ): Prisma.ActivityCreateManyInput {
   return {

@@ -272,7 +272,7 @@ export class Env {
   RESEND_API_KEY?: string;
 
   @IsString()
-  EMAIL_FROM: string = 'Ona <no-reply@onarsvp.com>';
+  EMAIL_FROM: string = 'Ona <no-reply@mail.onarsvp.com>';
 
   // Where a reply goes when a message names no one else (a contact message
   // sets the sender instead).

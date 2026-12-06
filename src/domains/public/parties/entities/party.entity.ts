@@ -7,6 +7,7 @@ import {
 import { ExposeSwagger } from '@common/decorators/expose-swagger/expose-swagger.decorator';
 import { PickType } from '@common/decorators/expose-swagger/mapped-types.util';
 import { MemberDto, PartyDto, PartyInvitationDto } from '@prisma-generated/dto';
+import { DIETS, type Diet } from '@ona-domain/guest-book';
 import { RSVP_STATUSES, type RsvpStatus } from '@ona-domain/status';
 
 @ExposeSwagger()
@@ -15,10 +16,13 @@ export class PartyMemberEntity extends PickType(MemberDto, [
   'position',
   'name',
   'type',
-  'diet',
   'dietNote',
   'note',
-]) {}
+]) {
+  // Text in the database, so the list is named here for the generated SDKs.
+  @ApiProperty({ enum: DIETS, enumName: 'Diet', isArray: true })
+  diet!: Diet[];
+}
 
 /** The party's record for one event. */
 @ExposeSwagger()

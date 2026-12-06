@@ -5,7 +5,10 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma-generated/client';
 import { WeddingPolicy } from '@domains/public/weddings/utils/wedding-policy.service';
-import { defaultContent } from '@ona-domain/invitation-content';
+import {
+  defaultContent,
+  invitationKindOf,
+} from '@ona-domain/invitation-content';
 import { DatabaseService } from '@shared/database/database.service';
 import { fromDateOnly, toDateOnly } from '@utils/functions/date-only';
 import { sanitizeToClass } from '@utils/functions/serialization';
@@ -118,7 +121,11 @@ export class InvitationsService {
       'edit',
     );
     const event = resolveEvent(
-      { ...invitation, date: toDateOnly(invitation.date) },
+      {
+        ...invitation,
+        kind: invitationKindOf(invitation.kind),
+        date: toDateOnly(invitation.date),
+      },
       dto,
     );
     await assertTrack(this.db, dto.musicTrackId);

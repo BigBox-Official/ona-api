@@ -10,7 +10,6 @@ import { Throttle } from '@nestjs/throttler';
 import { ApiDoc } from '@common/decorators/api/api.decorator';
 import { CurrentUser } from '@common/decorators/current-user/current-user.decorator';
 import { OptionalAuth } from '@common/decorators/optional-auth/optional-auth.decorator';
-import { OtpPurpose } from '@prisma-generated/client';
 import { TimeHelpers } from '@utils/functions/time-utils';
 import type { AuthUser } from '@utils/types/auth-user.type';
 import { AuthService } from './auth.service';
@@ -77,9 +76,7 @@ export class AuthController {
       dto.phone,
       // signup and invite use the same code as signin: the account decision
       // is made at verify, after the code proves the number.
-      dto.purpose === 'change-phone'
-        ? OtpPurpose.change_phone
-        : OtpPurpose.signin,
+      dto.purpose === 'change-phone' ? 'change-phone' : 'signin',
       dto.channel,
       ip,
     );

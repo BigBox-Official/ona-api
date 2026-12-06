@@ -1,13 +1,13 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ExposeSwagger } from '@common/decorators/expose-swagger/expose-swagger.decorator';
+import { Platform, UserRole, WeddingRole } from '@prisma-generated/client';
 import {
-  AuthProvider,
-  Platform,
-  SessionMethod,
-  UserRole,
-  WeddingRole,
-} from '@prisma-generated/client';
+  AUTH_PROVIDERS,
+  SESSION_METHODS,
+  type AuthProviderName,
+  type SessionMethodName,
+} from '@ona-domain/accounts';
 import { USER_STATUSES, type UserStatus } from '../dto/admin-user-filter.dto';
 import { Constants } from '@utils/constants/constants';
 
@@ -39,8 +39,12 @@ export class AdminUserEntity {
   @ApiProperty({ type: 'string', nullable: true, description: 'IANA' })
   timezone!: string | null;
 
-  @ApiProperty({ enum: AuthProvider, enumName: 'AuthProvider', isArray: true })
-  providers!: AuthProvider[];
+  @ApiProperty({
+    enum: AUTH_PROVIDERS,
+    enumName: 'AuthProvider',
+    isArray: true,
+  })
+  providers!: AuthProviderName[];
 
   @ApiProperty({ description: 'Weddings they belong to now' })
   weddings!: number;
@@ -70,8 +74,8 @@ export class AdminIdentityEntity {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
-  @ApiProperty({ enum: AuthProvider, enumName: 'AuthProvider' })
-  provider!: AuthProvider;
+  @ApiProperty({ enum: AUTH_PROVIDERS, enumName: 'AuthProvider' })
+  provider!: AuthProviderName;
 
   @ApiProperty({
     description:
@@ -96,12 +100,12 @@ export class AdminSessionEntity {
   platform!: Platform;
 
   @ApiProperty({
-    enum: SessionMethod,
+    enum: SESSION_METHODS,
     enumName: 'SessionMethod',
     nullable: true,
     description: `How it signed in. admin_password is ${Constants.APP_NAME} Admin. Null for sessions from before 10 Nov 2026 (app sign-ins).`,
   })
-  method!: SessionMethod | null;
+  method!: SessionMethodName | null;
 
   @ApiProperty({
     description: `App sessions: the last refresh. ${Constants.APP_NAME} Admin sessions: the last admin request.`,

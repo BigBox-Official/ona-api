@@ -169,12 +169,12 @@ SELECT
   )[(g.n * 3 + p.pos * 5) % 20 + 1] END || ' ' || g.last_name AS name,
   (CASE WHEN p.pos >= 2 THEN 'child' ELSE 'adult' END)::member_type AS type,
   CASE
-    WHEN p.pos > 0 THEN '{}'::diet[]
-    WHEN g.n % 23 = 0 THEN ARRAY['vegan', 'gluten_free']::diet[]
-    WHEN g.n % 17 = 0 THEN ARRAY['nut_allergy']::diet[]
-    WHEN g.n % 13 = 0 THEN ARRAY['halal']::diet[]
-    WHEN g.n % 11 = 0 THEN ARRAY['vegetarian']::diet[]
-    ELSE '{}'::diet[]
+    WHEN p.pos > 0 THEN '{}'::text[]
+    WHEN g.n % 23 = 0 THEN ARRAY['vegan', 'gluten_free']::text[]
+    WHEN g.n % 17 = 0 THEN ARRAY['nut_allergy']::text[]
+    WHEN g.n % 13 = 0 THEN ARRAY['halal']::text[]
+    WHEN g.n % 11 = 0 THEN ARRAY['vegetarian']::text[]
+    ELSE '{}'::text[]
   END AS diet,
   CASE WHEN p.pos = 0 AND g.n % 17 = 0 AND g.n % 23 <> 0 THEN 'Severe, carries an EpiPen' END AS diet_note,
   CASE WHEN p.pos = 0 AND g.n % 29 = 0 THEN 'Flying in from London, needs a lift from the airport' END AS note
@@ -254,31 +254,31 @@ WHERE g.response = 'attending' AND (g.n % 3 <> 0 OR m.pos = 0);
 
 -- The history each party shows. Every later open is one "last opened" row.
 INSERT INTO activities (id, party_id, invitation_id, kind, meta, actor_member_id, at)
-SELECT pg_temp.demo_uuid('demo-activity-added-' || g.n), pg_temp.demo_uuid('demo-party-' || g.n), NULL::uuid, 'added'::activity_kind, '{}'::jsonb,
+SELECT pg_temp.demo_uuid('demo-activity-added-' || g.n), pg_temp.demo_uuid('demo-party-' || g.n), NULL::uuid, 'added', '{}'::jsonb,
        CASE WHEN g.bucket BETWEEN 92 AND 97 THEN NULL ELSE 'de000000-0000-4000-8000-000000000002'::uuid END,
        g.created_at
 FROM demo_guest g
 WHERE g.bucket NOT BETWEEN 92 AND 97
 UNION ALL
 SELECT pg_temp.demo_uuid('demo-activity-sent-' || g.n), pg_temp.demo_uuid('demo-party-' || g.n),
-       'de000000-0000-4000-8000-000000000003', 'marked_sent'::activity_kind, '{}'::jsonb,
+       'de000000-0000-4000-8000-000000000003', 'marked_sent', '{}'::jsonb,
        'de000000-0000-4000-8000-000000000002', g.created_at + interval '1 hour'
 FROM demo_guest g
 WHERE g.was_sent
 UNION ALL
 SELECT pg_temp.demo_uuid('demo-activity-opened-' || g.n), pg_temp.demo_uuid('demo-party-' || g.n),
-       'de000000-0000-4000-8000-000000000003', 'opened'::activity_kind, '{}'::jsonb, NULL::uuid, g.created_at + interval '4 hours'
+       'de000000-0000-4000-8000-000000000003', 'opened', '{}'::jsonb, NULL::uuid, g.created_at + interval '4 hours'
 FROM demo_guest g
 WHERE g.was_opened
 UNION ALL
 SELECT pg_temp.demo_uuid('demo-activity-last-opened-' || g.n), pg_temp.demo_uuid('demo-party-' || g.n),
-       'de000000-0000-4000-8000-000000000003', 'last_opened'::activity_kind, '{}'::jsonb, NULL::uuid,
+       'de000000-0000-4000-8000-000000000003', 'last_opened', '{}'::jsonb, NULL::uuid,
        g.created_at + interval '4 hours' + (g.n % 5) * interval '1 day'
 FROM demo_guest g
 WHERE g.was_opened AND g.n % 2 = 0
 UNION ALL
 SELECT pg_temp.demo_uuid('demo-activity-replied-' || g.n), pg_temp.demo_uuid('demo-party-' || g.n),
-       'de000000-0000-4000-8000-000000000003', 'replied'::activity_kind,
+       'de000000-0000-4000-8000-000000000003', 'replied',
        jsonb_build_object('response', g.response,
          'attending', CASE WHEN g.response = 'attending' THEN (g.n % 3 <> 0)::int * (g.member_count - 1) + 1 ELSE 0 END,
          'changed', false),
@@ -314,19 +314,19 @@ WHERE g.n % 2 = 0 AND g.bucket NOT BETWEEN 92 AND 98 AND g.n % 5 = 3;
 
 INSERT INTO activities (id, party_id, invitation_id, kind, meta, actor_member_id, at)
 SELECT pg_temp.demo_uuid('demo-activity-white-sent-' || g.n), pg_temp.demo_uuid('demo-party-' || g.n),
-       'de000000-0000-4000-8000-000000000007'::uuid, 'marked_sent'::activity_kind, '{}'::jsonb,
+       'de000000-0000-4000-8000-000000000007'::uuid, 'marked_sent', '{}'::jsonb,
        'de000000-0000-4000-8000-000000000002', g.created_at + interval '2 hours'
 FROM demo_guest g
 WHERE g.n % 2 = 0 AND g.bucket NOT BETWEEN 92 AND 98 AND g.n % 5 <> 0
 UNION ALL
 SELECT pg_temp.demo_uuid('demo-activity-white-opened-' || g.n), pg_temp.demo_uuid('demo-party-' || g.n),
-       'de000000-0000-4000-8000-000000000007', 'opened'::activity_kind, '{}'::jsonb, NULL::uuid,
+       'de000000-0000-4000-8000-000000000007', 'opened', '{}'::jsonb, NULL::uuid,
        g.created_at + interval '5 hours'
 FROM demo_guest g
 WHERE g.n % 2 = 0 AND g.bucket NOT BETWEEN 92 AND 98 AND g.n % 5 >= 2
 UNION ALL
 SELECT pg_temp.demo_uuid('demo-activity-white-replied-' || g.n), pg_temp.demo_uuid('demo-party-' || g.n),
-       'de000000-0000-4000-8000-000000000007', 'replied'::activity_kind,
+       'de000000-0000-4000-8000-000000000007', 'replied',
        jsonb_build_object('response', CASE WHEN g.n % 5 = 3 THEN 'attending' ELSE 'declined' END,
          'attending', CASE WHEN g.n % 5 = 3 THEN g.member_count ELSE 0 END, 'changed', false),
        NULL::uuid, g.created_at + interval '2 days'
@@ -380,8 +380,8 @@ VALUES ('de000000-0000-4000-8000-000000000103', 'de000000-0000-4000-8000-0000000
 
 -- Two events, with the first demo invitation's content and their own venues.
 INSERT INTO invitations (id, wedding_id, slug, kind, date, timezone, position, state, emblem, music_track_id, draft, published_at, updated_at)
-SELECT v.id, 'de000000-0000-4000-8000-000000000101', v.slug, v.kind::invitation_kind, v.date::date, 'Africa/Lagos', v.position, 'live',
-       v.emblem::emblem, src.music_track_id,
+SELECT v.id, 'de000000-0000-4000-8000-000000000101', v.slug, v.kind, v.date::date, 'Africa/Lagos', v.position, 'live',
+       v.emblem, src.music_track_id,
        jsonb_set(jsonb_set(src.draft, '{where,venue}', to_jsonb(v.venue)), '{where,startTime}', to_jsonb(v.starts)),
        now(), now()
 FROM (VALUES
@@ -471,7 +471,7 @@ SELECT g.n, p.pos,
     (ARRAY['Ọlá','Adébáyọ','Ngozi','Chinedu','Funmilayo','Tunde','Amaka','Emeka','Yetunde','Kemi'])[(g.n * 3 + p.pos * 5) % 10 + 1]
   END || ' ' || g.last_name AS name,
   (CASE WHEN p.pos >= 2 THEN 'child' ELSE 'adult' END)::member_type AS type,
-  CASE WHEN p.pos = 0 AND g.n % 5 = 0 THEN ARRAY['vegetarian']::diet[] ELSE '{}'::diet[] END AS diet
+  CASE WHEN p.pos = 0 AND g.n % 5 = 0 THEN ARRAY['vegetarian']::text[] ELSE '{}'::text[] END AS diet
 FROM demo_c g, LATERAL generate_series(0, g.member_count - 1) AS p(pos);
 
 INSERT INTO parties (id, wedding_id, name, phone, side, allowance, source, added_by_member_id, approval,
@@ -531,30 +531,30 @@ WHERE g.response = 'attending' AND (g.n % 3 <> 0 OR m.pos = 0);
 
 INSERT INTO activities (id, party_id, invitation_id, kind, meta, actor_member_id, at)
 SELECT pg_temp.demo_uuid('democ-activity-added-' || g.n), pg_temp.demo_uuid('democ-party-' || g.n), NULL::uuid,
-       'added'::activity_kind, '{}'::jsonb,
+       'added', '{}'::jsonb,
        CASE WHEN g.helper THEN 'de000000-0000-4000-8000-000000000103'::uuid ELSE 'de000000-0000-4000-8000-000000000102'::uuid END,
        g.created_at
 FROM demo_c g
 UNION ALL
 SELECT pg_temp.demo_uuid('democ-activity-approved-' || g.n), pg_temp.demo_uuid('democ-party-' || g.n), NULL::uuid,
-       'approved'::activity_kind, '{}'::jsonb, 'de000000-0000-4000-8000-000000000102'::uuid, g.created_at + interval '20 minutes'
+       'approved', '{}'::jsonb, 'de000000-0000-4000-8000-000000000102'::uuid, g.created_at + interval '20 minutes'
 FROM demo_c g
 WHERE g.helper AND g.stage NOT IN ('pending', 'removed')
 UNION ALL
 SELECT pg_temp.demo_uuid('democ-activity-sent-' || g.n), pg_temp.demo_uuid('democ-party-' || g.n),
-       'de000000-0000-4000-8000-000000000104'::uuid, 'marked_sent'::activity_kind, '{}'::jsonb,
+       'de000000-0000-4000-8000-000000000104'::uuid, 'marked_sent', '{}'::jsonb,
        CASE WHEN g.helper THEN 'de000000-0000-4000-8000-000000000103'::uuid ELSE 'de000000-0000-4000-8000-000000000102'::uuid END,
        g.created_at + interval '1 hour'
 FROM demo_c g
 WHERE g.was_sent
 UNION ALL
 SELECT pg_temp.demo_uuid('democ-activity-opened-' || g.n), pg_temp.demo_uuid('democ-party-' || g.n),
-       'de000000-0000-4000-8000-000000000104'::uuid, 'opened'::activity_kind, '{}'::jsonb, NULL::uuid, g.created_at + interval '3 hours'
+       'de000000-0000-4000-8000-000000000104'::uuid, 'opened', '{}'::jsonb, NULL::uuid, g.created_at + interval '3 hours'
 FROM demo_c g
 WHERE g.was_opened
 UNION ALL
 SELECT pg_temp.demo_uuid('democ-activity-replied-' || g.n), pg_temp.demo_uuid('democ-party-' || g.n),
-       'de000000-0000-4000-8000-000000000104'::uuid, 'replied'::activity_kind,
+       'de000000-0000-4000-8000-000000000104'::uuid, 'replied',
        jsonb_build_object('response', g.response,
          'attending', CASE WHEN g.response = 'attending' THEN (g.n % 3 <> 0)::int * (g.member_count - 1) + 1 ELSE 0 END,
          'changed', false),
@@ -563,7 +563,7 @@ FROM demo_c g
 WHERE g.has_replied
 UNION ALL
 SELECT pg_temp.demo_uuid('democ-activity-removed-' || g.n), pg_temp.demo_uuid('democ-party-' || g.n), NULL::uuid,
-       'removed'::activity_kind, '{}'::jsonb, 'de000000-0000-4000-8000-000000000103'::uuid, now() - interval '1 day'
+       'removed', '{}'::jsonb, 'de000000-0000-4000-8000-000000000103'::uuid, now() - interval '1 day'
 FROM demo_c g
 WHERE g.stage = 'removed';
 

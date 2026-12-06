@@ -21,6 +21,32 @@ export const DIETS = [
 ] as const;
 export type Diet = (typeof DIETS)[number];
 
+/** What an activity row records about a party. Text in the database. */
+export const ACTIVITY_KINDS = [
+  'added',
+  'edited',
+  'invited',
+  'uninvited',
+  'marked_sent',
+  'unmarked_sent',
+  'removed',
+  'restored',
+  /** First time the guest opened their personal link. Logged once. */
+  'opened',
+  /** Every later open updates this one row (a partial unique index keeps it single). */
+  'last_opened',
+  'replied',
+  /** Another party was merged into this one (meta.fromPartyId). */
+  'merged',
+  /** The couple said a possible duplicate isn't one (meta.otherPartyId). */
+  'duplicate_kept',
+  /** The couple OK'd a contributor's guest or an open-link reply. */
+  'approved',
+  /** The couple turned one down; the party is removed (and can be restored). */
+  'approval_declined',
+] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+
 /** As guests and caterers read them. */
 export const DIET_LABELS: Record<Diet, string> = {
   vegetarian: 'Vegetarian',

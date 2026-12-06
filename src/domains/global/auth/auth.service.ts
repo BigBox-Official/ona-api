@@ -5,7 +5,8 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { AuthProvider, OtpPurpose, Prisma } from '@prisma-generated/client';
+import { Prisma } from '@prisma-generated/client';
+import type { AuthProviderName } from '@ona-domain/accounts';
 import type { User } from '@prisma-generated/client';
 import { UserEntity } from '@domains/global/users/entities/user.entity';
 import { DatabaseService } from '@shared/database/database.service';
@@ -21,13 +22,13 @@ import { SessionsService } from './services/sessions.service';
 import { pendingDeletionOf } from '@domains/global/users/utils/account-deletion';
 import { Constants } from '@utils/constants/constants';
 
-const NO_ACCOUNT_SUBJECTS: Record<AuthProvider, string> = {
+const NO_ACCOUNT_SUBJECTS: Record<AuthProviderName, string> = {
   apple: 'this Apple ID',
   google: 'this Google account',
   phone: 'this number',
 };
 
-const PROVIDER_LABELS: Record<AuthProvider, string> = {
+const PROVIDER_LABELS: Record<AuthProviderName, string> = {
   apple: 'Apple',
   google: 'Google',
   phone: 'your phone number',
@@ -43,7 +44,7 @@ export const accountSuspended = () =>
 type SignedInUser = { user: User };
 
 type NewIdentity = {
-  provider: AuthProvider;
+  provider: AuthProviderName;
   subject: string;
   name?: string;
   email?: string;
@@ -66,7 +67,7 @@ export class AuthService {
     );
     return this.signIn(
       {
-        provider: AuthProvider.apple,
+        provider: 'apple',
         subject: identity.subject,
         email: identity.email,
         name: dto.name,
@@ -78,17 +79,13 @@ export class AuthService {
 
   async signInWithGoogle(dto: AuthGoogleDto) {
     const identity = await this.identityTokens.verify('google', dto.idToken);
-    return this.signIn(
-      { provider: AuthProvider.google, ...identity },
-      dto,
-      dto.purpose,
-    );
+    return this.signIn({ provider: 'google', ...identity }, dto, dto.purpose);
   }
 
   async signInWithPhone(dto: AuthPhoneVerifyDto) {
-    await this.otp.verify(dto.phone, OtpPurpose.signin, dto.code);
+    await this.otp.verify(dto.phone, 'signin', dto.code);
     return this.signIn(
-      { provider: AuthProvider.phone, subject: dto.phone, phone: dto.phone },
+      { provider: 'phone', subject: dto.phone, phone: dto.phone },
       dto,
       dto.purpose,
     );
@@ -174,7 +171,7 @@ export class AuthService {
     // They've proved they own this email or number, so naming its sign-in
     // methods is safe.
     const methods = [...new Set(owner.identities.map((i) => i.provider))]
-      .map((p) => PROVIDER_LABELS[p])
+      .map((p) => PROVIDER_LABELS[p as AuthProviderName] ?? 'another method')
       .join(' or ');
     const what = byEmail ? 'email' : 'phone number';
     throw new ConflictException({

@@ -2,13 +2,13 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { ExposeSwagger } from '@common/decorators/expose-swagger/expose-swagger.decorator';
 import {
-  Diet,
   MemberType,
   PartyApproval,
   PartySide,
   PartySource,
   RsvpResponse,
 } from '@prisma-generated/client';
+import { DIETS, type Diet } from '@ona-domain/guest-book';
 
 @ExposeSwagger()
 export class AdminGuestMemberEntity {
@@ -24,7 +24,7 @@ export class AdminGuestMemberEntity {
   @ApiProperty({ enum: MemberType, enumName: 'MemberType' })
   type!: MemberType;
 
-  @ApiProperty({ enum: Diet, enumName: 'Diet', isArray: true })
+  @ApiProperty({ enum: DIETS, enumName: 'Diet', isArray: true })
   diet!: Diet[];
 
   @ApiProperty({ type: 'string', nullable: true })

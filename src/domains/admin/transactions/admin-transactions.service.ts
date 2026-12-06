@@ -148,9 +148,7 @@ export class AdminTransactionsService {
     this.assertRange(filter);
     const conditions: Prisma.Sql[] = [];
     if (filter.provider) {
-      conditions.push(
-        Prisma.sql`t.provider = ${filter.provider}::purchase_provider`,
-      );
+      conditions.push(Prisma.sql`t.provider = ${filter.provider}`);
     }
     if (filter.currency) {
       conditions.push(Prisma.sql`t.currency = ${filter.currency}`);

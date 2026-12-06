@@ -1,9 +1,9 @@
-import type { OtpChannel } from '@prisma-generated/client';
+import type { OtpChannelName } from '@ona-domain/accounts';
 
 export interface OtpMessage {
   phone: string;
   code: string;
-  channel: OtpChannel;
+  channel: OtpChannelName;
 }
 
 /** The link an open-link guest uses to change their reply. */

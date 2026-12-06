@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   KEEPSAKE_DESIGNS,
+  isKeepsakeDesign,
   type KeepsakeDesign,
   priceOf,
 } from '@ona-domain/keepsake-designs';
@@ -55,6 +56,9 @@ export class EntitlementsService {
       }),
       this.db.keepsakePrice.findMany(),
     ]);
+    const designPrices = prices.flatMap((p) =>
+      isKeepsakeDesign(p.design) ? [{ ...p, design: p.design }] : [],
+    );
     const priced = new Set(prices.map((p) => p.currency));
     const currency = priced.has(wedding.currency)
       ? wedding.currency
@@ -63,7 +67,7 @@ export class EntitlementsService {
     return {
       currency,
       designs: KEEPSAKE_DESIGNS.map((design) => {
-        const price = priceOf(design, currency, prices);
+        const price = priceOf(design, currency, designPrices);
         return { design, price, unlocked: price === 0 || bought.has(design) };
       }),
     };

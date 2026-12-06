@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  IsEnum,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -9,12 +9,12 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { PhoneField } from '@common/decorators/validation/phone-field/phone-field.decorator';
-import { AuthProvider } from '@prisma-generated/client';
+import { AUTH_PROVIDERS, type AuthProviderName } from '@ona-domain/accounts';
 
 export class ConnectIdentityParamsDto {
-  @ApiProperty({ enum: AuthProvider, enumName: 'AuthProvider' })
-  @IsEnum(AuthProvider)
-  provider!: AuthProvider;
+  @ApiProperty({ enum: AUTH_PROVIDERS, enumName: 'AuthProvider' })
+  @IsIn(AUTH_PROVIDERS)
+  provider!: AuthProviderName;
 }
 
 /** Send the field for the provider being connected. */

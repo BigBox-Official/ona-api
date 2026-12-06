@@ -11,20 +11,24 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
-import { PurchaseProvider, PurchaseStatus } from '@prisma-generated/client';
+import { PurchaseStatus } from '@prisma-generated/client';
+import {
+  PAYMENT_PROVIDERS,
+  type PaymentProviderName,
+} from '../../../../ona-domain/payment-providers';
 import { AdminListDto } from '../../dto/admin-list.dto';
 
 /** The filters the list and the summary share. */
 export class AdminTransactionRangeDto {
   @ApiPropertyOptional({
-    enum: PurchaseProvider,
+    enum: PAYMENT_PROVIDERS,
     enumName: 'PurchaseProvider',
   })
   @IsOptional()
-  @IsEnum(PurchaseProvider, {
+  @IsIn(PAYMENT_PROVIDERS, {
     message: 'Pick apple, google, paystack, flutterwave or stripe.',
   })
-  provider?: PurchaseProvider;
+  provider?: PaymentProviderName;
 
   @ApiPropertyOptional({
     example: 'NGN',
@@ -87,12 +91,15 @@ export class AdminTransactionFilterDto extends AdminListDto {
   @IsBoolean()
   refunded?: boolean;
 
-  @ApiPropertyOptional({ enum: PurchaseProvider, enumName: 'PurchaseProvider' })
+  @ApiPropertyOptional({
+    enum: PAYMENT_PROVIDERS,
+    enumName: 'PurchaseProvider',
+  })
   @IsOptional()
-  @IsEnum(PurchaseProvider, {
+  @IsIn(PAYMENT_PROVIDERS, {
     message: 'Pick apple, google, paystack, flutterwave or stripe.',
   })
-  provider?: PurchaseProvider;
+  provider?: PaymentProviderName;
 
   @ApiPropertyOptional({ example: 'NGN' })
   @IsOptional()

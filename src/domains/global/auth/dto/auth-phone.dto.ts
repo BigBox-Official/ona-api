@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsIn, IsOptional, Matches } from 'class-validator';
+import { IsIn, IsOptional, Matches } from 'class-validator';
 import { PhoneField } from '@common/decorators/validation/phone-field/phone-field.decorator';
-import { OtpChannel } from '@prisma-generated/client';
+import { OTP_CHANNELS, type OtpChannelName } from '@ona-domain/accounts';
 import { DeviceDto } from './device.dto';
 import {
   SIGN_IN_PURPOSES,
@@ -19,10 +19,10 @@ export class AuthPhoneStartDto {
   @PhoneField()
   phone!: string;
 
-  @ApiPropertyOptional({ enum: OtpChannel, default: OtpChannel.whatsapp })
+  @ApiPropertyOptional({ enum: OTP_CHANNELS, default: 'whatsapp' })
   @IsOptional()
-  @IsEnum(OtpChannel)
-  channel?: OtpChannel;
+  @IsIn(OTP_CHANNELS)
+  channel?: OtpChannelName;
 
   @ApiProperty({ enum: OTP_START_PURPOSES })
   @IsIn(OTP_START_PURPOSES)

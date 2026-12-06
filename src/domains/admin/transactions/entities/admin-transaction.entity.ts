@@ -2,7 +2,11 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ExposeSwagger } from '@common/decorators/expose-swagger/expose-swagger.decorator';
 import { KEEPSAKE_DESIGNS } from '@ona-domain/keepsake-designs';
-import { PurchaseProvider, PurchaseStatus } from '@prisma-generated/client';
+import { PurchaseStatus } from '@prisma-generated/client';
+import {
+  PAYMENT_PROVIDERS,
+  type PaymentProviderName,
+} from '../../../../ona-domain/payment-providers';
 
 /** What a transaction paid for. Only keepsakes so far; more kinds will be added as `type`. */
 @ExposeSwagger()
@@ -37,8 +41,8 @@ export class AdminTransactionEntity {
   })
   reference!: string;
 
-  @ApiProperty({ enum: PurchaseProvider, enumName: 'PurchaseProvider' })
-  provider!: PurchaseProvider;
+  @ApiProperty({ enum: PAYMENT_PROVIDERS, enumName: 'PurchaseProvider' })
+  provider!: PaymentProviderName;
 
   @ApiProperty({
     nullable: true,

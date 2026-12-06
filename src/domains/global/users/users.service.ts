@@ -5,7 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { FileStorage } from '@shared/storage/file-storage';
-import { AuthProvider, OtpPurpose, Prisma } from '@prisma-generated/client';
+import { Prisma } from '@prisma-generated/client';
+import type { AuthProviderName } from '@ona-domain/accounts';
 import { IdentityTokensService } from '@domains/global/auth/services/identity-tokens.service';
 import { OtpService } from '@domains/global/auth/services/otp.service';
 import { SessionsService } from '@domains/global/auth/services/sessions.service';
@@ -98,14 +99,14 @@ export class UsersService {
     // The code comes first, so nobody can learn whether a number is in use
     // without proving they own it.
     if (phone) {
-      await this.otp.verify(phone, OtpPurpose.change_phone, code as string);
+      await this.otp.verify(phone, 'change-phone', code as string);
     }
 
     try {
       const user = await this.db.$transaction(async (tx) => {
         if (phone) {
           await tx.authIdentity.updateMany({
-            where: { userId, provider: AuthProvider.phone },
+            where: { userId, provider: 'phone' },
             data: { subject: phone },
           });
         }
@@ -302,14 +303,14 @@ export class UsersService {
     return identities.map(({ subject, ...identity }) =>
       sanitizeToClass(IdentityEntity, {
         ...identity,
-        ...(identity.provider === AuthProvider.phone && { phone: subject }),
+        ...(identity.provider === 'phone' && { phone: subject }),
       }),
     );
   }
 
   async connectIdentity(
     userId: string,
-    provider: AuthProvider,
+    provider: AuthProviderName,
     dto: ConnectIdentityDto,
   ) {
     const { subject, email } = await this.verifyConnection(provider, dto);
@@ -320,7 +321,7 @@ export class UsersService {
     if (existing && existing.userId !== userId) throw identityTaken();
 
     // One account per number, even when it's only on another account's profile.
-    if (provider === AuthProvider.phone) {
+    if (provider === 'phone') {
       const holder = await this.db.user.findUnique({
         where: { phone: subject },
         select: { id: true },
@@ -339,7 +340,7 @@ export class UsersService {
       }
     }
 
-    if (provider === AuthProvider.phone) {
+    if (provider === 'phone') {
       await this.db.user.updateMany({
         where: { id: userId, phone: null },
         data: { phone: subject },
@@ -418,17 +419,17 @@ export class UsersService {
   }
 
   private async verifyConnection(
-    provider: AuthProvider,
+    provider: AuthProviderName,
     { identityToken, idToken, phone, code }: ConnectIdentityDto,
   ): Promise<{ subject: string; email?: string }> {
-    if (provider === AuthProvider.apple && identityToken) {
+    if (provider === 'apple' && identityToken) {
       return this.identityTokens.verify('apple', identityToken);
     }
-    if (provider === AuthProvider.google && idToken) {
+    if (provider === 'google' && idToken) {
       return this.identityTokens.verify('google', idToken);
     }
-    if (provider === AuthProvider.phone && phone) {
-      await this.otp.verify(phone, OtpPurpose.change_phone, code as string);
+    if (provider === 'phone' && phone) {
+      await this.otp.verify(phone, 'change-phone', code as string);
       return { subject: phone };
     }
 

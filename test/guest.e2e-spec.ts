@@ -321,6 +321,34 @@ describe('Guest side (e2e)', () => {
       expect(tile).toContain('M4 11h16v9H4z'); // the gift box
     });
 
+    it('publishes the default for a look value it no longer knows', async () => {
+      // The look is text in the database, checked against the lists in code, so
+      // a style retired later must still publish and draw, as the default.
+      await ctx.db.invitation.update({
+        where: { id: trad },
+        data: {
+          theme: 'retired-theme',
+          palette: 'retired-palette',
+          nameStyle: 'retired-style',
+          emblem: 'retired-emblem',
+          kind: 'retired-kind',
+        },
+      });
+      await publishWith(trad);
+      const { token } = await addParty();
+      const { body } = await ctx
+        .http()
+        .get(`/api/v1/public/pages/personal/tolu-marco/${token}`)
+        .expect(200);
+      expect(body.data.invitation).toMatchObject({
+        theme: 'woven',
+        palette: 'clay',
+        nameStyle: 'great_vibes',
+        emblem: 'monogram',
+      });
+      expect(body.data.invitation.event.kind).toBe('other');
+    });
+
     it('answers every dead link with the same page, whatever the reason', async () => {
       const { token, party } = await addParty({ invitationIds: [trad, white] });
       const whiteToken = (party.invitations as Body[]).find(

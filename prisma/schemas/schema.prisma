@@ -66,46 +66,12 @@ enum UserRole {
   @@map("user_role")
 }
 
-enum AuthProvider {
-  apple
-  google
-  phone
-
-  @@map("auth_provider")
-}
-
 enum Platform {
   ios
   android
   web
 
   @@map("platform")
-}
-
-/// How a session was signed in. Admin routes only accept `admin_password`.
-enum SessionMethod {
-  phone
-  apple
-  google
-  admin_password
-
-  @@map("session_method")
-}
-
-enum OtpPurpose {
-  signin
-  contributor
-  change_phone @map("change-phone")
-  find_rsvp    @map("find-rsvp")
-
-  @@map("otp_purpose")
-}
-
-enum OtpChannel {
-  whatsapp
-  sms
-
-  @@map("otp_channel")
 }
 
 model User {
@@ -142,12 +108,14 @@ model User {
 }
 
 model AuthIdentity {
-  id        String       @id @default(uuid()) @db.Uuid
-  userId    String       @map("user_id") @db.Uuid
-  provider  AuthProvider
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  /// One of `AUTH_PROVIDERS` (`src/ona-domain/accounts.ts`): text, so a sign-in
+  /// method can be added without a migration.
+  provider  String
   /// The provider's subject, or the E.164 number for phone.
   subject   String
-  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -157,23 +125,24 @@ model AuthIdentity {
 }
 
 model Session {
-  id                       String         @id @default(uuid()) @db.Uuid
-  userId                   String         @map("user_id") @db.Uuid
+  id                       String    @id @default(uuid()) @db.Uuid
+  userId                   String    @map("user_id") @db.Uuid
   /// Random ID the app keeps for this install. A new sign-in replaces the old
   /// session for the same device. Not a security check: the client sets it.
-  deviceId                 String?        @map("device_id") @db.Uuid
-  deviceName               String?        @map("device_name")
+  deviceId                 String?   @map("device_id") @db.Uuid
+  deviceName               String?   @map("device_name")
   platform                 Platform
   /// Null for sessions made before 10 Nov 2026, which were all app sign-ins.
-  method                   SessionMethod?
-  refreshTokenHash         String         @map("refresh_token_hash")
+  /// One of `SESSION_METHODS` (`src/ona-domain/accounts.ts`).
+  method                   String?
+  refreshTokenHash         String    @map("refresh_token_hash")
   /// The hash this session rotated away from, to spot a replayed token.
-  previousRefreshTokenHash String?        @map("previous_refresh_token_hash")
-  rotatedAt                DateTime?      @map("rotated_at") @db.Timestamptz
-  lastSeenAt               DateTime       @default(now()) @map("last_seen_at") @db.Timestamptz
-  expiresAt                DateTime       @map("expires_at") @db.Timestamptz
-  revokedAt                DateTime?      @map("revoked_at") @db.Timestamptz
-  createdAt                DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  previousRefreshTokenHash String?   @map("previous_refresh_token_hash")
+  rotatedAt                DateTime? @map("rotated_at") @db.Timestamptz
+  lastSeenAt               DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz
+  expiresAt                DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt                DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   pushTokens PushToken[]
@@ -244,16 +213,17 @@ model PushToken {
 }
 
 model OtpChallenge {
-  id         String     @id @default(uuid()) @db.Uuid
+  id         String    @id @default(uuid()) @db.Uuid
   phone      String
-  purpose    OtpPurpose
-  channel    OtpChannel
+  /// One of `OTP_PURPOSES` and `OTP_CHANNELS` (`src/ona-domain/accounts.ts`).
+  purpose    String
+  channel    String
   /// HMAC of the code, keyed with OTP_SECRET. A plain hash of 6 digits is reversible.
-  codeHash   String     @map("code_hash")
-  attempts   Int        @default(0)
-  expiresAt  DateTime   @map("expires_at") @db.Timestamptz
-  consumedAt DateTime?  @map("consumed_at") @db.Timestamptz
-  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  codeHash   String    @map("code_hash")
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   @@index([phone, purpose, createdAt])
   @@index([createdAt])
@@ -272,41 +242,6 @@ enum WeddingRole {
   @@map("wedding_role")
 }
 
-enum NameStyle {
-  great_vibes
-  pinyon
-  fraunces
-
-  @@map("name_style")
-}
-
-enum Emblem {
-  monogram
-  rings
-  chapel
-  mosque
-  chuppah
-  mandap
-  calabash
-  knot
-
-  @@map("emblem")
-}
-
-enum Theme {
-  woven
-  indigo
-
-  @@map("theme")
-}
-
-enum Palette {
-  clay
-  forest
-
-  @@map("palette")
-}
-
 /// How long guest details are kept after the last event date.
 enum Retention {
   three_months
@@ -315,17 +250,6 @@ enum Retention {
   keep
 
   @@map("retention")
-}
-
-enum InvitationKind {
-  traditional
-  white
-  civil
-  nikah
-  reception
-  other
-
-  @@map("invitation_kind")
 }
 
 enum InvitationState {
@@ -452,7 +376,8 @@ model Invitation {
   weddingId          String           @map("wedding_id") @db.Uuid
   /// {domain}/{weddingSlug}/{slug}. Fixed once created.
   slug               String
-  kind               InvitationKind
+  /// One of `INVITATION_KINDS` (`src/ona-domain/invitation-content.ts`).
+  kind               String
   /// Required for `other`.
   name               String?
   date               DateTime?        @db.Date
@@ -476,10 +401,11 @@ model Invitation {
   capacity           Int?
   /// The look, per invitation (DESIGN §19.13). Draft edits: guests see them
   /// after "Publish changes".
-  nameStyle          NameStyle        @default(great_vibes) @map("name_style")
-  emblem             Emblem           @default(monogram)
-  theme              Theme            @default(woven)
-  palette            Palette          @default(clay)
+  /// The look: one of `NAME_STYLES`, `EMBLEMS`, `THEMES` and `PALETTES` (`src/ona-domain`).
+  nameStyle          String           @default("great_vibes") @map("name_style")
+  emblem             String           @default("monogram")
+  theme              String           @default("woven")
+  palette            String           @default("clay")
   musicTrackId       String?          @map("music_track_id") @db.Uuid
   createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz
   updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz
@@ -573,20 +499,6 @@ enum MemberType {
   @@map("member_type")
 }
 
-enum Diet {
-  vegetarian
-  vegan
-  halal
-  kosher
-  gluten_free
-  dairy_free
-  nut_allergy
-  shellfish_allergy
-  other
-
-  @@map("diet")
-}
-
 /// Declined is an answer, not an error.
 enum RsvpResponse {
   none
@@ -594,32 +506,6 @@ enum RsvpResponse {
   declined
 
   @@map("rsvp_response")
-}
-
-enum ActivityKind {
-  added
-  edited
-  invited
-  uninvited
-  marked_sent
-  unmarked_sent
-  removed
-  restored
-  /// First time the guest opened their personal link. Logged once.
-  opened
-  /// Every later open updates this one row (a partial unique index keeps it single).
-  last_opened
-  replied
-  /// Another party was merged into this one (meta.fromPartyId).
-  merged
-  /// The couple said a possible duplicate isn't one (meta.otherPartyId).
-  duplicate_kept
-  /// The couple OK'd a contributor's guest or an open-link reply.
-  approved
-  /// The couple turned one down; the party is removed (and can be restored).
-  approval_declined
-
-  @@map("activity_kind")
 }
 
 /// The row in the guest book: a main guest plus a plus-one allowance.
@@ -677,7 +563,8 @@ model Member {
   position  Int
   name      String
   type      MemberType @default(adult)
-  diet      Diet[]     @default([])
+  /// Values of `DIETS` (`src/ona-domain/guest-book.ts`): text, so a diet can be added without a migration.
+  diet      String[]   @default([])
   dietNote  String?    @map("diet_note")
   note      String?
   createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -769,13 +656,15 @@ model Attendee {
 
 /// What happened to a party, and who did it. A null actor is the guest or the system.
 model Activity {
-  id            String       @id @default(uuid()) @db.Uuid
-  partyId       String       @map("party_id") @db.Uuid
-  invitationId  String?      @map("invitation_id") @db.Uuid
-  kind          ActivityKind
-  meta          Json         @default("{}")
-  actorMemberId String?      @map("actor_member_id") @db.Uuid
-  at            DateTime     @default(now()) @db.Timestamptz(3)
+  id            String   @id @default(uuid()) @db.Uuid
+  partyId       String   @map("party_id") @db.Uuid
+  invitationId  String?  @map("invitation_id") @db.Uuid
+  /// One of `ACTIVITY_KINDS` (`src/ona-domain/guest-book.ts`). `last_opened` has a
+  /// partial unique index (raw SQL), so later opens update one row.
+  kind          String
+  meta          Json     @default("{}")
+  actorMemberId String?  @map("actor_member_id") @db.Uuid
+  at            DateTime @default(now()) @db.Timestamptz(3)
 
   party      Party          @relation(fields: [partyId], references: [id], onDelete: Cascade)
   invitation Invitation?    @relation(fields: [invitationId], references: [id], onDelete: SetNull)
@@ -809,34 +698,16 @@ model DuplicateDismissal {
 // AUDIT
 // -----------------------------
 
-/// Who did what to guest data at wedding level (invariant 9: exports hold phone numbers).
-enum AuditAction {
-  export
-  parties_merged
-  /// The retention purge emailed the guest list to the couple, then deleted it.
-  retention_purge
-  /// "Download everything" from the account.
-  account_export
-  /// A guest book keepsake PDF was requested (names, notes and songs).
-  keepsake
-  /// The couple's keepsake cover photo was uploaded or removed (never the file).
-  keepsake_photo
-  /// Something a platform admin did or looked at: `meta.operation` says what
-  /// ("user.suspended", "wedding.guests_viewed"…), with the target's id.
-  admin
-
-  @@map("audit_action")
-}
-
 model AuditLog {
-  id          String      @id @default(uuid()) @db.Uuid
+  id          String   @id @default(uuid()) @db.Uuid
   /// Null for account-level actions (an account export).
-  weddingId   String?     @map("wedding_id") @db.Uuid
+  weddingId   String?  @map("wedding_id") @db.Uuid
   /// Kept as an id, not a relation, so the record outlives the account.
-  actorUserId String?     @map("actor_user_id") @db.Uuid
-  action      AuditAction
-  meta        Json        @default("{}")
-  at          DateTime    @default(now()) @db.Timestamptz(3)
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  /// One of `AUDIT_ACTIONS` (`src/ona-domain/audit.ts`).
+  action      String
+  meta        Json     @default("{}")
+  at          DateTime @default(now()) @db.Timestamptz(3)
 
   wedding Wedding? @relation(fields: [weddingId], references: [id], onDelete: Cascade)
 
@@ -937,28 +808,6 @@ model Keepsake {
   @@map("keepsakes")
 }
 
-/// The guest book keepsake's designs. Each is unlocked on its own: buying one
-/// never unlocks another.
-enum KeepsakeDesign {
-  classic
-  heirloom
-  signature
-
-  @@map("keepsake_design")
-}
-
-enum PurchaseProvider {
-  apple
-  google
-  paystack
-  stripe
-  flutterwave
-  /// Granted by a platform admin (support, a gift, testing): no payment.
-  admin
-
-  @@map("purchase_provider")
-}
-
 enum PurchaseStatus {
   /// A checkout was started (Paystack, Stripe) and isn't paid yet: it unlocks
   /// nothing. The amount and currency are what the payment must match.
@@ -975,29 +824,31 @@ enum PurchaseStatus {
 /// table (`KeepsakePurchase`) points at it. Admin grants are not transactions.
 /// Its status changes (pending, paid, refunded), so it is a ledger row, not a log.
 model PaymentTransaction {
-  id          String           @id @default(uuid()) @db.Uuid
-  provider    PurchaseProvider
+  id          String         @id @default(uuid()) @db.Uuid
+  /// One of `PAYMENT_PROVIDERS` (`src/ona-domain/payment-providers.ts`): text, so a
+  /// provider can be added or retired without a migration.
+  provider    String
   /// Our reference (`ona_…`; a store purchase is `apple:…` or `google:…`).
   /// Unique, so a retried webhook adds nothing twice. The API calls it `reference`.
-  reference   String           @unique
+  reference   String         @unique
   /// The provider's own id for the payment, saved when it settles (Flutterwave:
   /// its `flw_ref`, which its refund notifications call `FlwRef`; Paystack: its
   /// transaction id). Null while pending and for providers that don't need it.
-  providerRef String?          @map("provider_ref")
+  providerRef String?        @map("provider_ref")
   /// Integer minor units, with the ISO currency code.
   amount      Int
   currency    String
-  status      PurchaseStatus   @default(pending)
+  status      PurchaseStatus @default(pending)
   /// Who paid. An id, not a relation, so it outlives the account like
   /// AuditLog.actorUserId.
-  buyerUserId String           @map("buyer_user_id") @db.Uuid
-  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  buyerUserId String         @map("buyer_user_id") @db.Uuid
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   /// When it became paid (null while pending).
-  paidAt      DateTime?        @map("paid_at") @db.Timestamptz(3)
+  paidAt      DateTime?      @map("paid_at") @db.Timestamptz(3)
   /// When it was refunded in full (whoever started it: the provider's dashboard,
   /// a store, an admin). Null before that, and for rows refunded before 24 Nov
   /// 2026. Partial refunds don't set it. Who and why is in the audit log.
-  refundedAt  DateTime?        @map("refunded_at") @db.Timestamptz(3)
+  refundedAt  DateTime?      @map("refunded_at") @db.Timestamptz(3)
 
   keepsakePurchase KeepsakePurchase?
   refunds          TransactionRefund[]
@@ -1054,15 +905,16 @@ model TransactionRefundRequest {
 /// of the two, enforced in the database. It unlocks the design once its
 /// transaction is paid (or it is a grant), until it is revoked or refunded.
 model KeepsakePurchase {
-  id              String         @id @default(uuid()) @db.Uuid
-  weddingId       String         @map("wedding_id") @db.Uuid
-  design          KeepsakeDesign
-  transactionId   String?        @unique @map("transaction_id") @db.Uuid
+  id              String    @id @default(uuid()) @db.Uuid
+  weddingId       String    @map("wedding_id") @db.Uuid
+  /// One of `KEEPSAKE_DESIGNS` (`src/ona-domain/keepsake-designs.ts`).
+  design          String
+  transactionId   String?   @unique @map("transaction_id") @db.Uuid
   /// The admin who gave it. An id, not a relation, like buyerUserId.
-  grantedByUserId String?        @map("granted_by_user_id") @db.Uuid
+  grantedByUserId String?   @map("granted_by_user_id") @db.Uuid
   /// When an admin took a grant back (a paid purchase locks through its transaction's refund).
-  revokedAt       DateTime?      @map("revoked_at") @db.Timestamptz(3)
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   wedding     Wedding             @relation(fields: [weddingId], references: [id], onDelete: Cascade)
   transaction PaymentTransaction? @relation(fields: [transactionId], references: [id], onDelete: Cascade)
@@ -1080,21 +932,23 @@ model KeepsakePurchase {
 /// the provider it was made with, so changing this only affects new checkouts.
 model PaymentCurrency {
   /// ISO currency code, upper case.
-  currency  String           @id @db.Char(3)
-  provider  PurchaseProvider
-  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  currency  String   @id @db.Char(3)
+  /// One of `PAYMENT_PROVIDERS`; see `PaymentTransaction.provider`.
+  provider  String
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("payment_currencies")
 }
 
 model KeepsakePrice {
-  id        String         @id @default(uuid()) @db.Uuid
-  design    KeepsakeDesign
+  id        String   @id @default(uuid()) @db.Uuid
+  /// One of `KEEPSAKE_DESIGNS`.
+  design    String
   /// ISO currency code, upper case.
-  currency  String         @db.Char(3)
+  currency  String   @db.Char(3)
   /// Integer minor units (kobo, cents).
   amount    Int
-  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([design, currency])
   @@map("keepsake_prices")

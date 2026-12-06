@@ -1,15 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { ExposeSwagger } from '@common/decorators/expose-swagger/expose-swagger.decorator';
-import { AuditAction } from '@prisma-generated/client';
+import { AUDIT_ACTIONS, type AuditActionName } from '@ona-domain/audit';
 
 @ExposeSwagger()
 export class AuditLogEntity {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
-  @ApiProperty({ enum: AuditAction, enumName: 'AuditAction' })
-  action!: AuditAction;
+  @ApiProperty({ enum: AUDIT_ACTIONS, enumName: 'AuditAction' })
+  action!: AuditActionName;
 
   @ApiProperty({
     type: 'string',

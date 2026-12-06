@@ -48,7 +48,7 @@ describe('Resend email (e2e)', () => {
         production,
         email: {
           resendApiKey: key,
-          from: 'Ona <no-reply@onarsvp.com>',
+          from: 'Ona <no-reply@mail.onarsvp.com>',
           replyTo: 'hello@onarsvp.com',
           apiUrl,
         },
@@ -80,7 +80,7 @@ describe('Resend email (e2e)', () => {
     });
     expect(requests[0].auth).toBe('Bearer re_x');
     expect(requests[0].body).toMatchObject({
-      from: 'Ona <no-reply@onarsvp.com>',
+      from: 'Ona <no-reply@mail.onarsvp.com>',
       to: ['owner@example.com'],
       subject: 'Hello',
       text: 'Body',

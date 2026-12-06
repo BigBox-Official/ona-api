@@ -14,6 +14,13 @@ export const INVITATION_KINDS = [
 ] as const;
 export type InvitationKind = (typeof INVITATION_KINDS)[number];
 
+/** A stored kind as the code takes it: one that is no longer known reads as `other`. */
+export function invitationKindOf(value: string): InvitationKind {
+  return (INVITATION_KINDS as readonly string[]).includes(value)
+    ? (value as InvitationKind)
+    : 'other';
+}
+
 /** An event's name where the couple didn't give one. */
 export const INVITATION_KIND_LABELS: Record<InvitationKind, string> = {
   traditional: 'Traditional',

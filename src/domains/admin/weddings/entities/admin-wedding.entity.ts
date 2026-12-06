@@ -3,12 +3,15 @@ import { Transform, Type } from 'class-transformer';
 import { ExposeSwagger } from '@common/decorators/expose-swagger/expose-swagger.decorator';
 import {
   InvitationAccess,
-  InvitationKind,
   InvitationState,
   KeepsakeStatus,
   Retention,
   WeddingRole,
 } from '@prisma-generated/client';
+import {
+  INVITATION_KINDS,
+  type InvitationKind,
+} from '@ona-domain/invitation-content';
 import { WEDDING_STATUSES, type WeddingStatus } from '../admin-wedding-status';
 
 @ExposeSwagger()
@@ -149,7 +152,7 @@ export class AdminInvitationEntity {
   @ApiProperty()
   slug!: string;
 
-  @ApiProperty({ enum: InvitationKind, enumName: 'InvitationKind' })
+  @ApiProperty({ enum: INVITATION_KINDS, enumName: 'InvitationKind' })
   kind!: InvitationKind;
 
   @ApiProperty({ type: 'string', nullable: true })

@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma-generated/client';
 import type { KeepsakeDesign } from '@ona-domain/keepsake-designs';
 import type { EmblemId } from '@ona-domain/emblems';
+import { lookOf } from '@ona-domain/look';
 import { parseSongRequest } from '@ona-domain/guest-reply';
 import {
   eventLabel,
@@ -195,7 +196,7 @@ export async function keepsakeContent(
     coverPhoto: null,
     nameA: wedding.nameA,
     nameB: wedding.nameB,
-    look,
+    look: lookOf(look),
     coverMessage: options.coverMessage?.trim() || DEFAULT_COVER_MESSAGE,
     events: invitations.map((invitation) => {
       // The day as guests last saw it; a draft if it was never published.
@@ -216,7 +217,7 @@ export async function keepsakeContent(
           name: invitation.name,
         }),
         date: toDateOnly(invitation.date),
-        emblem: invitation.emblem,
+        emblem: lookOf(invitation).emblem,
         came: (came.get(invitation.id) ?? []).sort(collator.compare),
         venue: where?.venue ?? null,
         timeline: [...(day?.items ?? [])]

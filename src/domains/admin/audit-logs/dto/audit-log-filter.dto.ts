@@ -1,12 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import {
-  IsEnum,
-  IsOptional,
-  IsString,
-  IsUUID,
-  MaxLength,
-} from 'class-validator';
-import { AuditAction } from '@prisma-generated/client';
+import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { AUDIT_ACTIONS, type AuditActionName } from '@ona-domain/audit';
 import { AdminListDto } from '../../dto/admin-list.dto';
 
 export class AuditLogFilterDto extends AdminListDto {
@@ -28,10 +22,10 @@ export class AuditLogFilterDto extends AdminListDto {
   @IsUUID()
   targetUserId?: string;
 
-  @ApiPropertyOptional({ enum: AuditAction, enumName: 'AuditAction' })
+  @ApiPropertyOptional({ enum: AUDIT_ACTIONS, enumName: 'AuditAction' })
   @IsOptional()
-  @IsEnum(AuditAction)
-  action?: AuditAction;
+  @IsIn(AUDIT_ACTIONS)
+  action?: AuditActionName;
 
   @ApiPropertyOptional({
     example: 'user.suspended',

@@ -15,6 +15,7 @@ import { sanitizeToClass } from '@utils/functions/serialization';
 import { NoteCardDto } from './dto/note-card.dto';
 import { NoteCardEntity } from './entities/note-card.entity';
 import { NOTE_CARD_VARIANTS, noteCardPage } from './template/note-card-page';
+import { lookOf } from '@ona-domain/look';
 
 const CARD = { width: 1080, height: 1920 } as const;
 
@@ -111,7 +112,7 @@ export class KeepsakeNoteCardsService {
           {
             nameA: wedding.nameA,
             nameB: wedding.nameB,
-            look: record.invitation,
+            look: lookOf(record.invitation),
           },
           { text, from },
           dto.style ?? NOTE_CARD_VARIANTS[randomInt(NOTE_CARD_VARIANTS.length)],

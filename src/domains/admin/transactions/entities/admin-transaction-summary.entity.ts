@@ -1,7 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ExposeSwagger } from '@common/decorators/expose-swagger/expose-swagger.decorator';
-import { PurchaseProvider } from '@prisma-generated/client';
+import {
+  PAYMENT_PROVIDERS,
+  type PaymentProviderName,
+} from '../../../../ona-domain/payment-providers';
 
 /** Money that was taken, in one currency, split any way: all in minor units. */
 @ExposeSwagger()
@@ -33,8 +36,8 @@ export class AdminRevenueEntity {
 
 @ExposeSwagger()
 export class AdminRevenueProviderEntity extends AdminRevenueEntity {
-  @ApiProperty({ enum: PurchaseProvider, enumName: 'PurchaseProvider' })
-  provider!: PurchaseProvider;
+  @ApiProperty({ enum: PAYMENT_PROVIDERS, enumName: 'PurchaseProvider' })
+  provider!: PaymentProviderName;
 }
 
 @ExposeSwagger()

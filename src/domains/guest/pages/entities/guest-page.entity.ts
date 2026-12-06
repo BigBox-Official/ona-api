@@ -11,17 +11,25 @@ import {
   ThanksSectionDto,
   WhereSectionDto,
 } from '@domains/public/invitations/dto/invitation-content.dto';
-import { Emblem, NameStyle, Palette, Theme } from '@prisma-generated/client';
 import { INVITATION_KINDS } from '@ona-domain/invitation-content';
+import { EMBLEMS, type EmblemId } from '@ona-domain/emblems';
+import {
+  NAME_STYLES,
+  PALETTES,
+  THEMES,
+  type NameStyle,
+  type Palette,
+  type Theme,
+} from '@ona-domain/look';
 import {
   GuestReplyEntity,
   GuestReplyMemberEntity,
 } from '../../rsvp/entities/guest-reply.entity';
 
-const nameStyle = { enum: NameStyle, enumName: 'NameStyle' } as const;
-const emblem = { enum: Emblem, enumName: 'Emblem' } as const;
-const theme = { enum: Theme, enumName: 'Theme' } as const;
-const palette = { enum: Palette, enumName: 'Palette' } as const;
+const nameStyle = { enum: NAME_STYLES, enumName: 'NameStyle' } as const;
+const emblem = { enum: EMBLEMS, enumName: 'Emblem' } as const;
+const theme = { enum: THEMES, enumName: 'Theme' } as const;
+const palette = { enum: PALETTES, enumName: 'Palette' } as const;
 
 /** The link preview's copy, and what a preview image is drawn from. */
 @ExposeSwagger()
@@ -37,7 +45,7 @@ export class GuestPageOgEntity {
   @ApiProperty() nameA!: string;
   @ApiProperty() nameB!: string;
   @ApiProperty(nameStyle) nameStyle!: NameStyle;
-  @ApiProperty(emblem) emblem!: Emblem;
+  @ApiProperty(emblem) emblem!: EmblemId;
   @ApiProperty(theme) theme!: Theme;
   @ApiProperty(palette) palette!: Palette;
 
@@ -169,7 +177,7 @@ export class GuestInvitationEntity {
   @ApiProperty(theme) theme!: Theme;
   @ApiProperty(palette) palette!: Palette;
 
-  @ApiPropertyOptional(emblem) emblem?: Emblem;
+  @ApiPropertyOptional(emblem) emblem?: EmblemId;
 
   @ApiPropertyOptional({
     description: 'ISO currency code, for gifts and aso-ebi',

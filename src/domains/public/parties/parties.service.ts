@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, type WeddingMember } from '@prisma-generated/client';
 import { WeddingPolicy } from '@domains/public/weddings/utils/wedding-policy.service';
-import { partySearchText } from '@ona-domain/guest-book';
+import { partySearchText, type ActivityKind } from '@ona-domain/guest-book';
 import type { WeddingAction } from '@ona-domain/permissions';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
@@ -799,7 +799,7 @@ async function logEach(
   tx: Prisma.TransactionClient,
   member: WeddingMember,
   partyIds: readonly string[],
-  kind: Prisma.ActivityCreateManyInput['kind'],
+  kind: ActivityKind,
   invitationId?: string,
 ): Promise<void> {
   if (partyIds.length === 0) return;

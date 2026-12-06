@@ -11,7 +11,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { OtpChannel, OtpPurpose } from '@prisma-generated/client';
+import type { OtpChannelName, OtpPurposeName } from '@ona-domain/accounts';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { LoggerService } from '@shared/logger/logger.service';
@@ -36,8 +36,8 @@ export class OtpService {
   /** Sends a new code, replacing any earlier one for this phone and purpose. */
   async start(
     phone: string,
-    purpose: OtpPurpose,
-    channel: OtpChannel = OtpChannel.whatsapp,
+    purpose: OtpPurposeName,
+    channel: OtpChannelName = 'whatsapp',
     ip?: string,
   ): Promise<void> {
     // Every limit gives the same answer for every number, so none of them can
@@ -166,8 +166,8 @@ export class OtpService {
 
   private async sendCode(
     phone: string,
-    purpose: OtpPurpose,
-    channel: OtpChannel,
+    purpose: OtpPurposeName,
+    channel: OtpChannelName,
   ): Promise<void> {
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
     const now = Date.now();
@@ -250,7 +250,7 @@ export class OtpService {
    */
   async verify(
     phone: string,
-    purpose: OtpPurpose,
+    purpose: OtpPurposeName,
     code: string,
   ): Promise<void> {
     const invalid = new UnauthorizedException({
@@ -292,7 +292,7 @@ export class OtpService {
     if (consumed.count === 0) throw invalid;
   }
 
-  private hash(phone: string, purpose: OtpPurpose, code: string): string {
+  private hash(phone: string, purpose: OtpPurposeName, code: string): string {
     return createHmac('sha256', this.config.env.auth.otpSecret)
       .update(`${phone}:${purpose}:${code}`)
       .digest('hex');

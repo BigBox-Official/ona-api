@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsUUID,
@@ -8,13 +9,16 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { InvitationAccess } from '@prisma-generated/client';
+import { EMBLEMS, type EmblemId } from '@ona-domain/emblems';
 import {
-  Emblem,
-  InvitationAccess,
-  NameStyle,
-  Palette,
-  Theme,
-} from '@prisma-generated/client';
+  NAME_STYLES,
+  PALETTES,
+  THEMES,
+  type NameStyle,
+  type Palette,
+  type Theme,
+} from '@ona-domain/look';
 import type { InvitationKind } from '@ona-domain/invitation-content';
 import {
   EventDateField,
@@ -49,25 +53,25 @@ export class UpdateInvitationDto {
 
   // The look (DESIGN §19.13). Draft edits: guests see them after "Publish changes".
 
-  @ApiPropertyOptional({ enum: Theme, enumName: 'Theme' })
+  @ApiPropertyOptional({ enum: THEMES, enumName: 'Theme' })
   @IsOptional()
-  @IsEnum(Theme, { message: 'Pick one of the themes.' })
+  @IsIn(THEMES, { message: 'Pick one of the themes.' })
   theme?: Theme;
 
-  @ApiPropertyOptional({ enum: Palette, enumName: 'Palette' })
+  @ApiPropertyOptional({ enum: PALETTES, enumName: 'Palette' })
   @IsOptional()
-  @IsEnum(Palette, { message: 'Pick one of the palettes.' })
+  @IsIn(PALETTES, { message: 'Pick one of the palettes.' })
   palette?: Palette;
 
-  @ApiPropertyOptional({ enum: NameStyle, enumName: 'NameStyle' })
+  @ApiPropertyOptional({ enum: NAME_STYLES, enumName: 'NameStyle' })
   @IsOptional()
-  @IsEnum(NameStyle, { message: 'Pick one of the name styles.' })
+  @IsIn(NAME_STYLES, { message: 'Pick one of the name styles.' })
   nameStyle?: NameStyle;
 
-  @ApiPropertyOptional({ enum: Emblem, enumName: 'Emblem' })
+  @ApiPropertyOptional({ enum: EMBLEMS, enumName: 'Emblem' })
   @IsOptional()
-  @IsEnum(Emblem, { message: 'Pick one of the emblems.' })
-  emblem?: Emblem;
+  @IsIn(EMBLEMS, { message: 'Pick one of the emblems.' })
+  emblem?: EmblemId;
 
   /** From GET /music. Null for no music. */
   @ApiPropertyOptional({ type: String, nullable: true })

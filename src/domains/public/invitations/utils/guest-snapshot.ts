@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma-generated/client';
-import type { InvitationContent } from '@ona-domain/invitation-content';
+import {
+  invitationKindOf,
+  type InvitationContent,
+} from '@ona-domain/invitation-content';
+import { lookOf } from '@ona-domain/look';
 import { toDateOnly } from '@utils/functions/date-only';
 import { stableStringify } from '@utils/functions/stable-json';
 
@@ -24,10 +28,7 @@ export function guestSnapshot(invitation: InvitationWithWedding) {
   const track = invitation.musicTrack;
 
   return {
-    nameStyle: invitation.nameStyle,
-    emblem: invitation.emblem,
-    theme: invitation.theme,
-    palette: invitation.palette,
+    ...lookOf(invitation),
     music: track
       ? {
           id: track.id,
@@ -39,7 +40,7 @@ export function guestSnapshot(invitation: InvitationWithWedding) {
         }
       : null,
     event: {
-      kind: invitation.kind,
+      kind: invitationKindOf(invitation.kind),
       name: invitation.name,
       date: toDateOnly(invitation.date),
       noDateYet: invitation.noDateYet,
