@@ -29,7 +29,7 @@ import { Constants } from '@utils/constants/constants';
 const PER_MINUTE = { default: { limit: 10, ttl: TimeHelpers.minuteToMs(1) } };
 
 /**
- * Ona Admin sign-in: email or phone and password, then an authenticator code.
+ * Ona Admin sign-in: email and password, then an authenticator code.
  * The only way to get a session admin routes accept. Not behind
  * `AdminBaseController`: there's no session yet.
  */
@@ -45,7 +45,7 @@ export class AdminSignInController {
   @Throttle(PER_MINUTE)
   @Post('sign-in')
   @ApiDoc({
-    summary: 'Sign in with email or phone and password',
+    summary: 'Sign in with email and password',
     description:
       'A correct password returns the next step and a challenge, never tokens. Every failure is `401 INVALID_CREDENTIALS` (unknown account, not an admin, wrong or expired password). `403 ACCOUNT_SUSPENDED` only after a correct password. 5 failures for the same email or phone from one address: `429 SIGN_IN_LOCKED` with `retryAfter` (seconds).',
     status: 200,

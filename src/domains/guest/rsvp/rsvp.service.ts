@@ -88,7 +88,8 @@ export function emailHint(email: string): string {
 
 /**
  * Guest replies. A personal link updates its party; a new open-link reply makes
- * a party of its own and sends the guest a link to change it later.
+ * a party of its own and gives the guest a link to change it later: shown once
+ * on the confirmation, and sent to their contacts.
  */
 @Injectable()
 export class RsvpService {
@@ -322,6 +323,8 @@ export class RsvpService {
       editToken,
     );
     entity.editLinkSentTo = Object.keys(sent) as Channel[];
+    // Only ever to whoever just made this reply, never for an existing one.
+    entity.editLink = editLinkUrl(this.config.env.publicBaseUrl, editToken);
     return entity;
   }
 
@@ -519,9 +522,7 @@ export class RsvpService {
     }
     return new ConflictException({
       code: 'ALREADY_REPLIED',
-      message: `${subject} has already replied. Use the link we sent to ${where} to change that reply${
-        'retryAfter' in result ? ', or ask for a new one later' : ''
-      }.`,
+      message: `${subject} has already replied. To change that reply, use the private link from when it was sent, or ask ${coupleNames(invitation)} for help.`,
       ...('retryAfter' in result && { retryAfter: result.retryAfter }),
     });
   }
@@ -552,16 +553,20 @@ export class RsvpService {
     }
 
     const editToken = randomToken();
-    await this.db.partyInvitation.update({
-      where: { id: existing.id },
-      data: { editTokenHash: hashEditToken(editToken) },
-    });
     const sent = await this.sendEditLink(
       existing.party,
       existing.party.name,
       invitation,
       editToken,
     );
+    // The old link stops only once a new one has reached them: the guest may
+    // have saved it, and anyone who knows their number can get this far.
+    if (Object.keys(sent).length > 0) {
+      await this.db.partyInvitation.update({
+        where: { id: existing.id },
+        data: { editTokenHash: hashEditToken(editToken) },
+      });
+    }
     return { sent };
   }
 

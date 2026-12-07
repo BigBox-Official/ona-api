@@ -9,7 +9,7 @@ import {
   clearDatabase,
   createTestApp,
   signInAsAdmin,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -33,7 +33,7 @@ describe('Guest book keepsake (e2e)', () => {
   beforeEach(async () => {
     ctx = await createTestApp();
     await clearDatabase(ctx.db, ctx.redis);
-    owner = await signInWithPhone(ctx, OWNER_PHONE);
+    owner = await signInAs(ctx, OWNER_PHONE);
     const res = await ctx
       .http()
       .post('/api/v1/weddings')
@@ -379,7 +379,7 @@ describe('Guest book keepsake (e2e)', () => {
     it('is for the wedding’s own people, and says so plainly when it fails', async () => {
       await seedReplies();
       const amara = await partyId('Amara');
-      const stranger = await signInWithPhone(ctx, '+2348099900001');
+      const stranger = await signInAs(ctx, '+2348099900001');
       await card(amara, {}, trad, stranger).expect(404);
       await ctx
         .http()
@@ -415,7 +415,7 @@ describe('Guest book keepsake (e2e)', () => {
   });
 
   it('is for the couple only', async () => {
-    const planner = await signInWithPhone(ctx, PLANNER_PHONE);
+    const planner = await signInAs(ctx, PLANNER_PHONE);
     await ctx.db.weddingMember.create({
       data: {
         weddingId,
@@ -428,7 +428,7 @@ describe('Guest book keepsake (e2e)', () => {
     expect(refused.body.message).toBe(
       'The guest book keepsake is for the couple to make.',
     );
-    const stranger = await signInWithPhone(ctx, STRANGER_PHONE);
+    const stranger = await signInAs(ctx, STRANGER_PHONE);
     await request({}, stranger).expect(404);
 
     const made = await request().expect(202);
@@ -705,7 +705,7 @@ describe('Guest book keepsake (e2e)', () => {
       await request({ design: 'heirloom' }).expect(402);
 
       // A co-host sees the same: it is the wedding's.
-      const cohost = await signInWithPhone(ctx, STRANGER_PHONE);
+      const cohost = await signInAs(ctx, STRANGER_PHONE);
       await ctx.db.weddingMember.create({
         data: {
           weddingId,
@@ -1073,7 +1073,7 @@ describe('Guest book keepsake (e2e)', () => {
     });
 
     it('is for the couple: planners and strangers can’t see what’s unlocked', async () => {
-      const planner = await signInWithPhone(ctx, PLANNER_PHONE);
+      const planner = await signInAs(ctx, PLANNER_PHONE);
       await ctx.db.weddingMember.create({
         data: {
           weddingId,
@@ -1083,7 +1083,7 @@ describe('Guest book keepsake (e2e)', () => {
         },
       });
       await entitlement(planner).expect(403);
-      await entitlement(await signInWithPhone(ctx, STRANGER_PHONE)).expect(404);
+      await entitlement(await signInAs(ctx, STRANGER_PHONE)).expect(404);
     });
   });
 
@@ -1122,7 +1122,7 @@ describe('Guest book keepsake (e2e)', () => {
       expect((await detail()).keepsakeReady).toBe(true);
       expect((await listed()).keepsakeReady).toBe(true);
 
-      const planner = await signInWithPhone(ctx, PLANNER_PHONE);
+      const planner = await signInAs(ctx, PLANNER_PHONE);
       await ctx.db.weddingMember.create({
         data: {
           weddingId,
@@ -1486,7 +1486,7 @@ describe('Guest book keepsake (e2e)', () => {
         .set('Content-Type', 'image/jpeg')
         .send(await image())
         .expect(401);
-      const planner = await signInWithPhone(ctx, PLANNER_PHONE);
+      const planner = await signInAs(ctx, PLANNER_PHONE);
       await ctx.db.weddingMember.create({
         data: {
           weddingId,
@@ -1498,7 +1498,7 @@ describe('Guest book keepsake (e2e)', () => {
       await upload(await image(), 'image/jpeg', planner).expect(403);
       await ctx.http().get(photoUrl()).set(planner.auth).expect(403);
       await ctx.http().delete(photoUrl()).set(planner.auth).expect(403);
-      const stranger = await signInWithPhone(ctx, STRANGER_PHONE);
+      const stranger = await signInAs(ctx, STRANGER_PHONE);
       await upload(await image(), 'image/jpeg', stranger).expect(404);
     });
 

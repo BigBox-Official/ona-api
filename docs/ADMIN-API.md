@@ -8,16 +8,16 @@ Built 10 Nov 2026. Code: `src/domains/admin/`.
 
 ## 1. Getting access
 
-**Admins are Ona accounts with `role: ADMIN` plus an admin-only password and authenticator app.** The password and two-step set-up open Ona Admin and nothing else: the apps keep phone, Apple and Google, and an admin's app session can't reach admin routes (`403 ADMIN_PASSWORD_SIGN_IN`). Removing admin access deletes the password and two-step set-up and can never lock anyone out of their Ona account. Screens: DESIGN.md §19.19 and `docs/reference/ona-admin.html`.
+**Admins are Ona accounts with `role: ADMIN` plus an admin-only password and authenticator app.** The password and two-step set-up open Ona Admin and nothing else: the apps keep email codes, Apple and Google, and an admin's app session can't reach admin routes (`403 ADMIN_PASSWORD_SIGN_IN`). Removing admin access deletes the password and two-step set-up and can never lock anyone out of their Ona account. Screens: DESIGN.md §19.19 and `docs/reference/ona-admin.html`.
 
 **The first admin** (and the way back in if every admin is locked out) is made on the server:
 
 ```bash
-npm run admin:set-password -- <account id, email or phone>      # development
+npm run admin:set-password -- <account id or email>      # development
 node dist/src/scripts/admin-set-password.js <…>                  # production, after a build
 ```
 
-It makes the account an admin with a **temporary password, printed once** (24 hours). The account needs an email or phone. After that, admins make others from the portal.
+It makes the account an admin with a **temporary password, printed once** (24 hours). The account needs an email. After that, admins make others from the portal.
 
 ### Signing in
 
@@ -25,13 +25,13 @@ All under `/api/v1/admin/auth`. No session exists until every step is done.
 
 | Step | Call | Returns |
 |---|---|---|
-| 1. Email or phone + password | `POST /sign-in { identifier, password, deviceName?, deviceId? }` | `{ next, challengeToken }` |
+| 1. Email + password | `POST /sign-in { email, password, deviceName?, deviceId? }` | `{ next, challengeToken }` |
 | 2a. `next: change_password` (temporary password) | `POST /sign-in/password { challengeToken, newPassword }` | `{ next: 'enroll' \| 'totp', challengeToken }` |
 | 2b. `next: enroll` (no authenticator yet) | `POST /sign-in/totp/setup { challengeToken }`, then `POST /sign-in/totp/confirm { challengeToken, code }` | setup: `{ otpauthUri, secret }`; confirm: `{ access, refresh, user, recoveryCodes[10] }` |
 | 2c. `next: totp` | `POST /sign-in/totp { challengeToken, code }` | `{ access, refresh, user }` |
 | or, phone lost | `POST /sign-in/recovery { challengeToken, recoveryCode }` | `{ access, refresh, user, recoveryCodesLeft }` |
 
-- **`identifier`** is an email (any case) or a phone number as typed (`0803…` is read as `+234803…`). Send `deviceId` (a UUID kept per browser) so signing in again replaces that browser's session.
+- **`email`** in any case. Phone sign-in was removed (7 Dec 2026). Send `deviceId` (a UUID kept per browser) so signing in again replaces that browser's session.
 - **The challenge** lasts 5 minutes; each step that moves on returns a new one. Expired, used or out of step: `401 SIGN_IN_EXPIRED` ("Sign in again").
 - **First sign-in** is change_password → enroll → session (the design's "Step 1 of 3" to "Step 3 of 3"). After a password reset it's change_password → totp, since the authenticator is kept. After a two-step reset, or for an admin made before this shipped, it's enroll.
 - **Draw `otpauthUri` as a QR code in the portal** (no QR comes from the API), and show `secret` in groups of four for typing. Never log either.
@@ -39,7 +39,7 @@ All under `/api/v1/admin/auth`. No session exists until every step is done.
 
 **Every failure before the password is right is the same `401 INVALID_CREDENTIALS`**: unknown account, not an admin, no admin password, wrong or expired password. `403 ACCOUNT_SUSPENDED` only comes after a correct password. Wrong codes are `401 INVALID_CODE`.
 
-**Lockout:** 5 wrong passwords or codes for the same email or phone **from the same address** → `429 SIGN_IN_LOCKED` with `retryAfter` (seconds, up to 15 minutes). It works the same whether or not the account exists, so it reveals nothing; keying on the address too means a stranger can't lock a real admin out. Looser caps (20 an hour per email or phone, 50 an hour per address) stop slower guessing. Redis keys hold hashes, never what was typed. There's no self-serve reset: "Forgot your password? Ask another admin to reset it."
+**Lockout:** 5 wrong passwords or codes for the same email **from the same address** → `429 SIGN_IN_LOCKED` with `retryAfter` (seconds, up to 15 minutes). It works the same whether or not the account exists, so it reveals nothing; keying on the address too means a stranger can't lock a real admin out. Looser caps (20 an hour per email, 50 an hour per address) stop slower guessing. Redis keys hold hashes, never what was typed. There's no self-serve reset: "Forgot your password? Ask another admin to reset it."
 
 ### Sessions
 
@@ -144,15 +144,15 @@ Counted live on each call. `attending` and `declined` count party replies across
 **List item:** `id, name, email, phone, role, status, timezone, providers[], weddings (count), lastSeenAt, createdAt, deletedAt, suspendedAt, purgedAt`.
 
 **Detail** adds `suspendedReason, updatedAt, pushDevices`, and:
-- `identities[]`: `{ id, provider, subject, createdAt }` (`subject` is the Apple or Google account id, or the phone number)
-- `sessions[]`: signed-in devices, latest first: `{ id, deviceName, platform, method, lastSeenAt, createdAt, expiresAt }` (`method` is `phone`, `apple`, `google` or `admin_password` for Ona Admin; null for sessions from before 10 Nov 2026)
+- `identities[]`: `{ id, provider, subject, createdAt }` (`provider` is `apple`, `google` or `email`; `subject` is the Apple or Google account id, or the email address)
+- `sessions[]`: signed-in devices, latest first: `{ id, deviceName, platform, method, lastSeenAt, createdAt, expiresAt }` (`method` is `email`, `apple`, `google` or `admin_password` for Ona Admin; null for sessions from before 10 Nov 2026)
 - `memberships[]`: every wedding they were invited to, removed ones included: `{ memberId, weddingId, nameA, nameB, slug, role, weddingStatus, joinedAt, removedAt }`
 - `adminPassword`: `{ state: 'set' | 'temporary' | 'none', changedAt, expiresAt, setByUserId, twoStep: { state: 'on' | 'pending', enabledAt, recoveryCodesLeft } | null }` (`expiresAt` and `setByUserId` for temporary ones; `pending` means "set up at next sign-in"). Never a hash or secret.
 
 **Rules:**
 - An admin can't change, suspend or delete **their own** account (`409 CANNOT_ACT_ON_SELF`). With no self-demotion, there's always at least one admin.
 - **Other admins** can't be suspended or deleted until they're demoted (`409 TARGET_IS_ADMIN`).
-- Only an `active` account with an email or phone can be made an admin (`409 ACCOUNT_NOT_ACTIVE`, `409 ADMIN_NEEDS_CONTACT`). A purged account can't be changed at all (`409 ACCOUNT_PURGED`).
+- Only an `active` account with an email can be made an admin (`409 ACCOUNT_NOT_ACTIVE`, `409 ADMIN_NEEDS_CONTACT`). A purged account can't be changed at all (`409 ACCOUNT_PURGED`).
 - Password and two-step resets are for another admin only (`409 CANNOT_ACT_ON_SELF`, `409 NOT_AN_ADMIN`).
 
 **Making an admin** returns the detail plus `temporaryPassword: { temporaryPassword, expiresAt }`, **shown once**: Ona keeps only a hash, and it's never logged. Show it with Copy and only Done, and tell the admin to hand it over privately. It works for 24 hours, only to start the first sign-in. An account that still has an admin password (it shouldn't, since removal deletes it) gets `temporaryPassword: null`.
@@ -285,6 +285,7 @@ Each entry: `{ id, action, operation, weddingId, weddingNames, actorUserId, acto
 | `retention_purge` | Guests deleted after the wedding | `parties`, `emailedTo` (how many hosts got the list), `overdueDays` |
 | `account_export` | "Download everything" | weddings |
 | `keepsake_photo` | The cover photo is uploaded, replaced or removed | `meta.change`, `width`, `height` (never the file) |
+| `member_reinvited` | The couple removed whoever claimed a helper invite and made a new one | `meta.memberId` (removed), `meta.newMemberId`, `meta.removedUserId` |
 | `keepsake` | A keepsake PDF is requested | `keepsakeId`, `invitations` (how many), `include`, `size` |
 | `admin` | An admin acts or looks (below) | `operation`, the target's id, details |
 
@@ -343,7 +344,7 @@ DESIGN §19.23, prototype `ona-admin.html` (Notices, App versions). Built 27 Nov
 | 409 | `CANNOT_ACT_ON_SELF` | Changing, suspending or deleting your own account |
 | 409 | `TARGET_IS_ADMIN` | Suspending or deleting another admin |
 | 409 | `ACCOUNT_NOT_ACTIVE` | Promoting an account that's suspended, deleted or purged |
-| 409 | `ADMIN_NEEDS_CONTACT` | Promoting an account with no email or phone |
+| 409 | `ADMIN_NEEDS_CONTACT` | Promoting an account with no email |
 | 409 | `NOT_AN_ADMIN` | Resetting the password or two-step of a non-admin |
 | 409 | `ACCOUNT_PURGED` | Changing a purged account |
 | 409 | `ACCOUNT_DELETED` | Deleting an account that already is |
@@ -352,7 +353,7 @@ DESIGN §19.23, prototype `ona-admin.html` (Notices, App versions). Built 27 Nov
 | 422 | `VALIDATION_FAILED` | A bad field (`field` names it) or a stale cursor; a suspension reason under 10 characters |
 | 422 | `WEAK_PASSWORD` | A new password that breaks the rules (`field: newPassword`) |
 | 422 | `WRONG_PASSWORD` / `INVALID_CODE` | Security actions while signed in (`field` names it) |
-| 429 | `SIGN_IN_LOCKED` | 5 failures for one email or phone from one address; `retryAfter` in seconds |
+| 429 | `SIGN_IN_LOCKED` | 5 failures for one email from one address; `retryAfter` in seconds |
 | 429 | `TOO_MANY_REQUESTS` | Over the rate limit |
 
 What the apps see because of your settings: `503 MAINTENANCE` (`message`, `until?`) while maintenance is on, and `426 UPDATE_REQUIRED` (`required`, `storeUrl`) for a phone build older than the required version. Admin routes never answer either.

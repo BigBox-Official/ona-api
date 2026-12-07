@@ -41,6 +41,7 @@ interface Reply {
   message: string | null;
   contact?: { phone: string | null; email: string | null };
   editLinkSentTo?: ('phone' | 'email')[];
+  editLink?: string;
 }
 
 interface PageData {
@@ -1205,6 +1206,14 @@ function setUpRsvp() {
             : sentTo.length === 1
               ? `We've sent a link to ${sentTo[0] === 'email' ? contact?.email : contact?.phone} so you can update your reply any time.`
               : '';
+    // A new open-link reply: the link to change it, which isn't shown again.
+    must('#done-link').hidden = !reply.editLink;
+    if (reply.editLink) {
+      const url = must<HTMLAnchorElement>('#done-url');
+      url.href = reply.editLink;
+      url.textContent = reply.editLink;
+      must('#done-copy').dataset.copy = reply.editLink;
+    }
     if (options.scroll) {
       done.focus({ preventScroll: true });
       done.scrollIntoView({
@@ -1219,6 +1228,10 @@ function setUpRsvp() {
   must('#edit').addEventListener('click', () => {
     // A brand-new open-link reply can't be changed from here: the edit link can.
     if (data.mode === 'open' && lastReply) {
+      if (lastReply.editLink) {
+        location.assign(lastReply.editLink);
+        return;
+      }
       must('#done-edit').textContent =
         'To change your reply, open the link we sent you.';
       return;

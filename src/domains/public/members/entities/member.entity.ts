@@ -16,6 +16,19 @@ export class ContributorRulesEntity {
   pendingApproval!: number;
 }
 
+/** The account that claimed an invite. For the owner and co-hosts only. */
+@ExposeSwagger()
+export class JoinedAsEntity {
+  @ApiProperty({
+    type: 'string',
+    nullable: true,
+    description: 'Null when the account has none, or Apple hides it',
+  })
+  email!: string | null;
+  @ApiProperty({ type: 'string', nullable: true }) name!: string | null;
+  @ApiProperty({ description: 'Apple "Hide My Email"' }) emailHidden!: boolean;
+}
+
 @ExposeSwagger()
 export class MemberEntity {
   @ApiProperty() id!: string;
@@ -24,7 +37,7 @@ export class MemberEntity {
   @ApiProperty({
     type: 'string',
     nullable: true,
-    description: 'The number they were invited on',
+    description: 'Where their invite is sent',
   })
   phone!: string | null;
   @ApiProperty({ enum: ['invited', 'joined'] }) status!: 'invited' | 'joined';
@@ -32,6 +45,20 @@ export class MemberEntity {
   @ApiProperty({ type: 'string', format: 'date-time', nullable: true })
   joinedAt!: Date | null;
   @ApiProperty({ description: 'The signed-in user' }) isYou!: boolean;
+
+  @ApiPropertyOptional({
+    type: () => JoinedAsEntity,
+    description:
+      'Who joined, once they have. Only sent to the owner and co-hosts.',
+  })
+  @Type(() => JoinedAsEntity)
+  joinedAs?: JoinedAsEntity;
+
+  @ApiPropertyOptional({
+    description:
+      'Guests they added that are still on the list. Sent with `joinedAs`, for "Not them?".',
+  })
+  partiesAdded?: number;
 
   @ApiPropertyOptional({
     type: () => ContributorRulesEntity,
@@ -48,13 +75,32 @@ export class MemberInviteEntity {
   @Type(() => MemberEntity)
   member!: MemberEntity;
 
-  @ApiProperty({ description: 'Single use. Re-sending makes a new one.' })
+  @ApiProperty({
+    description: 'Single use, 14 days. Re-sending makes a new one.',
+  })
   inviteUrl!: string;
+
+  @ApiProperty({
+    example: 'KOLA-RIVER-48',
+    description: 'To type into the app. Shown only here.',
+  })
+  code!: string;
 
   @ApiProperty() message!: string;
 
   @ApiProperty({ description: 'wa.me with the message filled in' })
   whatsappUrl!: string;
+}
+
+@ExposeSwagger()
+export class ReinviteEntity extends MemberInviteEntity {
+  @ApiProperty({
+    type: 'string',
+    isArray: true,
+    description:
+      'Guests taken off the list with the account (`guests: remove`). Restore them to undo.',
+  })
+  removedPartyIds!: string[];
 }
 
 @ExposeSwagger()
@@ -78,29 +124,54 @@ export class LandingRulesEntity {
   @ApiProperty() requiresApproval!: boolean;
 }
 
-/** What the invite link's landing page shows, before signing in. */
+/**
+ * What an invite shows before signing in. `used` and `expired` carry only the
+ * couple, who invited and when: enough to ask for a new one. The host's number
+ * is never included.
+ */
 @ExposeSwagger()
 export class HelperLandingEntity {
+  @ApiProperty({ enum: ['open', 'used', 'expired'] }) state!: string;
   @ApiProperty() nameA!: string;
   @ApiProperty() nameB!: string;
   @ApiProperty({
     type: 'string',
     nullable: true,
-    description: 'What the couple called them',
+    description: 'The first name of whoever invited them',
   })
-  name!: string | null;
-  @ApiProperty({ enum: ['cohost', 'planner', 'contributor'] }) role!: string;
-  @ApiProperty({
+  invitedBy!: string | null;
+  @ApiProperty({ type: 'string', format: 'date-time' }) invitedAt!: Date;
+
+  @ApiPropertyOptional({
+    type: 'string',
+    format: 'date-time',
+    description: 'When it was claimed (`used` only)',
+  })
+  usedAt?: Date;
+
+  @ApiPropertyOptional({
+    description: 'Join with this. Only from a code lookup.',
+  })
+  token?: string;
+
+  @ApiPropertyOptional({
     type: 'string',
     nullable: true,
-    description: 'Prefills the phone step',
+    description: 'What the couple called them (`open` only, as below)',
   })
-  phone!: string | null;
-  @ApiProperty({ type: 'string', nullable: true }) invitedBy!: string | null;
+  name?: string | null;
+  @ApiPropertyOptional({ enum: ['cohost', 'planner', 'contributor'] })
+  role?: string;
+  @ApiPropertyOptional({
+    type: 'string',
+    nullable: true,
+    example: '+234 802 ••• 0179',
+  })
+  sentToMasked?: string | null;
 
-  @ApiProperty({ type: () => LandingEventEntity, isArray: true })
+  @ApiPropertyOptional({ type: () => LandingEventEntity, isArray: true })
   @Type(() => LandingEventEntity)
-  events!: LandingEventEntity[];
+  events?: LandingEventEntity[];
 
   @ApiPropertyOptional({
     type: () => LandingRulesEntity,

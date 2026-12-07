@@ -59,7 +59,7 @@ export class AdminUsersController extends AdminBaseController {
   @Patch(':id/role')
   @ApiDoc({
     summary: 'Make an account an admin, or a user again',
-    description: `Not your own. Making an admin needs an active account with an email or phone (\`409 ADMIN_NEEDS_CONTACT\`) and returns \`temporaryPassword\` once: they sign in to ${Constants.APP_NAME} Admin with it, choose their own, then set up two-step. Removing an admin deletes their admin password and two-step set-up and ends their ${Constants.APP_NAME} Admin sessions at once; their app sign-in is untouched.`,
+    description: `Not your own. Making an admin needs an active account with an email (\`409 ADMIN_NEEDS_CONTACT\`) and returns \`temporaryPassword\` once: they sign in to ${Constants.APP_NAME} Admin with it, choose their own, then set up two-step. Removing an admin deletes their admin password and two-step set-up and ends their ${Constants.APP_NAME} Admin sessions at once; their app sign-in is untouched.`,
     type: RoleChangedEntity,
   })
   changeRole(

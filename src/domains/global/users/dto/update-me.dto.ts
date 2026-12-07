@@ -7,12 +7,12 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
+import { EmailField } from '@common/decorators/validation/email-field/email-field.decorator';
 import { PhoneField } from '@common/decorators/validation/phone-field/phone-field.decorator';
 
 /**
- * No email: it comes only from a verified Apple or Google sign-in. Emails are
- * unique, so an unverified one could claim someone else's address and lock them
- * out of signing up.
+ * A new email needs the code sent to it: it's how the account signs in. The
+ * phone number is only a contact, so it needs none.
  */
 export class UpdateMeDto {
   @ApiPropertyOptional()
@@ -22,12 +22,16 @@ export class UpdateMeDto {
   @MaxLength(200)
   name?: string;
 
-  @PhoneField({ optional: true })
-  phone?: string;
+  @EmailField({ optional: true })
+  email?: string;
 
-  /** Required with `phone`: from POST /auth/phone/start, purpose change-phone. */
+  /** A contact, not a way to sign in. Null clears it. */
+  @PhoneField({ optional: true, nullable: true })
+  phone?: string | null;
+
+  /** Required with `email`: from POST /auth/email/start (change-email). */
   @ApiPropertyOptional({ example: '123456' })
-  @ValidateIf((dto: UpdateMeDto) => dto.phone !== undefined)
+  @ValidateIf((dto: UpdateMeDto) => dto.email !== undefined)
   @Matches(/^\d{6}$/, { message: 'Enter the 6-digit code.' })
   code?: string;
 }

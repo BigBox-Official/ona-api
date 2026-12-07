@@ -66,7 +66,7 @@ export class UsersController {
 
   @Patch()
   @ApiDoc({
-    summary: 'Update my account. Changing the phone needs a code.',
+    summary: 'Update my account. A new email needs a code.',
     type: UserEntity,
   })
   updateMe(@CurrentUser('id') userId: string, @Body() dto: UpdateMeDto) {

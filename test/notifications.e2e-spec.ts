@@ -7,7 +7,7 @@ import type { LoggerService } from '../src/shared/logger/logger.service';
 import {
   clearDatabase,
   createTestApp,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -51,7 +51,7 @@ describe('Notifications and jobs (e2e)', () => {
     ctx = await createTestApp();
     await clearDatabase(ctx.db, ctx.redis);
     ctx.jobs.delayed.length = 0;
-    owner = await signInWithPhone(ctx, OWNER_PHONE);
+    owner = await signInAs(ctx, OWNER_PHONE);
     weddingId = await createWedding(owner, 'Tolu', 'Marco');
     const invitations = await ctx.db.invitation.findMany({
       where: { weddingId },
@@ -168,7 +168,7 @@ describe('Notifications and jobs (e2e)', () => {
         }),
       })
       .expect(201);
-    const user = await signInWithPhone(ctx, phone);
+    const user = await signInAs(ctx, phone);
     await ctx
       .http()
       .post('/api/v1/members/join')
@@ -226,7 +226,7 @@ describe('Notifications and jobs (e2e)', () => {
       await settings({ quietFrom: '25:00' }).expect(422);
       await settings({ frequency: 'hourly' }).expect(422);
 
-      const stranger = await signInWithPhone(ctx, STRANGER_PHONE);
+      const stranger = await signInAs(ctx, STRANGER_PHONE);
       await ctx
         .http()
         .get(`/api/v1/weddings/${weddingId}/notifications`)
@@ -368,6 +368,7 @@ describe('Notifications and jobs (e2e)', () => {
 
       const bisi = await addParty({ name: 'Bisi' }, aunty);
       expect(pushesTo(pushToken(1)).map((m) => m.body)).toEqual([
+        'Aunty Funmi joined',
         'Aunty Funmi added Bisi.',
         'Bisi is waiting for your OK (from Aunty Funmi).',
       ]);
@@ -383,7 +384,7 @@ describe('Notifications and jobs (e2e)', () => {
       // Switched off, they don't come.
       await settings({ approvals: false, helpers: false });
       await addParty({ name: 'Segun' }, aunty);
-      expect(pushesTo(pushToken(1))).toHaveLength(2);
+      expect(pushesTo(pushToken(1))).toHaveLength(3);
     });
 
     it('asks hosts to approve an open-link reply', async () => {
@@ -683,7 +684,7 @@ describe('Notifications and jobs (e2e)', () => {
     });
 
     it('purges accounts deleted more than 30 days ago', async () => {
-      const gone = await signInWithPhone(ctx, STRANGER_PHONE);
+      const gone = await signInAs(ctx, STRANGER_PHONE);
       await ctx
         .http()
         .delete('/api/v1/me')
@@ -727,7 +728,7 @@ describe('Notifications and jobs (e2e)', () => {
       const data = JSON.parse(res.body as string) as Body;
       expect(data.account).toMatchObject({ phone: OWNER_PHONE });
       expect(data.signInMethods).toMatchObject([
-        { provider: 'phone', subject: OWNER_PHONE },
+        { provider: 'apple', subject: `test-${OWNER_PHONE}` },
       ]);
       expect(data.weddings[0]).toMatchObject({
         role: 'owner',

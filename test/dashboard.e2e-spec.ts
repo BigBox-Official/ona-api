@@ -9,7 +9,7 @@ import { RSVP_STATUSES } from '../src/ona-domain/status';
 import {
   clearDatabase,
   createTestApp,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -33,7 +33,7 @@ describe('Dashboard (e2e)', () => {
   beforeEach(async () => {
     ctx = await createTestApp();
     await clearDatabase(ctx.db, ctx.redis);
-    owner = await signInWithPhone(ctx, OWNER_PHONE);
+    owner = await signInAs(ctx, OWNER_PHONE);
     const res = await ctx
       .http()
       .post('/api/v1/weddings')
@@ -333,8 +333,8 @@ describe('Dashboard (e2e)', () => {
     });
 
     it('is for the couple and their planner only', async () => {
-      const planner = await signInWithPhone(ctx, PLANNER_PHONE);
-      const contributor = await signInWithPhone(ctx, CONTRIBUTOR_PHONE);
+      const planner = await signInAs(ctx, PLANNER_PHONE);
+      const contributor = await signInAs(ctx, CONTRIBUTOR_PHONE);
       for (const [helper, role] of [
         [planner, 'planner'],
         [contributor, 'contributor'],
@@ -348,7 +348,7 @@ describe('Dashboard (e2e)', () => {
           },
         });
       }
-      const stranger = await signInWithPhone(ctx, STRANGER_PHONE);
+      const stranger = await signInAs(ctx, STRANGER_PHONE);
       await ctx
         .http()
         .get(`/api/v1/weddings/${weddingId}/summary`)
@@ -772,8 +772,8 @@ describe('Dashboard (e2e)', () => {
     });
 
     it('lets the planner merge and keep both, but not a contributor', async () => {
-      const planner = await signInWithPhone(ctx, PLANNER_PHONE);
-      const contributor = await signInWithPhone(ctx, CONTRIBUTOR_PHONE);
+      const planner = await signInAs(ctx, PLANNER_PHONE);
+      const contributor = await signInAs(ctx, CONTRIBUTOR_PHONE);
       for (const [helper, role] of [
         [planner, 'planner'],
         [contributor, 'contributor'],

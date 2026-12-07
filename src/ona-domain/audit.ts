@@ -14,6 +14,8 @@ export const AUDIT_ACTIONS = [
   'keepsake',
   /** The couple's keepsake cover photo was uploaded or removed (never the file). */
   'keepsake_photo',
+  /** "Not them?": an account was taken off a wedding and the invite remade. */
+  'member_reinvited',
   /**
    * Something a platform admin did or looked at: `meta.operation` says what
    * ("user.suspended", "wedding.guests_viewed"…), with the target's id.

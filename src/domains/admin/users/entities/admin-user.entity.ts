@@ -79,7 +79,7 @@ export class AdminIdentityEntity {
 
   @ApiProperty({
     description:
-      'The provider’s account id (Apple or Google), or the phone number',
+      'The provider’s account id (Apple or Google) or the email address',
   })
   subject!: string;
 

@@ -3,10 +3,12 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { FileStorage } from '@shared/storage/file-storage';
 import { Prisma } from '@prisma-generated/client';
 import type { AuthProviderName } from '@ona-domain/accounts';
+import { AccountEmailsService } from '@domains/global/auth/services/account-emails.service';
 import { IdentityTokensService } from '@domains/global/auth/services/identity-tokens.service';
 import { OtpService } from '@domains/global/auth/services/otp.service';
 import { SessionsService } from '@domains/global/auth/services/sessions.service';
@@ -42,7 +44,7 @@ const isUniqueViolation = (error: unknown) =>
 const identityTaken = () =>
   new ConflictException({
     code: 'IDENTITY_TAKEN',
-    message: `That's already connected to another ${Constants.APP_NAME} account. Sign in there to disconnect it first.`,
+    message: `That's already on another ${Constants.APP_NAME} account.`,
   });
 
 @Injectable()
@@ -53,6 +55,7 @@ export class UsersService {
     private readonly identityTokens: IdentityTokensService,
     private readonly sessions: SessionsService,
     private readonly storage: FileStorage,
+    private readonly accountEmails: AccountEmailsService,
   ) {}
 
   async getMe(userId: string) {
@@ -95,32 +98,19 @@ export class UsersService {
     };
   }
 
-  async updateMe(userId: string, { name, phone, code }: UpdateMeDto) {
-    // The code comes first, so nobody can learn whether a number is in use
+  async updateMe(userId: string, { name, email, phone, code }: UpdateMeDto) {
+    // The code comes first, so nobody can learn whether an address is in use
     // without proving they own it.
-    if (phone) {
-      await this.otp.verify(phone, 'change-phone', code as string);
+    if (email) {
+      await this.otp.verify(email, 'change-email', code as string);
+      await this.setEmail(userId, email);
     }
 
-    try {
-      const user = await this.db.$transaction(async (tx) => {
-        if (phone) {
-          await tx.authIdentity.updateMany({
-            where: { userId, provider: 'phone' },
-            data: { subject: phone },
-          });
-        }
-        return tx.user.update({
-          where: { id: userId },
-          data: { name, phone },
-        });
-      });
-
-      return sanitizeToClass(UserEntity, user);
-    } catch (error) {
-      if (isUniqueViolation(error)) throw identityTaken();
-      throw error;
-    }
+    const user = await this.db.user.update({
+      where: { id: userId },
+      data: { name, phone },
+    });
+    return sanitizeToClass(UserEntity, user);
   }
 
   /**
@@ -303,7 +293,7 @@ export class UsersService {
     return identities.map(({ subject, ...identity }) =>
       sanitizeToClass(IdentityEntity, {
         ...identity,
-        ...(identity.provider === 'phone' && { phone: subject }),
+        ...(identity.provider === 'email' && { email: subject }),
       }),
     );
   }
@@ -315,19 +305,17 @@ export class UsersService {
   ) {
     const { subject, email } = await this.verifyConnection(provider, dto);
 
+    // Connecting an address makes it the account's email, so there is only
+    // ever one email sign-in, and it matches.
+    if (provider === 'email') {
+      await this.setEmail(userId, subject);
+      return this.listIdentities(userId);
+    }
+
     const existing = await this.db.authIdentity.findUnique({
       where: { provider_subject: { provider, subject } },
     });
     if (existing && existing.userId !== userId) throw identityTaken();
-
-    // One account per number, even when it's only on another account's profile.
-    if (provider === 'phone') {
-      const holder = await this.db.user.findUnique({
-        where: { phone: subject },
-        select: { id: true },
-      });
-      if (holder && holder.id !== userId) throw identityTaken();
-    }
 
     if (!existing) {
       try {
@@ -340,14 +328,15 @@ export class UsersService {
       }
     }
 
-    if (provider === 'phone') {
-      await this.db.user.updateMany({
-        where: { id: userId, phone: null },
-        data: { phone: subject },
-      });
-    }
-
     if (email) await this.fillEmail(userId, email);
+
+    if (!existing) {
+      const user = await this.db.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { email: true },
+      });
+      this.accountEmails.methodAdded(user.email, provider);
+    }
 
     return this.listIdentities(userId);
   }
@@ -404,6 +393,48 @@ export class UsersService {
   }
 
   /**
+   * Sets the account's email, which is also what it signs in with by code.
+   * The caller has already proved the address.
+   */
+  private async setEmail(userId: string, email: string): Promise<void> {
+    let previous: string | null;
+    let added: boolean;
+    try {
+      ({ previous, added } = await this.db.$transaction(async (tx) => {
+        const user = await tx.user.findUniqueOrThrow({
+          where: { id: userId },
+          select: { email: true },
+        });
+        const holder = await tx.authIdentity.findUnique({
+          where: { provider_subject: { provider: 'email', subject: email } },
+        });
+        if (holder && holder.userId !== userId) throw identityTaken();
+
+        const moved = await tx.authIdentity.updateMany({
+          where: { userId, provider: 'email' },
+          data: { subject: email },
+        });
+        if (moved.count === 0) {
+          await tx.authIdentity.create({
+            data: { userId, provider: 'email', subject: email },
+          });
+        }
+        await tx.user.update({ where: { id: userId }, data: { email } });
+        return { previous: user.email, added: moved.count === 0 };
+      }));
+    } catch (error) {
+      if (isUniqueViolation(error)) throw identityTaken();
+      throw error;
+    }
+
+    if (previous && previous !== email) {
+      this.accountEmails.emailChanged(previous);
+    } else if (added) {
+      this.accountEmails.methodAdded(email, 'email');
+    }
+  }
+
+  /**
    * Gives an account with no email the verified one from a connected provider,
    * unless another account already has it.
    */
@@ -420,7 +451,7 @@ export class UsersService {
 
   private async verifyConnection(
     provider: AuthProviderName,
-    { identityToken, idToken, phone, code }: ConnectIdentityDto,
+    { identityToken, idToken, email, code }: ConnectIdentityDto,
   ): Promise<{ subject: string; email?: string }> {
     if (provider === 'apple' && identityToken) {
       return this.identityTokens.verify('apple', identityToken);
@@ -428,9 +459,9 @@ export class UsersService {
     if (provider === 'google' && idToken) {
       return this.identityTokens.verify('google', idToken);
     }
-    if (provider === 'phone' && phone) {
-      await this.otp.verify(phone, 'change-phone', code as string);
-      return { subject: phone };
+    if (provider === 'email' && email) {
+      await this.otp.verify(email, 'change-email', code as string);
+      return { subject: email };
     }
 
     throw new BadRequestException({

@@ -39,11 +39,15 @@ export class HelperInviteController {
   async card(@Param('token') token: string): Promise<HelperInviteCardEntity> {
     if (!INVITE_TOKEN.test(token)) throw inviteNotWorking();
     const landing = await this.members.landing(token);
+    if (landing.state !== 'open') throw inviteNotWorking();
     return {
       nameA: landing.nameA,
       nameB: landing.nameB,
       firstName: landing.name?.trim().split(/\s+/)[0] || null,
-      events: landing.events.map(({ label, date }) => ({ label, date })),
+      events: (landing.events ?? []).map(({ label, date }) => ({
+        label,
+        date,
+      })),
     };
   }
 }

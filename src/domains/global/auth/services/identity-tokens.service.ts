@@ -7,13 +7,18 @@ import {
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { CustomConfigService } from '@shared/config/config.service';
 import { LoggerService } from '@shared/logger/logger.service';
-import { logger } from '@brakebein/prisma-generator-nestjs-dto/dist/utils';
 
 export type SocialProvider = 'apple' | 'google';
 
 export interface VerifiedIdentity {
   subject: string;
   email?: string;
+  /**
+   * Whether the email can be trusted to link this sign-in to an existing
+   * account. Google's "verified" can be out of date for addresses it doesn't
+   * run, so only Gmail and Workspace (`hd`) count there.
+   */
+  emailProven: boolean;
   name?: string;
 }
 
@@ -67,12 +72,19 @@ export class IdentityTokensService {
       // Apple sends this as the string 'true'.
       const emailVerified = String(payload.email_verified) === 'true';
 
+      const email =
+        emailVerified && typeof payload.email === 'string'
+          ? payload.email.toLowerCase()
+          : undefined;
+
       return {
         subject: payload.sub as string,
-        email:
-          emailVerified && typeof payload.email === 'string'
-            ? payload.email.toLowerCase()
-            : undefined,
+        email,
+        emailProven:
+          !!email &&
+          (provider === 'apple' ||
+            /@(gmail|googlemail)\.com$/.test(email) ||
+            typeof payload.hd === 'string'),
         name: typeof payload.name === 'string' ? payload.name : undefined,
       };
     } catch (e) {

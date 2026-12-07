@@ -39,7 +39,7 @@ _Last updated: 1 Nov 2026_
 ## Helpers in the app (M5, 15 Nov 2026)
 
 - [ ] **Universal links for helper invites (M7):** the app opens `ona://h/{token}` today. Once the domain is live, add associated domains (iOS) and an intent filter (Android) for `ona.app/h/*`, with the API serving `apple-app-site-association` and `assetlinks.json`, so the WhatsApp link opens the app when it's installed. The couple web app repeats the same join screens later.
-- [ ] **"Add +234 … to my account" on a helper invite (M6):** an account with no phone (Apple or Google) can't join as a contributor yet. The screen says so and offers Sign out. Turn on the Add button with the change-phone code flow in Account, then join.
+- [x] ~~**"Add +234 … to my account" on a helper invite (M6)**~~: no longer needed. Helper invites don't check a phone number any more; any account can join (DESIGN §17.7a, 7 Dec 2026).
 - [ ] **"View as" on contributor cards:** shows the couple exactly what a helper sees. Needs an API "act as" read or a careful client fake. "See their guests" and "Preview their invite" cover most of it for now.
 
 ## Account and settings (M6, 19 Nov 2026)
@@ -73,7 +73,7 @@ _Last updated: 1 Nov 2026_
 - **Statuses per party per invitation:** Not invited · Not sent · Awaiting (Sent / Opened) · Attending (n) · Declined · Needs approval (open links). Partial attendance is Attending with a count, not its own status.
 - **Show "Opened" to hosts:** yes (see the tracking notes below).
 - **Contributors are in v1** (decided 1 Nov 2026). Parents, aunties and planners add their own guests to the couple's guest book.
-  - The couple invites them from Avatar → Hosts & helpers. The contributor signs in with a phone number.
+  - The couple invites them from Avatar → Hosts & helpers. The contributor signs in with Apple, Google or an email code (no phone codes, DESIGN §17.7a).
   - The couple sets a quota (parties or seats), which invitations they can add to, a plus-one cap per guest, and optional approval before guests are added.
   - Contributors see and edit only their own guests and those guests' RSVP statuses. They can share personal links from their own WhatsApp. No Lists, no Settings, no export.
   - The couple sees everything, with an "Added by" tag and filter on Guests and quota progress under Needs attention on Home ("Mum's list: 38/60 · 2 waiting for approval").
@@ -93,7 +93,7 @@ _Last updated: 1 Nov 2026_
 ## Couple dashboard: build and feasibility notes
 
 - [ ] **WhatsApp sending:** v1 is one tap per party via `wa.me` deep links with a prefilled message, and tapping share marks the party Sent. Bulk sending needs the WhatsApp Business API (paid, template approval, per-message cost). Decide whether that's a paid tier. **Expensive.**
-- **Note, sign-in codes cost money:** contributor sign-in (phone + 6-digit code by WhatsApp, SMS fallback) needs a WhatsApp/SMS provider, and every code sent is billed. Price it before building; the same provider would cover "Find my RSVP" codes and guest edit links.
+- **Note, sign-in codes (decided 7 Dec 2026):** phone sign-in is gone; everyone signs in with Apple, Google or a 6-digit email code (DESIGN §19.7), so sign-in costs no SMS or WhatsApp messages. What still costs per message: guest edit links and "Find my RSVP" codes sent to a phone. Send them by email whenever the guest gave one.
 - [ ] **Real-time:** WebSockets/SSE from NestJS. Push changes (one RSVP), never refetch the whole guest book.
 - [ ] **Owambe scale:** virtualised list/table from day one (1,000+ parties).
 - [ ] **Duplicate merging** (open-link guest matches a guest-book party by phone or email): a review UI, never a silent auto-merge. Families share phone numbers.

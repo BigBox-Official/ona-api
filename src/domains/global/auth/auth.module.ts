@@ -7,6 +7,7 @@ import {
   IdentityTokensService,
   remoteIdentityJwks,
 } from './services/identity-tokens.service';
+import { AccountEmailsService } from './services/account-emails.service';
 import { OtpService } from './services/otp.service';
 import { SessionsService } from './services/sessions.service';
 
@@ -19,10 +20,16 @@ import { SessionsService } from './services/sessions.service';
   providers: [
     AuthService,
     OtpService,
+    AccountEmailsService,
     SessionsService,
     IdentityTokensService,
     { provide: IDENTITY_JWKS, useFactory: remoteIdentityJwks },
   ],
-  exports: [OtpService, SessionsService, IdentityTokensService],
+  exports: [
+    OtpService,
+    AccountEmailsService,
+    SessionsService,
+    IdentityTokensService,
+  ],
 })
 export class AuthModule {}

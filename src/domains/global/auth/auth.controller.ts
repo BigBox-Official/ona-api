@@ -14,8 +14,8 @@ import { TimeHelpers } from '@utils/functions/time-utils';
 import type { AuthUser } from '@utils/types/auth-user.type';
 import { AuthService } from './auth.service';
 import { AuthAppleDto } from './dto/auth-apple.dto';
+import { AuthEmailStartDto, AuthEmailVerifyDto } from './dto/auth-email.dto';
 import { AuthGoogleDto } from './dto/auth-google.dto';
-import { AuthPhoneStartDto, AuthPhoneVerifyDto } from './dto/auth-phone.dto';
 import { AuthRefreshDto } from './dto/auth-refresh.dto';
 import {
   AuthorizedUserEntity,
@@ -55,17 +55,23 @@ export class AuthController {
     return this.auth.signInWithGoogle(dto);
   }
 
-  // Phone codes cost money. This limits by IP; OtpService limits by phone.
+  // Limits by IP here; OtpService limits by address.
   @OptionalAuth()
   @Throttle({ default: { limit: 20, ttl: TimeHelpers.hoursToMs(1) } })
-  @Post('phone/start')
-  @ApiDoc({ summary: 'Send a phone code', status: 204, raw: true })
-  async phoneStart(
-    @Body() dto: AuthPhoneStartDto,
+  @Post('email/start')
+  @ApiDoc({
+    summary: 'Email a sign-in code',
+    description:
+      'Answers 204 whether or not the address has an account. `change-email` needs sign-in.',
+    status: 204,
+    raw: true,
+  })
+  async emailStart(
+    @Body() dto: AuthEmailStartDto,
     @CurrentUser() user?: AuthUser,
     @Ip() ip?: string,
   ): Promise<void> {
-    if (dto.purpose === 'change-phone' && !user) {
+    if (dto.purpose === 'change-email' && !user) {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
         message: 'Sign in to continue.',
@@ -73,21 +79,20 @@ export class AuthController {
     }
 
     await this.otp.start(
-      dto.phone,
-      // signup and invite use the same code as signin: the account decision
-      // is made at verify, after the code proves the number.
-      dto.purpose === 'change-phone' ? 'change-phone' : 'signin',
-      dto.channel,
+      dto.email,
+      // signup and invite use the same code as signin: the account decision is
+      // made at verify, after the code proves the address.
+      dto.purpose === 'change-email' ? 'change-email' : 'signin',
       ip,
     );
   }
 
   @IsPublic()
   @Throttle(perMinute(10))
-  @Post('phone/verify')
-  @ApiDoc({ summary: 'Sign in with a phone code', type: AuthorizedUserEntity })
-  phoneVerify(@Body() dto: AuthPhoneVerifyDto) {
-    return this.auth.signInWithPhone(dto);
+  @Post('email/verify')
+  @ApiDoc({ summary: 'Sign in with an email code', type: AuthorizedUserEntity })
+  emailVerify(@Body() dto: AuthEmailVerifyDto) {
+    return this.auth.signInWithEmail(dto);
   }
 
   @IsPublic()

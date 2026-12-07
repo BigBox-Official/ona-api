@@ -10,6 +10,7 @@ export const REALTIME_EVENTS = [
   'party.opened',
   'party.added',
   'approval.pending',
+  'member.joined',
 ] as const;
 export type RealtimeEventType = (typeof REALTIME_EVENTS)[number];
 
@@ -21,6 +22,8 @@ export interface RealtimeEvent {
   type: RealtimeEventType;
   /** Absent for a bulk import, which sends one event with `count`. */
   partyId?: string;
+  /** `member.joined` only. */
+  memberId?: string;
   count?: number;
   invitationId?: string;
   response?: 'attending' | 'declined';

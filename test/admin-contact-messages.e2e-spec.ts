@@ -2,7 +2,7 @@ import {
   clearDatabase,
   createTestApp,
   signInAsAdmin,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -183,7 +183,7 @@ describe('Admin: contact form messages (e2e)', () => {
 
   it('is for platform admins only', async () => {
     await submit();
-    const user = await signInWithPhone(ctx, USER_PHONE);
+    const user = await signInAs(ctx, USER_PHONE);
     await get('', user).expect(403);
     await ctx.http().get('/api/v1/admin/contact-messages').expect(401);
   });

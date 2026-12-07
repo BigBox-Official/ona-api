@@ -8,7 +8,7 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import { PhoneField } from '@common/decorators/validation/phone-field/phone-field.decorator';
+import { EmailField } from '@common/decorators/validation/email-field/email-field.decorator';
 import { AUTH_PROVIDERS, type AuthProviderName } from '@ona-domain/accounts';
 
 export class ConnectIdentityParamsDto {
@@ -33,11 +33,11 @@ export class ConnectIdentityDto {
   @MaxLength(8192)
   idToken?: string;
 
-  @PhoneField({ optional: true })
-  phone?: string;
+  @EmailField({ optional: true })
+  email?: string;
 
-  @ApiPropertyOptional({ description: 'Phone', example: '123456' })
-  @ValidateIf((dto: ConnectIdentityDto) => dto.phone !== undefined)
+  @ApiPropertyOptional({ description: 'Email', example: '123456' })
+  @ValidateIf((dto: ConnectIdentityDto) => dto.email !== undefined)
   @Matches(/^\d{6}$/, { message: 'Enter the 6-digit code.' })
   code?: string;
 }

@@ -2,11 +2,12 @@ import { currentStep, totpCode } from '../src/domains/admin/auth/utils/totp';
 import { redact } from '../src/utils/functions/redact';
 import {
   ADMIN_TEST_PASSWORD,
+  adminEmail,
   clearDatabase,
   createTestApp,
   currentAdminCode,
   signInAsAdmin,
-  signInWithPhone,
+  signInAs,
   type SignedInAdmin,
   type TestContext,
 } from './support/test-app';
@@ -38,7 +39,11 @@ describe('Ona Admin sign-in (e2e)', () => {
 
   /** Promotes a phone account through the API; returns its temporary password. */
   async function promote(phone = NEW_ADMIN_PHONE) {
-    const user = await signInWithPhone(ctx, phone);
+    const user = await signInAs(ctx, phone);
+    await ctx.db.user.update({
+      where: { id: user.userId },
+      data: { email: adminEmail(phone) },
+    });
     const res = await ctx
       .http()
       .patch(api(`/users/${user.userId}/role`))
@@ -56,7 +61,7 @@ describe('Ona Admin sign-in (e2e)', () => {
   /** The whole first sign-in: temporary password, own password, authenticator. */
   async function firstSignIn(phone: string, temporaryPassword: string) {
     const start = await post('/auth/sign-in', {
-      identifier: phone,
+      email: adminEmail(phone),
       password: temporaryPassword,
     }).expect(200);
     expect(start.body.data.next).toBe('change_password');
@@ -85,7 +90,7 @@ describe('Ona Admin sign-in (e2e)', () => {
     it('goes temporary password → own password → authenticator → session', async () => {
       const { userId, temporaryPassword } = await promote();
       const start = await post('/auth/sign-in', {
-        identifier: '0801 000 0002', // typed locally
+        email: adminEmail(NEW_ADMIN_PHONE).toUpperCase(),
         password: temporaryPassword,
         deviceName: 'Chrome on macOS',
       }).expect(200);
@@ -124,7 +129,7 @@ describe('Ona Admin sign-in (e2e)', () => {
         challengeToken: chosen.body.data.challengeToken,
       }).expect(200);
       expect(setup.body.data.otpauthUri).toMatch(
-        /^otpauth:\/\/totp\/Ona%20Admin%3A%2B2348010000002\?secret=[A-Z2-7]+&issuer=Ona%20Admin/,
+        /^otpauth:\/\/totp\/Ona%20Admin%3Aadmin2348010000002%40example\.com\?secret=[A-Z2-7]+&issuer=Ona%20Admin/,
       );
       const secret = setup.body.data.secret as string;
 
@@ -180,14 +185,16 @@ describe('Ona Admin sign-in (e2e)', () => {
         data: { expiresAt: new Date(Date.now() - 1000) },
       });
       const res = await post('/auth/sign-in', {
-        identifier: NEW_ADMIN_PHONE,
+        email: adminEmail(NEW_ADMIN_PHONE),
         password: temporaryPassword,
       }).expect(401);
       expect(res.body.code).toBe('INVALID_CREDENTIALS');
     });
 
-    it('needs an email or phone to make an admin', async () => {
-      const bare = await ctx.db.user.create({ data: { name: 'No contact' } });
+    it('needs an email to make an admin', async () => {
+      const bare = await ctx.db.user.create({
+        data: { name: 'No email', phone: USER_PHONE },
+      });
       const res = await ctx
         .http()
         .patch(api(`/users/${bare.id}/role`))
@@ -200,13 +207,16 @@ describe('Ona Admin sign-in (e2e)', () => {
 
   describe('signing in', () => {
     it('gives one answer for an unknown account, a non-admin and a wrong password', async () => {
-      await signInWithPhone(ctx, USER_PHONE);
+      await signInAs(ctx, USER_PHONE);
       const answers = await Promise.all(
         [
-          { identifier: 'nobody@example.com', password: ADMIN_TEST_PASSWORD },
-          { identifier: USER_PHONE, password: ADMIN_TEST_PASSWORD },
-          { identifier: ADMIN_PHONE, password: 'not-the-password-at-all' },
-          { identifier: 'not a phone', password: ADMIN_TEST_PASSWORD },
+          { email: 'nobody@example.com', password: ADMIN_TEST_PASSWORD },
+          { email: adminEmail(USER_PHONE), password: ADMIN_TEST_PASSWORD },
+          {
+            email: adminEmail(ADMIN_PHONE),
+            password: 'not-the-password-at-all',
+          },
+          { email: 'not an email', password: ADMIN_TEST_PASSWORD },
         ].map((body) => post('/auth/sign-in', body).expect(401)),
       );
       for (const res of answers) {
@@ -214,14 +224,13 @@ describe('Ona Admin sign-in (e2e)', () => {
           success: false,
           statusCode: 401,
           code: 'INVALID_CREDENTIALS',
-          message:
-            "That email or phone number and password don't match an admin account.",
+          message: "That email and password don't match an admin account.",
         });
       }
     });
 
     it('locks an email or phone after 5 failures from one address, whether or not it exists', async () => {
-      for (const identifier of [ADMIN_PHONE, 'ghost@example.com']) {
+      for (const email of [adminEmail(ADMIN_PHONE), 'ghost@example.com']) {
         // The route's own 10-a-minute limit would answer first otherwise.
         const throttles = await ctx.redis.keys('ona:throttle:*');
         if (throttles.length) {
@@ -229,12 +238,12 @@ describe('Ona Admin sign-in (e2e)', () => {
         }
         for (let i = 0; i < 5; i += 1) {
           await post('/auth/sign-in', {
-            identifier,
+            email,
             password: 'wrong-password-again',
           }).expect(401);
         }
         const res = await post('/auth/sign-in', {
-          identifier,
+          email,
           password: ADMIN_TEST_PASSWORD,
         }).expect(429);
         expect(res.body.code).toBe('SIGN_IN_LOCKED');
@@ -248,7 +257,7 @@ describe('Ona Admin sign-in (e2e)', () => {
 
     it('counts wrong codes towards the same lock', async () => {
       const start = await post('/auth/sign-in', {
-        identifier: ADMIN_PHONE,
+        email: adminEmail(ADMIN_PHONE),
         password: ADMIN_TEST_PASSWORD,
       }).expect(200);
       for (let i = 0; i < 5; i += 1) {
@@ -268,7 +277,7 @@ describe('Ona Admin sign-in (e2e)', () => {
       const challenge = async () =>
         (
           await post('/auth/sign-in', {
-            identifier: ADMIN_PHONE,
+            email: adminEmail(ADMIN_PHONE),
             password: ADMIN_TEST_PASSWORD,
           }).expect(200)
         ).body.data.challengeToken as string;
@@ -285,7 +294,7 @@ describe('Ona Admin sign-in (e2e)', () => {
 
     it('never lets a password alone replace an authenticator that is set up', async () => {
       const start = await post('/auth/sign-in', {
-        identifier: ADMIN_PHONE,
+        email: adminEmail(ADMIN_PHONE),
         password: ADMIN_TEST_PASSWORD,
       }).expect(200);
       expect(start.body.data.next).toBe('totp');
@@ -298,7 +307,7 @@ describe('Ona Admin sign-in (e2e)', () => {
     it('closes an open set-up once an authenticator is in place', async () => {
       const { userId, temporaryPassword } = await promote();
       const start = await post('/auth/sign-in', {
-        identifier: NEW_ADMIN_PHONE,
+        email: adminEmail(NEW_ADMIN_PHONE),
         password: temporaryPassword,
       }).expect(200);
       const chosen = await post('/auth/sign-in/password', {
@@ -307,7 +316,7 @@ describe('Ona Admin sign-in (e2e)', () => {
       }).expect(200);
       // Two enrolment challenges; the first one finishes.
       const second = await post('/auth/sign-in', {
-        identifier: NEW_ADMIN_PHONE,
+        email: adminEmail(NEW_ADMIN_PHONE),
         password: NEW_PASSWORD,
       }).expect(200);
       expect(second.body.data.next).toBe('enroll');
@@ -337,7 +346,7 @@ describe('Ona Admin sign-in (e2e)', () => {
       const challenge = async () =>
         (
           await post('/auth/sign-in', {
-            identifier: NEW_ADMIN_PHONE,
+            email: adminEmail(NEW_ADMIN_PHONE),
             password: NEW_PASSWORD,
           }).expect(200)
         ).body.data.challengeToken as string;
@@ -368,7 +377,7 @@ describe('Ona Admin sign-in (e2e)', () => {
     });
 
     it('refuses an admin’s app session on admin routes', async () => {
-      const app = await signInWithPhone(ctx, ADMIN_PHONE);
+      const app = await signInAs(ctx, ADMIN_PHONE);
       const res = await ctx.http().get(api('/stats')).set(app.auth).expect(403);
       expect(res.body.code).toBe('ADMIN_PASSWORD_SIGN_IN');
       // Signing in to Ona Admin didn't sign the app out, or the other way round.
@@ -401,25 +410,8 @@ describe('Ona Admin sign-in (e2e)', () => {
       ).toBeLessThanOrEqual(12 * 60 * 60 * 1000 + 1000);
 
       // App refresh tokens don't work here.
-      const phone = await ctx
-        .http()
-        .post('/api/v1/auth/phone/start')
-        .send({ phone: USER_PHONE, purpose: 'signin' })
-        .expect(204);
-      void phone;
-      const verified = await ctx
-        .http()
-        .post('/api/v1/auth/phone/verify')
-        .send({
-          phone: USER_PHONE,
-          code: ctx.messaging.lastCode(USER_PHONE),
-          purpose: 'signup',
-          platform: 'ios',
-        })
-        .expect(200);
-      await post('/auth/refresh', {
-        refresh: verified.body.data.refresh,
-      }).expect(401);
+      const appUser = await signInAs(ctx, USER_PHONE);
+      await post('/auth/refresh', { refresh: appUser.refresh }).expect(401);
       expect(res.body.data.refresh).not.toBe(admin.refresh);
     });
 
@@ -463,7 +455,7 @@ describe('Ona Admin sign-in (e2e)', () => {
       expect(await ctx.db.adminCredential.count({ where: { userId } })).toBe(0);
       expect(await ctx.db.adminRecoveryCode.count()).toBe(0);
       await post('/auth/sign-in', {
-        identifier: NEW_ADMIN_PHONE,
+        email: adminEmail(NEW_ADMIN_PHONE),
         password: NEW_PASSWORD,
       }).expect(401);
 
@@ -510,12 +502,12 @@ describe('Ona Admin sign-in (e2e)', () => {
         .set({ Authorization: `Bearer ${access}` })
         .expect(401);
       await post('/auth/sign-in', {
-        identifier: NEW_ADMIN_PHONE,
+        email: adminEmail(NEW_ADMIN_PHONE),
         password: NEW_PASSWORD,
       }).expect(401);
 
       const start = await post('/auth/sign-in', {
-        identifier: NEW_ADMIN_PHONE,
+        email: adminEmail(NEW_ADMIN_PHONE),
         password: reset,
       }).expect(200);
       expect(start.body.data.next).toBe('change_password');
@@ -541,7 +533,7 @@ describe('Ona Admin sign-in (e2e)', () => {
         .expect(204);
       expect(await ctx.db.adminRecoveryCode.count()).toBe(0);
       const start = await post('/auth/sign-in', {
-        identifier: NEW_ADMIN_PHONE,
+        email: adminEmail(NEW_ADMIN_PHONE),
         password: NEW_PASSWORD,
       }).expect(200);
       expect(start.body.data.next).toBe('enroll');
@@ -554,7 +546,7 @@ describe('Ona Admin sign-in (e2e)', () => {
     });
 
     it('previews what deleting an account would do', async () => {
-      const owner = await signInWithPhone(ctx, USER_PHONE);
+      const owner = await signInAs(ctx, USER_PHONE);
       await ctx
         .http()
         .post('/api/v1/weddings')
@@ -602,7 +594,7 @@ describe('Ona Admin sign-in (e2e)', () => {
       await ctx.http().get(api('/stats')).set(admin.auth).expect(200);
       await ctx.http().get(api('/stats')).set(other.auth).expect(401);
       await post('/auth/sign-in', {
-        identifier: ADMIN_PHONE,
+        email: adminEmail(ADMIN_PHONE),
         password: NEW_PASSWORD,
       }).expect(200);
     });
@@ -641,7 +633,7 @@ describe('Ona Admin sign-in (e2e)', () => {
         .expect(204);
 
       const start = await post('/auth/sign-in', {
-        identifier: ADMIN_PHONE,
+        email: adminEmail(ADMIN_PHONE),
         password: ADMIN_TEST_PASSWORD,
       }).expect(200);
       await ctx.db.adminCredential.update({
@@ -662,7 +654,7 @@ describe('Ona Admin sign-in (e2e)', () => {
 
   it('keeps passwords, codes and secrets out of logs', () => {
     const line = redact(
-      '{"identifier":"ife@onarsvp.com","password":"hunter2-hunter2","temporaryPassword":"K7QPM-4XWRT","recoveryCodes":["AAAAA-BBBBB"],"challengeToken":"abc"} otpauth://totp/Ona%20Admin:x?secret=JBSW',
+      '{"email":"ife@onarsvp.com","password":"hunter2-hunter2","temporaryPassword":"K7QPM-4XWRT","recoveryCodes":["AAAAA-BBBBB"],"challengeToken":"abc"} otpauth://totp/Ona%20Admin:x?secret=JBSW',
     );
     expect(line).not.toMatch(/hunter2|K7QPM|AAAAA|abc"|JBSW/);
   });

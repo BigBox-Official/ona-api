@@ -7,7 +7,7 @@ import {
   clearDatabase,
   createTestApp,
   signInAndRestore,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -27,7 +27,7 @@ describe('Weddings and invitations (e2e)', () => {
   beforeEach(async () => {
     ctx = await createTestApp();
     await clearDatabase(ctx.db, ctx.redis);
-    owner = await signInWithPhone(ctx, OWNER_PHONE);
+    owner = await signInAs(ctx, OWNER_PHONE);
     const track = await ctx.db.musicTrack.create({
       data: {
         title: 'Ivory Morning',
@@ -72,7 +72,7 @@ describe('Weddings and invitations (e2e)', () => {
     weddingId: string,
     role: 'cohost' | 'planner' | 'contributor',
   ) => {
-    const helper = await signInWithPhone(ctx, HELPER_PHONE);
+    const helper = await signInAs(ctx, HELPER_PHONE);
     await ctx.db.weddingMember.create({
       data: { weddingId, userId: helper.userId, role, joinedAt: new Date() },
     });
@@ -196,7 +196,7 @@ describe('Weddings and invitations (e2e)', () => {
 
     it('gives each wedding its own link name', async () => {
       const first = await createWedding();
-      const other = await signInWithPhone(ctx, OTHER_PHONE);
+      const other = await signInAs(ctx, OTHER_PHONE);
       const second = await createWedding(other);
       const yoruba = await createWedding(other, {
         nameA: 'Ọlá',
@@ -307,7 +307,7 @@ describe('Weddings and invitations (e2e)', () => {
   describe('reading weddings', () => {
     it('lists only my weddings, with my role', async () => {
       const mine = await createWedding();
-      const other = await signInWithPhone(ctx, OTHER_PHONE);
+      const other = await signInAs(ctx, OTHER_PHONE);
       await createWedding(other);
 
       const res = await ctx
@@ -364,7 +364,7 @@ describe('Weddings and invitations (e2e)', () => {
       const undated = await withDates(await named('Zara', 'Ian'), [null, null]);
 
       // Helping on someone else's wedding, with only its white wedding.
-      const other = await signInWithPhone(ctx, OTHER_PHONE);
+      const other = await signInAs(ctx, OTHER_PHONE);
       const helping = await withDates(
         await createWedding(other, { nameA: 'Bisi', nameB: 'Dayo' }),
         [day(20), day(25)],
@@ -475,7 +475,7 @@ describe('Weddings and invitations (e2e)', () => {
 
     it("answers 404 for someone else's wedding and its invitations", async () => {
       const wedding = await createWedding();
-      const other = await signInWithPhone(ctx, OTHER_PHONE);
+      const other = await signInAs(ctx, OTHER_PHONE);
       const invitationId = wedding.invitations[0].id;
 
       for (const path of [
@@ -590,7 +590,7 @@ describe('Weddings and invitations (e2e)', () => {
 
     it("ignores a helper who hasn't joined yet", async () => {
       const wedding = await createWedding();
-      const helper = await signInWithPhone(ctx, HELPER_PHONE);
+      const helper = await signInAs(ctx, HELPER_PHONE);
       await ctx.db.weddingMember.create({
         data: { weddingId: wedding.id, userId: helper.userId, role: 'cohost' },
       });
@@ -636,7 +636,7 @@ describe('Weddings and invitations (e2e)', () => {
       });
 
       // Someone else can't take the old one.
-      const other = await signInWithPhone(ctx, OTHER_PHONE);
+      const other = await signInAs(ctx, OTHER_PHONE);
       const theirs = await createWedding(other, { nameA: 'Ada', nameB: 'Obi' });
       const taken = await patchSlug(theirs.id, 'tolu-marco', other).expect(409);
       expect(taken.body).toMatchObject({ code: 'SLUG_TAKEN', field: 'slug' });
@@ -1165,7 +1165,7 @@ describe('Weddings and invitations (e2e)', () => {
       role: 'cohost' | 'planner' | 'contributor',
       rules: Record<string, unknown> = {},
     ) => {
-      const user = await signInWithPhone(ctx, phone);
+      const user = await signInAs(ctx, phone);
       const member = await ctx.db.weddingMember.create({
         data: {
           weddingId,
@@ -1311,7 +1311,7 @@ describe('Weddings and invitations (e2e)', () => {
         });
       }
       // A helper invited before can't join afterwards.
-      const late = await signInWithPhone(ctx, HELPER_PHONE);
+      const late = await signInAs(ctx, HELPER_PHONE);
       await ctx
         .http()
         .post('/api/v1/members/join')
@@ -1543,7 +1543,7 @@ describe('Weddings and invitations (e2e)', () => {
 
     it("takes the owner's weddings down with the account, and restores them", async () => {
       const wedding = await createWedding();
-      const other = await signInWithPhone(ctx, OTHER_PHONE);
+      const other = await signInAs(ctx, OTHER_PHONE);
       const theirs = await createWedding(other);
 
       await deleteMe(owner);

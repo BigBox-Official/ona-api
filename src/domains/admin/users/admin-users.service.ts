@@ -215,10 +215,10 @@ export class AdminUsersService {
         message: 'Only an active account can be made an admin.',
       });
     }
-    if (role === 'ADMIN' && !user.email && !user.phone) {
+    if (role === 'ADMIN' && !user.email) {
       throw new ConflictException({
         code: 'ADMIN_NEEDS_CONTACT',
-        message: `This account has no email or phone number to sign in to ${Constants.APP_NAME} Admin with.`,
+        message: `This account has no email to sign in to ${Constants.APP_NAME} Admin with.`,
       });
     }
 

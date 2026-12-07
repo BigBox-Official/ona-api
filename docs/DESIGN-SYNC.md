@@ -351,3 +351,49 @@ GET    /admin/app-versions · PUT /admin/app-versions/:platform { latest, requir
 
 **Not built (Niel, "not for now"):** purging accounts that never made or joined a wedding.
 
+## 23. Sign-in by email; helper invites without phone codes (DESIGN §17.7a, §19.7, v1.18, 7 Dec 2026)
+
+**Niel's decision:** SMS and WhatsApp codes cost money on every sign-in. There are no users yet, so **phone sign-in is removed outright** (no migration): sign-in is **Apple, Google or a 6-digit code by email**. Helpers joining from an invite no longer prove a phone number either. Prototypes: `ona-app.html` and `ona-web.html` (helper invite demos, sign-in, Hosts & helpers).
+
+**23a. Email codes** (replaces `phone/start` and `phone/verify`)
+- `POST /auth/email/start { email, purpose }` with `purpose` `signin | signup | invite | change-email`. Always `204`, whether or not an account exists (no enumeration). Same limits as the phone codes had, keyed by the normalised address: 30 s between codes, 5 an hour from one IP to one address, 10 an hour to one address, the platform-wide hourly cap, `429 TOO_MANY_CODES` with `retryAfter`. Email is nearly free; the limits protect the sending domain's reputation.
+- `POST /auth/email/verify { email, code, purpose, name? }` returns the session, exactly like `phone/verify` did: `404 NO_ACCOUNT` on a plain `signin`, `ACCOUNT_EXISTS`, `pendingDeletion` (§19), suspended (§18 of DESIGN §19.18). 5 tries per code, 10-minute expiry, HMAC with `OTP_SECRET` as now.
+- `OtpChallenge`: rename `phone` to `target` and add `kind` (`email`; keep the column generic). `AuthIdentity { provider: 'email', subject: <lowercased, trimmed address> }` (don't strip Gmail dots or `+tags`). `User.email` is set from it.
+- **Linking (decided with Niel, 7 Dec 2026):** a sign-in with a new method whose **verified** email equals an account's email signs in to that account and adds the identity, in every direction (email code, Google, Apple), for a plain `signin` too. **One exception:** Google is only trusted for this on `gmail.com` / `googlemail.com` or Workspace (`hd`) addresses; any other Google address still gets `409 ACCOUNT_EXISTS` (its "verified" can be out of date), and the person signs in with an email code and connects Google. Apple private-relay addresses won't match; that's fine. **The account is emailed whenever a method is added**, and the old address when the email changes. Disconnecting stays switched off for now.
+- **The email** (Resend): subject `123456 is your Ona code`, plain text plus a minimal HTML part, no images or links, from a sending subdomain with SPF, DKIM and DMARC. Body: the code, "It works for 10 minutes.", "If you didn't ask for it, you can ignore this email." Check Resend's plan limits before launch.
+- `change-email` replaces `change-phone`: a code to the new address, then `PATCH /me` sets it.
+
+**23b. Remove phone sign-in**
+- Delete `POST /auth/phone/start`, `POST /auth/phone/verify`, the WhatsApp/SMS sending for codes, `change-phone`, and the `phone` provider in `AUTH_PROVIDERS`. `User.phone` stays as an optional contact (profile: "Optional. Not used to sign in."). Drop `OTP_MAX_SENDS_PER_HOUR`'s SMS meaning (keep a cap for email).
+- **Still paid, decide separately:** the open-link "already replied" flow (`409 ALREADY_REPLIED`) and edit links sent to a phone by WhatsApp. Prefer email whenever the guest gave one.
+
+**23c. Helper invites: a fallback code, no phone match**
+- `members/join` **stops checking the phone**: remove `PHONE_MISMATCH` and `canAddPhone`. Any signed-in account can claim an open invite. `WeddingMember.phone` stays, documented as "where the couple sends the invite", no longer "must join with it".
+- **Invite code** next to the token: two words and two digits (`KOLA-RIVER-48`), from a word list of at least ~1,000 short, unambiguous words, stored as an HMAC (`inviteCodeHash`, unique among open invites). Made on invite and on `resend`; both the token and the code are replaced on `resend`, so old ones stop working. Returned once in `MemberInviteEntity` (`code`, next to the link) for the couple's message.
+- `GET /public/helpers/code/:code` (public): normalise (uppercase, spaces to hyphens), look up an **open** invite, answer the same `HelperLandingEntity` plus the `token` the client then uses with `members/join`. **Unknown, used and expired codes all answer the same 404** (`INVITE_CODE_NOT_FOUND`), so guessing reveals nothing. **5 wrong codes per IP per 15 minutes**, then `429 TOO_MANY_TRIES` with `retryAfter` (the app disables the button: "Try again in 15 minutes").
+- **Expiry:** an invite is open for **14 days** from `invitedAt` (add to `OPEN_INVITE`). **By link**, `GET /public/helpers/:token` answers `HelperLandingEntity.state`: `open | used | expired`, with the host's first name for the used and expired screens (and `invitedAt` for "sent on 12 Nov"). That needs the token kept after joining: keep `inviteTokenHash` on the row and mark it used (`joinedAt`), rather than clearing it, or keep a separate `usedTokenHash`. A token that never existed, was replaced (`resend`, `reinvite`), or belongs to a suspended or deleted wedding stays the standard 404 (the client's "This invite link doesn't work"). Single use still holds: `join` only accepts `state: open`.
+- **Decided with Niel, 7 Dec 2026:** the host's phone number is never returned on a used or expired link; "Ask for a new invite" opens `wa.me/?text=…` and the helper picks the chat. Code guesses also get a platform-wide hourly cap, not only the per-IP limit.
+- `HelperLandingEntity.sentToMasked` (`+234 802 ••• 0179`) for the "Sent to" row.
+- **Who joined:** `MemberEntity` gains `joinedAt` (exists) and `joinedAs` `{ email | null, name | null, emailHidden: boolean }` (Apple private relay → `emailHidden: true` and the name if Apple gave one). Visible to the owner and co-hosts only. A push and an in-app notification to them: "Uncle Dele joined as uncle.dele@gmail.com".
+- **Not them?** `POST /members/:id/reinvite`: detaches the account (`userId` null, `joinedAt` null, its sessions keep working for anything else), keeps the guests it added (`addedBy` unchanged, so the couple can check them), and returns a new token and code. Audit-logged.
+- `join`'s `purpose: 'invite'` on the sign-in calls (§22) stays as it is.
+
+**Also decided with Niel, 7 Dec 2026**
+- **Ona Admin signs in with email only** (no backwards compatibility: one admin, already on email). In 23b: `identifier` becomes `email` on `/admin/auth/sign-in`, making someone an admin needs an email, and `admin:set-password` takes an id or email. Tell ona-admin.
+- **`User.phone` loses its unique constraint in 23b**: once it's an unverified contact, a unique one would let anyone claim someone else's number.
+- **Disconnect stays off for now**, whatever DESIGN §19.11 shows. Clients show Connect only.
+- The demo seed users get emails.
+
+**Clients:** ona-app and ona-frontend (sign-in, the wizard's Save dialog, the helper flow, Hosts & helpers, Account), after a fresh codegen. ona-admin: account detail's sign-in methods list loses phone; nothing else. ona-guest-frontend: nothing.
+
+**Built 7 Dec 2026 (23a, 23c, 23b). Where it differs from the text above**
+- **Not them?** makes a **new** member record rather than detaching the account from the same one (decided with Niel): the old member is removed and keeps the guests that account added, so the next joiner starts with none. The response's `member.id` is new.
+- Changing the number of a helper who hasn't joined stops the old link and code until it's sent again.
+- The "joined" push isn't behind a notification switch.
+- The token a code lookup returns is a 24-hour stand-in, not the link's own token (only its hash is stored).
+- `ADMIN_NEEDS_CONTACT` keeps its name; it now means no email.
+
+**Added the same day (Niel), for DESIGN.md to take in:**
+- §19.7 "Not them?": ask what to do with the guests that account added, **Keep them** (default) or **Remove them** (undoable). Say how many there are, and skip the question when there are none.
+- §19.16 open-link confirmation: show the guest's private edit link with Copy and "Save this private link to change your reply later. We only show it here."
+- §19.16 "already replied" when no new link could be sent: no "we've sent"; use the API's message.

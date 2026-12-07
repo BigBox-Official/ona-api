@@ -18,9 +18,11 @@ INSERT INTO users (id, name, phone, updated_at)
 VALUES ('de000000-0000-4000-8000-0000000000a1', 'Demo Owner', '+2348000000001', now())
 ON CONFLICT (id) DO NOTHING;
 
+-- Sign in by email code as demo-owner@example.com (the code is in the log).
+UPDATE users SET email = 'demo-owner@example.com' WHERE id = 'de000000-0000-4000-8000-0000000000a1';
 INSERT INTO auth_identities (id, user_id, provider, subject)
-VALUES ('de000000-0000-4000-8000-0000000000a2', 'de000000-0000-4000-8000-0000000000a1', 'phone', '+2348000000001')
-ON CONFLICT (id) DO NOTHING;
+VALUES ('de000000-0000-4000-8000-0000000000a3', 'de000000-0000-4000-8000-0000000000a1', 'email', 'demo-owner@example.com')
+ON CONFLICT DO NOTHING;
 
 INSERT INTO weddings (id, slug, name_a, name_b, timezone, created_by_id, updated_at)
 VALUES ('de000000-0000-4000-8000-000000000001', 'demo-tolu-marco', 'Tolu', 'Marco',
@@ -359,9 +361,10 @@ INSERT INTO users (id, name, phone, updated_at)
 VALUES ('de000000-0000-4000-8000-0000000000b1', 'Demo Couple', '+2348000000002', now())
 ON CONFLICT (id) DO NOTHING;
 
+UPDATE users SET email = 'demo-couple@example.com' WHERE id = 'de000000-0000-4000-8000-0000000000b1';
 INSERT INTO auth_identities (id, user_id, provider, subject)
-VALUES ('de000000-0000-4000-8000-0000000000b2', 'de000000-0000-4000-8000-0000000000b1', 'phone', '+2348000000002')
-ON CONFLICT (id) DO NOTHING;
+VALUES ('de000000-0000-4000-8000-0000000000b3', 'de000000-0000-4000-8000-0000000000b1', 'email', 'demo-couple@example.com')
+ON CONFLICT DO NOTHING;
 
 INSERT INTO weddings (id, slug, name_a, name_b, timezone, created_by_id, updated_at)
 VALUES ('de000000-0000-4000-8000-000000000101', 'demo-kemi-sola', 'Kemi', 'Sola',

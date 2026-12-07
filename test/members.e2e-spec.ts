@@ -3,10 +3,11 @@ import {
   clearDatabase,
   createTestApp,
   signInAndRestore,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
+import { TimeHelpers } from '@utils/functions/time-utils';
 
 const OWNER_PHONE = '+2348012345678';
 const COHOST_PHONE = '+2348011110000';
@@ -28,7 +29,7 @@ describe('Hosts and helpers (e2e)', () => {
   beforeEach(async () => {
     ctx = await createTestApp();
     await clearDatabase(ctx.db, ctx.redis);
-    owner = await signInWithPhone(ctx, OWNER_PHONE);
+    owner = await signInAs(ctx, OWNER_PHONE);
     const res = await ctx
       .http()
       .post('/api/v1/weddings')
@@ -75,7 +76,7 @@ describe('Hosts and helpers (e2e)', () => {
       phone,
       ...(role === 'contributor' && { allowedInvitationIds: [trad], ...rules }),
     }).expect(201);
-    const user = await signInWithPhone(ctx, phone);
+    const user = await signInAs(ctx, phone);
     await join(tokenOf(res.body.data.inviteUrl), user).expect(200);
     return { user, memberId: res.body.data.member.id as string };
   }
@@ -125,11 +126,13 @@ describe('Hosts and helpers (e2e)', () => {
         plusOneCap: 1,
         requiresApproval: true,
       }).expect(201);
-      const { member, inviteUrl, message, whatsappUrl } = res.body.data as Body;
+      const { member, inviteUrl, code, message, whatsappUrl } = res.body
+        .data as Body;
+      expect(code).toMatch(/^[A-Z]+-[A-Z]+-\d{2}$/);
 
       expect(inviteUrl).toMatch(/^http:\/\/localhost:3000\/h\/[\w-]{24}$/);
       expect(message).toBe(
-        `Hi Aunty Funmi! I've added you as a helper for our wedding guest list on Ona. Please add your guests for the Traditional and White wedding here: ${inviteUrl}`,
+        `Hi Aunty Funmi! I've added you as a helper for our wedding guest list on Ona. Add your guests here: ${inviteUrl}\nUsing the Ona app? Enter code ${code}`,
       );
       expect(whatsappUrl).toBe(
         `https://wa.me/2348011113333?text=${encodeURIComponent(message)}`,
@@ -149,12 +152,13 @@ describe('Hosts and helpers (e2e)', () => {
           pendingApproval: 0,
         },
       });
-      // Only the token's hash is kept.
+      // Only hashes of the token and code are kept.
       const row = await ctx.db.weddingMember.findUniqueOrThrow({
         where: { id: member.id },
       });
       expect(row.inviteTokenHash).toMatch(/^[0-9a-f]{64}$/);
       expect(row.inviteTokenHash).not.toBe(tokenOf(inviteUrl));
+      expect(row.inviteCodeHash).toMatch(/^[0-9a-f]{64}$/);
 
       const list = await ctx
         .http()
@@ -232,12 +236,14 @@ describe('Hosts and helpers (e2e)', () => {
         .get(`/api/v1/public/helpers/${token}`)
         .expect(200);
       expect(landing.body.data).toEqual({
+        state: 'open',
         nameA: 'Tolu',
         nameB: 'Marco',
         name: 'Aunty Funmi',
         role: 'contributor',
-        phone: AUNTY_PHONE,
+        sentToMasked: '+234 801 ••• 3333',
         invitedBy: null,
+        invitedAt: expect.any(String),
         events: [{ id: white, label: 'White wedding', date: '2027-06-12' }],
         rules: { quota: 10, plusOneCap: null, requiresApproval: false },
       });
@@ -290,87 +296,282 @@ describe('Hosts and helpers (e2e)', () => {
         .expect(404);
     });
 
-    it('lets a contributor join only with the number they were invited on, once', async () => {
+    const inviteAunty = async () => {
       const res = await invite({
         role: 'contributor',
         displayName: 'Aunty Funmi',
         phone: AUNTY_PHONE,
         allowedInvitationIds: [trad],
       }).expect(201);
-      const token = tokenOf(res.body.data.inviteUrl);
+      const { inviteUrl, code, member } = res.body.data as Body;
+      return {
+        token: tokenOf(inviteUrl as string),
+        code: code as string,
+        memberId: member.id as string,
+      };
+    };
 
-      // A forwarded link is no use to someone else.
-      const stranger = await signInWithPhone(ctx, OTHER_PHONE);
-      const mismatch = await join(token, stranger).expect(403);
-      expect(mismatch.body).toMatchObject({
-        code: 'PHONE_MISMATCH',
-        message:
-          'This invite is for the number ending 3333. Sign in with that number, or ask the couple to update it.',
+    const landingOf = (token: string) =>
+      ctx.http().get(`/api/v1/public/helpers/${token}`);
+
+    const byCode = (code: string) =>
+      ctx.http().get(`/api/v1/public/helpers/code/${encodeURIComponent(code)}`);
+
+    const age = (memberId: string, days: number) =>
+      ctx.db.weddingMember.update({
+        where: { id: memberId },
+        data: { invitedAt: new Date(Date.now() - TimeHelpers.daysToMs(days)) },
       });
-      // They have a number, just not this one: nothing to add.
-      expect(mismatch.body).not.toHaveProperty('canAddPhone');
 
-      const aunty = await signInWithPhone(ctx, AUNTY_PHONE);
-      const joined = await join(token, aunty).expect(200);
+    it('lets whoever has the invite join, once, whatever their number', async () => {
+      const { token, code } = await inviteAunty();
+      const someone = await signInAs(ctx, OTHER_PHONE);
+      const joined = await join(token, someone).expect(200);
       expect(joined.body.data).toEqual({ weddingId, role: 'contributor' });
-      await join(token, aunty).expect(404); // spent
-      await ctx.http().get(`/api/v1/public/helpers/${token}`).expect(404);
+      await join(token, someone).expect(404); // spent
+
+      const used = await landingOf(token).expect(200);
+      expect(used.body.data).toEqual({
+        state: 'used',
+        nameA: 'Tolu',
+        nameB: 'Marco',
+        invitedBy: null,
+        invitedAt: expect.any(String),
+        usedAt: expect.any(String),
+      });
+      await ctx.http().get(`/api/v1/public/helpers/${token}/card`).expect(404);
+      const spent = await byCode(code).expect(404);
+      expect(spent.body.code).toBe('INVITE_CODE_NOT_FOUND');
 
       const weddings = await ctx
         .http()
         .get('/api/v1/weddings')
-        .set(aunty.auth)
+        .set(someone.auth)
         .expect(200);
       expect(weddings.body.data).toMatchObject([
         { id: weddingId, role: 'contributor' },
       ]);
     });
 
-    it('lets an account without a phone add the invited number, then join, with no second account', async () => {
-      const res = await invite({
-        role: 'contributor',
-        displayName: 'Aunty Funmi',
-        phone: AUNTY_PHONE,
-        allowedInvitationIds: [trad],
-      }).expect(201);
-      const token = tokenOf(res.body.data.inviteUrl);
+    it('stops after 14 days, saying so by link and nothing by code', async () => {
+      const { token, code, memberId } = await inviteAunty();
+      await age(memberId, 15);
+      const expired = await landingOf(token).expect(200);
+      expect(expired.body.data).toEqual({
+        state: 'expired',
+        nameA: 'Tolu',
+        nameB: 'Marco',
+        invitedBy: null,
+        invitedAt: expect.any(String),
+      });
+      await byCode(code).expect(404);
+      const late = await signInAs(ctx, AUNTY_PHONE);
+      await join(token, late).expect(404);
+    });
 
-      // Signed up with Apple, so the account has no phone yet.
+    it('finds the invite by its code, however it is typed, and joins with the token given', async () => {
+      const { token, code } = await inviteAunty();
+      const found = await byCode(
+        code.toLowerCase().replaceAll('-', ' '),
+      ).expect(200);
+      expect(found.body.data).toMatchObject({
+        state: 'open',
+        name: 'Aunty Funmi',
+        sentToMasked: '+234 801 ••• 3333',
+      });
+      const ticket = found.body.data.token as string;
+      expect(ticket).not.toBe(token);
+      await landingOf(ticket).expect(200);
+
+      const aunty = await signInAs(ctx, AUNTY_PHONE);
+      await join(ticket, aunty).expect(200);
+      // The link and the token from the code are the same single invite.
+      const other = await signInAs(ctx, OTHER_PHONE);
+      await join(token, other).expect(404);
+      await join(ticket, other).expect(404);
+    });
+
+    it('replaces the link, the code and any token from it when sent again', async () => {
+      const first = await inviteAunty();
+      const ticket = (await byCode(first.code).expect(200)).body.data
+        .token as string;
+      const again = await ctx
+        .http()
+        .post(`/api/v1/members/${first.memberId}/resend`)
+        .set(owner.auth)
+        .expect(200);
+      await landingOf(first.token).expect(404);
+      await landingOf(ticket).expect(404);
+      await byCode(first.code).expect(404);
+      await byCode(again.body.data.code).expect(200);
+    });
+
+    it('stops the old link and code when the number is corrected', async () => {
+      const { token, code, memberId } = await inviteAunty();
+      await ctx
+        .http()
+        .patch(`/api/v1/members/${memberId}`)
+        .set(owner.auth)
+        .send({ phone: OTHER_PHONE })
+        .expect(200);
+      await landingOf(token).expect(404);
+      await byCode(code).expect(404);
+    });
+
+    it('limits wrong codes, but not right ones', async () => {
+      const { code } = await inviteAunty();
+      for (let i = 0; i < 6; i += 1) await byCode(code).expect(200);
+      for (let i = 0; i < 5; i += 1) {
+        await byCode('WRONG-WORDS-00').expect(404);
+      }
+      const locked = await byCode(code).expect(429);
+      expect(locked.body.code).toBe('TOO_MANY_TRIES');
+      expect(locked.body.retryAfter).toBeGreaterThan(0);
+    });
+
+    it('shows the couple who joined, tells them, and lets them undo it', async () => {
+      const { token, memberId } = await inviteAunty();
+      await ctx
+        .http()
+        .post('/api/v1/me/push-tokens')
+        .set(owner.auth)
+        .send({ token: 'ExponentPushToken[owner-device-000000000]' })
+        .expect(204);
       const identityToken = await ctx.apple.sign(
-        { sub: 'apple-aunty' },
+        {
+          sub: 'apple-stranger',
+          email: 'x1@privaterelay.appleid.com',
+          email_verified: 'true',
+        },
         { issuer: 'https://appleid.apple.com', audience: 'com.bigbox.ona' },
       );
       const signedIn = await ctx
         .http()
         .post('/api/v1/auth/apple')
-        .send({ identityToken, purpose: 'invite', platform: 'ios' })
+        .send({
+          identityToken,
+          name: 'Bisi Adeyemi',
+          purpose: 'invite',
+          platform: 'ios',
+        })
         .expect(200);
-      const auth = { Authorization: `Bearer ${signedIn.body.data.access}` };
-      const apple = { auth } as SignedIn;
+      const stranger = {
+        auth: { Authorization: `Bearer ${signedIn.body.data.access}` },
+      } as SignedIn;
+      await join(token, stranger).expect(200);
 
-      const mismatch = await join(token, apple).expect(403);
-      expect(mismatch.body).toMatchObject({
-        code: 'PHONE_MISMATCH',
-        message:
-          'This invite is for the number ending 3333. Add that number to your account to join.',
-        canAddPhone: true,
+      expect(ctx.push.sent.map((m) => m.body)).toContain(
+        'Aunty Funmi joined (email hidden by Apple)',
+      );
+      const listed = async (as = owner) =>
+        (
+          (
+            await ctx
+              .http()
+              .get(`/api/v1/weddings/${weddingId}/members`)
+              .set(as.auth)
+              .expect(200)
+          ).body.data as Body[]
+        ).find((m) => m.id === memberId) as Body;
+      expect((await listed()).joinedAs).toEqual({
+        email: null,
+        name: 'Bisi Adeyemi',
+        emailHidden: true,
       });
+      const planner = await helper('planner', PLANNER_PHONE);
+      expect(await listed(planner.user)).not.toHaveProperty('joinedAs');
 
-      // The app runs the change-phone code flow, then tries again.
+      const reinvite = (as: SignedIn) =>
+        ctx.http().post(`/api/v1/members/${memberId}/reinvite`).set(as.auth);
+      await reinvite(planner.user).expect(403);
+
+      await addParty({ name: 'Added by the stranger' }, stranger);
+      expect(await listed()).toMatchObject({ partiesAdded: 1 });
+      const redone = await reinvite(owner).expect(200);
+      // A new member with the same name and rules, and none of those guests.
+      const next = redone.body.data.member as Body;
+      expect(next.id).not.toBe(memberId);
+      expect(redone.body.data.removedPartyIds).toEqual([]);
+      expect(next).toMatchObject({
+        name: 'Aunty Funmi',
+        status: 'invited',
+        joinedAt: null,
+        contributor: { partiesAdded: 0, allowedInvitationIds: [trad] },
+      });
+      const old = await ctx.db.weddingMember.findUniqueOrThrow({
+        where: { id: memberId },
+        include: { partiesAdded: true },
+      });
+      expect(old.removedAt).not.toBeNull();
+      expect(old.partiesAdded.map((p) => p.name)).toEqual([
+        'Added by the stranger',
+      ]);
+      await landingOf(token).expect(404);
       await ctx
         .http()
-        .post('/api/v1/auth/phone/start')
-        .set(auth)
-        .send({ phone: AUNTY_PHONE, purpose: 'change-phone' })
-        .expect(204);
-      await ctx
+        .get(`/api/v1/weddings/${weddingId}/parties`)
+        .set(stranger.auth)
+        .expect(404);
+      expect(
+        await ctx.db.auditLog.count({ where: { action: 'member_reinvited' } }),
+      ).toBe(1);
+      await reinvite(owner).expect(404); // the old member is gone
+      const notYet = await ctx
         .http()
-        .patch('/api/v1/me')
-        .set(auth)
-        .send({ phone: AUNTY_PHONE, code: ctx.messaging.lastCode(AUNTY_PHONE) })
+        .post(`/api/v1/members/${next.id}/reinvite`)
+        .set(owner.auth)
+        .expect(409);
+      expect(notYet.body.code).toBe('NOT_JOINED');
+
+      const aunty = await signInAs(ctx, AUNTY_PHONE);
+      await join(tokenOf(redone.body.data.inviteUrl), aunty).expect(200);
+      const theirs = await ctx
+        .http()
+        .get(`/api/v1/weddings/${weddingId}/parties`)
+        .set(aunty.auth)
         .expect(200);
-      await join(token, apple).expect(200);
-      expect(await ctx.db.user.count({ where: { deletedAt: null } })).toBe(2);
+      expect(theirs.body.data).toEqual([]);
+    });
+
+    it('can take their guests off the list with them, and put them back', async () => {
+      const aunty = await helper('contributor', AUNTY_PHONE);
+      const theirs = await addParty({ name: 'Not on our list' }, aunty.user);
+      const ours = await addParty({ name: 'Ours' });
+      const reinvite = (guests: string) =>
+        ctx
+          .http()
+          .post(`/api/v1/members/${aunty.memberId}/reinvite`)
+          .set(owner.auth)
+          .send({ guests });
+      const names = async () =>
+        (
+          (
+            await ctx
+              .http()
+              .get(`/api/v1/weddings/${weddingId}/parties`)
+              .set(owner.auth)
+              .expect(200)
+          ).body.data as Body[]
+        ).map((p) => p.name);
+
+      await reinvite('delete-everything').expect(422);
+      const redone = await reinvite('remove').expect(200);
+      expect(redone.body.data.removedPartyIds).toEqual([theirs.id]);
+      expect(redone.body.data.code).toBeTruthy();
+      expect(await names()).toEqual([ours.name]);
+      expect(
+        await ctx.db.activity.count({
+          where: { partyId: theirs.id, kind: 'removed' },
+        }),
+      ).toBe(1);
+
+      await ctx
+        .http()
+        .post(`/api/v1/weddings/${weddingId}/parties/bulk`)
+        .set(owner.auth)
+        .send({ action: 'restore', partyIds: redone.body.data.removedPartyIds })
+        .expect(200);
+      expect(await names()).toEqual(['Not on our list', ours.name]);
     });
 
     it('lets co-hosts join with any sign-in, but not twice onto the same wedding', async () => {
@@ -379,7 +580,7 @@ describe('Hosts and helpers (e2e)', () => {
         displayName: 'Ade',
         phone: COHOST_PHONE,
       }).expect(201);
-      const someone = await signInWithPhone(ctx, OTHER_PHONE);
+      const someone = await signInAs(ctx, OTHER_PHONE);
       await join(tokenOf(res.body.data.inviteUrl), someone).expect(200);
 
       const again = await invite({
@@ -832,7 +1033,7 @@ describe('Hosts and helpers (e2e)', () => {
       const token = tokenOf(resent.body.data.inviteUrl);
       expect(token).not.toBe(oldToken);
       await ctx.http().get(`/api/v1/public/helpers/${oldToken}`).expect(404);
-      const aunty = await signInWithPhone(ctx, OTHER_PHONE);
+      const aunty = await signInAs(ctx, OTHER_PHONE);
       await join(token, aunty).expect(200);
       await ctx
         .http()
@@ -992,7 +1193,7 @@ describe('Hosts and helpers (e2e)', () => {
       });
 
       // Kola & Femi: someone else's, where this account is a planner.
-      const other = await signInWithPhone(ctx, OTHER_PHONE);
+      const other = await signInAs(ctx, OTHER_PHONE);
       const theirs = await ctx
         .http()
         .post('/api/v1/weddings')

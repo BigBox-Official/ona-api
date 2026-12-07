@@ -2,7 +2,7 @@
  * Makes an account an admin with a temporary Ona Admin password, printed once.
  * For the first admin, and the way back in if every admin is locked out.
  *
- *   npm run admin:set-password -- <account id, email or phone>
+ *   npm run admin:set-password -- <account id or email>
  *   node dist/src/scripts/admin-set-password.js <…>   (production, after a build)
  *
  * They sign in with it, choose their own password and set up two-step. Two-step
@@ -11,7 +11,6 @@
  */
 import { Global, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { normalizeIdentifier } from '@domains/admin/auth/utils/identifier';
 import { newTemporaryPassword } from '@domains/admin/auth/utils/admin-codes';
 import { hashPassword } from '@domains/admin/auth/utils/password-hash';
 import { CustomConfigModule } from '@shared/config/config.module';
@@ -35,9 +34,7 @@ class ScriptModule {}
 async function main() {
   const target = process.argv[2]?.trim();
   if (!target) {
-    console.error(
-      'Usage: npm run admin:set-password -- <account id, email or phone>',
-    );
+    console.error('Usage: npm run admin:set-password -- <account id or email>');
     process.exitCode = 1;
     return;
   }
@@ -47,26 +44,23 @@ async function main() {
   });
   try {
     const db = app.get(DatabaseService);
-    const identifier = UUID.test(target) ? null : normalizeIdentifier(target);
     const user = await db.user.findFirst({
       where: UUID.test(target)
         ? { id: target }
-        : identifier?.kind === 'email'
-          ? { email: { equals: identifier.value, mode: 'insensitive' } }
-          : { phone: identifier?.value ?? '' },
+        : { email: { equals: target, mode: 'insensitive' } },
     });
     if (!user || user.deletedAt || user.purgedAt || user.suspendedAt) {
       console.error('No active account matches that.');
       process.exitCode = 1;
       return;
     }
-    if (!user.email && !user.phone) {
-      console.error('That account has no email or phone to sign in with.');
+    if (!user.email) {
+      console.error('That account has no email to sign in with.');
       process.exitCode = 1;
       return;
     }
 
-    const temporaryPassword = 'password'; // newTemporaryPassword();
+    const temporaryPassword = newTemporaryPassword();
     const passwordHash = await hashPassword(temporaryPassword);
     const expiresAt = new Date(
       Date.now() +
@@ -111,7 +105,7 @@ async function main() {
     console.log(
       [
         '',
-        `Temporary ${Constants.APP_NAME} Admin password for ${user.email ?? user.phone}:`,
+        `Temporary ${Constants.APP_NAME} Admin password for ${user.email}:`,
         '',
         `  ${temporaryPassword}`,
         '',

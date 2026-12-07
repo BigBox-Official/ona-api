@@ -737,6 +737,21 @@ function rsvpForm(model: InvitePageModel) {
       <p id="done-sub" class="muted"></p>
       <dl class="summary" id="summary"></dl>
       <p id="done-edit" class="done-edit"></p>
+      <div id="done-link" class="done-link" hidden>
+        <p class="done-edit">
+          Save this private link to change your reply later. We only show it
+          here.
+        </p>
+        <a id="done-url" class="done-url" rel="nofollow"></a>
+        <button
+          type="button"
+          class="copy"
+          id="done-copy"
+          data-label="Copy link"
+        >
+          Copy link
+        </button>
+      </div>
       <button type="button" class="link-btn" id="edit">
         Change my response
       </button>

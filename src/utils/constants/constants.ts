@@ -33,12 +33,12 @@ export class Constants {
   public static readonly ADMIN_CHALLENGE_TTL_SECONDS =
     TimeHelpers.minutesToSeconds(5);
   public static readonly ADMIN_TEMPORARY_PASSWORD_HOURS = 24;
-  // 5 wrong passwords or codes for one email or phone from one address locks
-  // that pair for 15 minutes; looser caps per email or phone, and per address,
+  // 5 wrong passwords or codes for one email from one address locks
+  // that pair for 15 minutes; looser caps per email, and per address,
   // stop slower guessing without letting a stranger lock an admin out.
   public static readonly ADMIN_SIGN_IN_MAX_FAILURES = 5;
   public static readonly ADMIN_SIGN_IN_LOCK_MINUTES = 15;
-  public static readonly ADMIN_SIGN_IN_MAX_PER_IDENTIFIER_PER_HOUR = 20;
+  public static readonly ADMIN_SIGN_IN_MAX_PER_EMAIL_PER_HOUR = 20;
   public static readonly ADMIN_SIGN_IN_MAX_PER_ADDRESS_PER_HOUR = 50;
 
   // Keepsake prices are looked up in the wedding's currency; with none set
@@ -55,11 +55,21 @@ export class Constants {
   // stops one wedding hoarding names.
   public static readonly MAX_SLUG_ALIASES = 6;
 
+  /** How long a helper's link and code work. */
+  public static readonly HELPER_INVITE_DAYS = 14;
+  /** Wrong invite codes from one address, in the window below. */
+  public static readonly INVITE_CODE_MAX_WRONG_PER_IP = 5;
+  public static readonly INVITE_CODE_WINDOW_MINUTES = 15;
+  /** Wrong invite codes across the platform in an hour. */
+  public static readonly INVITE_CODE_MAX_WRONG_PER_HOUR = 1000;
+  /** How long the token from a right code lasts: long enough to sign in. */
+  public static readonly INVITE_TICKET_HOURS = 24;
+
   public static readonly OTP_TTL_MINUTES = 10;
   public static readonly OTP_MAX_ATTEMPTS = 5;
-  public static readonly OTP_MAX_SENDS_PER_PHONE_PER_HOUR = 10;
+  public static readonly OTP_MAX_SENDS_PER_EMAIL_PER_HOUR = 10;
   // From one address to one number, so a stranger can't use up a victim's allowance alone.
-  public static readonly OTP_MAX_SENDS_PER_PHONE_AND_IP_PER_HOUR = 5;
+  public static readonly OTP_MAX_SENDS_PER_EMAIL_AND_IP_PER_HOUR = 5;
   // Warn once an hour when the platform-wide count passes this share of its cap.
   public static readonly OTP_GLOBAL_WARN_RATIO = 0.7;
   public static readonly OTP_RETENTION_HOURS = 24;

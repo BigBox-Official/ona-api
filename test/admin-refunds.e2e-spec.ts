@@ -5,7 +5,7 @@ import {
   clearDatabase,
   createTestApp,
   signInAsAdmin,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -133,7 +133,7 @@ describe('Refunding a keepsake payment from admin (e2e)', () => {
     paystack = ctx.app
       .get(PaymentProviders)
       .byName('paystack') as StubPaymentProvider;
-    owner = await signInWithPhone(ctx, '+2348012345678');
+    owner = await signInAs(ctx, '+2348012345678');
     admin = await signInAsAdmin(ctx, '+2348010000001');
     weddingId = (
       await ctx

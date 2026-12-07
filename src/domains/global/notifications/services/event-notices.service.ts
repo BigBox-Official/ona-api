@@ -14,6 +14,7 @@ import {
   type Recipient,
   settingsOf,
 } from '../utils/recipients';
+import { joinedAs } from '@domains/public/members/utils/helper-invites';
 import { DeliveryService } from './delivery.service';
 
 /** The share of parties replied that's worth a "milestones" notification. */
@@ -67,6 +68,9 @@ export class EventNoticesService implements OnModuleInit {
           count?: number;
         },
       ),
+    );
+    this.jobs.register(NOTIFY_JOBS.helperJoined, (d) =>
+      this.helperJoined(d as { weddingId: string; memberId: string }),
     );
     this.jobs.register(NOTIFY_JOBS.approved, (d) =>
       this.approved(d as { weddingId: string; partyId: string }),
@@ -236,6 +240,45 @@ export class EventNoticesService implements OnModuleInit {
         body,
         weddingId: data.weddingId,
         path: `/weddings/${data.weddingId}/parties?addedBy=${data.memberId}`,
+      },
+      context.timezone,
+    );
+  }
+
+  /**
+   * Tells the owner and co-hosts who claimed an invite, so a wrong person is
+   * caught. Not behind a switch: it's how they would know.
+   */
+  async helperJoined(data: { weddingId: string; memberId: string }) {
+    const context = await this.context(data.weddingId);
+    if (!context) return;
+    const joined = await this.db.weddingMember.findFirst({
+      where: { id: data.memberId, removedAt: null, joinedAt: { not: null } },
+      select: {
+        userId: true,
+        displayName: true,
+        user: { select: { name: true, email: true } },
+      },
+    });
+    if (!joined?.user) return;
+    const who = joinedAs(joined.user);
+    const name = joined.displayName ?? who.name ?? 'A helper';
+    const body = who.email
+      ? `${name} joined as ${who.email}`
+      : who.emailHidden
+        ? `${name} joined (email hidden by Apple)`
+        : `${name} joined`;
+    await this.delivery.toMembers(
+      context.members.filter(
+        (m) =>
+          (m.role === 'owner' || m.role === 'cohost') &&
+          m.userId !== joined.userId,
+      ),
+      {
+        title: context.couple,
+        body,
+        weddingId: data.weddingId,
+        path: `/weddings/${data.weddingId}/members`,
       },
       context.timezone,
     );

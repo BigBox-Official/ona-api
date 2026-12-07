@@ -11,15 +11,15 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { OtpChannelName, OtpPurposeName } from '@ona-domain/accounts';
+import type { OtpPurposeName } from '@ona-domain/accounts';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { LoggerService } from '@shared/logger/logger.service';
-import { MessagingProvider } from '@shared/messaging/messaging.provider';
 import { EmailService } from '@shared/email/email.service';
 import { RedisService } from '@shared/redis/redis.service';
 import { redisUnavailable } from '@shared/redis/redis-unavailable';
 import { Constants } from '@utils/constants/constants';
+import { AccountEmailsService } from './account-emails.service';
 import { TimeHelpers } from '@utils/functions/time-utils';
 
 @Injectable()
@@ -27,25 +27,24 @@ export class OtpService {
   constructor(
     private readonly db: DatabaseService,
     private readonly config: CustomConfigService,
-    private readonly messaging: MessagingProvider,
     private readonly logger: LoggerService,
     private readonly redis: RedisService,
     private readonly email: EmailService,
+    private readonly accountEmails: AccountEmailsService,
   ) {}
 
-  /** Sends a new code, replacing any earlier one for this phone and purpose. */
+  /** Emails a new code, replacing any earlier one for this address and purpose. */
   async start(
-    phone: string,
+    email: string,
     purpose: OtpPurposeName,
-    channel: OtpChannelName = 'whatsapp',
     ip?: string,
   ): Promise<void> {
-    // Every limit gives the same answer for every number, so none of them can
-    // show which numbers have an account.
-    const undo = await this.reserveSend(phone, ip);
+    // Every limit gives the same answer for every address, so none of them can
+    // show which have an account.
+    const undo = await this.reserveSend(email, ip);
 
     try {
-      await this.sendCode(phone, purpose, channel);
+      await this.sendCode(email, purpose);
     } catch (error) {
       // Nothing was sent, so it shouldn't count against anyone's allowance.
       await undo();
@@ -55,21 +54,21 @@ export class OtpService {
 
   /**
    * The Redis limits, checked before anything is stored or sent: a short gap
-   * per number, a cap per number and address, and a platform-wide hourly cap
-   * (a cost circuit breaker). If Redis can't answer, nothing is sent.
+   * per email, a cap per email and IP address, and a platform-wide hourly cap
+   * (a circuit breaker for cost and the sending domain's reputation). If Redis can't answer, nothing is sent.
    */
   private async reserveSend(
-    phone: string,
+    email: string,
     ip: string | undefined,
   ): Promise<() => Promise<void>> {
     const { otpMinGapSeconds, otpMaxSendsPerHour } = this.config.env.auth;
-    const phoneKey = digest(`ona:otp-phone:${phone}`);
+    const targetKey = digest(`ona:otp-email:${email}`);
     const hour = Math.floor(Date.now() / TimeHelpers.hoursToMs(1));
     const globalKey = `otp:global:${hour}`;
     const pairKey = ip
-      ? `otp:pair:${phoneKey}:${digest(`ona:otp-ip:${ip}`)}`
+      ? `otp:pair:${targetKey}:${digest(`ona:otp-ip:${ip}`)}`
       : null;
-    const gapKey = `otp:gap:${phoneKey}`;
+    const gapKey = `otp:gap:${targetKey}`;
     const hourSeconds = TimeHelpers.hoursToSeconds(1);
 
     try {
@@ -90,7 +89,7 @@ export class OtpService {
       if (pairKey) {
         const count = await this.redis.incr(pairKey);
         if (count === 1) await this.redis.expire(pairKey, hourSeconds);
-        if (count > Constants.OTP_MAX_SENDS_PER_PHONE_AND_IP_PER_HOUR) {
+        if (count > Constants.OTP_MAX_SENDS_PER_EMAIL_AND_IP_PER_HOUR) {
           await this.redis.decr(pairKey);
           const ttl = await this.redis.ttl(pairKey);
           throw tooManyCodes(ttl > 0 ? ttl : hourSeconds);
@@ -103,11 +102,11 @@ export class OtpService {
       }
       if (sentThisHour > otpMaxSendsPerHour) {
         await this.redis.decr(globalKey);
-        const message = `Phone code cap reached (${otpMaxSendsPerHour} an hour). Sign-in codes are paused until the next hour. If this isn't a real rush of sign-ins, someone may be sending codes on purpose: check the logs, and raise OTP_MAX_SENDS_PER_HOUR if the traffic is real.`;
+        const message = `Sign-in code cap reached (${otpMaxSendsPerHour} an hour). Sign-in codes are paused until the next hour. If this isn't a real rush of sign-ins, someone may be sending codes on purpose: check the logs, and raise OTP_MAX_SENDS_PER_HOUR if the traffic is real.`;
         this.logger.error(message, OtpService.name);
         await this.alertOnce(
           `otp:global-capped:${hour}`,
-          'Phone codes paused',
+          'Sign-in codes paused',
           message,
         );
         throw tooManyCodes(
@@ -118,11 +117,11 @@ export class OtpService {
         sentThisHour >=
         Math.ceil(otpMaxSendsPerHour * Constants.OTP_GLOBAL_WARN_RATIO)
       ) {
-        const message = `Phone codes this hour: ${sentThisHour} of ${otpMaxSendsPerHour}. At the cap, sign-in codes pause until the next hour.`;
+        const message = `Sign-in codes this hour: ${sentThisHour} of ${otpMaxSendsPerHour}. At the cap, sign-in codes pause until the next hour.`;
         if (
           await this.alertOnce(
             `otp:global-warned:${hour}`,
-            'Phone codes nearing the hourly cap',
+            'Sign-in codes nearing the hourly cap',
             message,
           )
         ) {
@@ -165,30 +164,25 @@ export class OtpService {
   }
 
   private async sendCode(
-    phone: string,
+    email: string,
     purpose: OtpPurposeName,
-    channel: OtpChannelName,
   ): Promise<void> {
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
     const now = Date.now();
 
     const challenge = await this.db.$transaction(async (tx) => {
-      // Serialises sends per phone, so a burst can't slip past the limit below.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${phone}))`;
+      // Serialises sends per address, so a burst can't slip past the limit below.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${email}))`;
 
-      const sentThisHour = await tx.otpChallenge.count({
-        where: {
-          phone,
-          createdAt: { gt: new Date(now - TimeHelpers.hoursToMs(1)) },
-        },
-      });
+      const recent = {
+        target: email,
+        createdAt: { gt: new Date(now - TimeHelpers.hoursToMs(1)) },
+      };
+      const sentThisHour = await tx.otpChallenge.count({ where: recent });
 
-      if (sentThisHour >= Constants.OTP_MAX_SENDS_PER_PHONE_PER_HOUR) {
+      if (sentThisHour >= Constants.OTP_MAX_SENDS_PER_EMAIL_PER_HOUR) {
         const oldest = await tx.otpChallenge.findFirst({
-          where: {
-            phone,
-            createdAt: { gt: new Date(now - TimeHelpers.hoursToMs(1)) },
-          },
+          where: recent,
           orderBy: { createdAt: 'asc' },
           select: { createdAt: true },
         });
@@ -199,11 +193,12 @@ export class OtpService {
       }
 
       await tx.otpChallenge.updateMany({
-        where: { phone, purpose, consumedAt: null },
+        where: { target: email, purpose, consumedAt: null },
         data: { consumedAt: new Date(now) },
       });
 
-      // Challenges hold phone numbers, so they don't outlive the send limit by much.
+      // Challenges hold email addresses, so they don't outlive the send
+      // limit by much.
       await tx.otpChallenge.deleteMany({
         where: {
           createdAt: {
@@ -216,10 +211,10 @@ export class OtpService {
 
       return tx.otpChallenge.create({
         data: {
-          phone,
+          target: email,
+          kind: 'email',
           purpose,
-          channel,
-          codeHash: this.hash(phone, purpose, code),
+          codeHash: this.hash(email, purpose, code),
           expiresAt: new Date(
             now + TimeHelpers.minuteToMs(Constants.OTP_TTL_MINUTES),
           ),
@@ -228,9 +223,9 @@ export class OtpService {
     });
 
     try {
-      await this.messaging.sendOtp({ phone, code, channel });
+      await this.accountEmails.sendCode(email, code);
     } catch (error) {
-      // Nothing was sent, so this shouldn't count against the phone's limit.
+      // Nothing was sent, so this shouldn't count against the target's limit.
       // (The Redis counts are given back by `start`.)
       await this.db.otpChallenge.delete({ where: { id: challenge.id } });
       this.logger.error(
@@ -239,7 +234,7 @@ export class OtpService {
       );
       throw new ServiceUnavailableException({
         code: 'CODE_NOT_SENT',
-        message: "We couldn't send your code. Try again, or ask for it by SMS.",
+        message: "We couldn't send your code. Try again in a moment.",
       });
     }
   }
@@ -249,7 +244,7 @@ export class OtpService {
    * the same answer, so nothing is revealed about which it was.
    */
   async verify(
-    phone: string,
+    email: string,
     purpose: OtpPurposeName,
     code: string,
   ): Promise<void> {
@@ -260,7 +255,8 @@ export class OtpService {
 
     const challenge = await this.db.otpChallenge.findFirst({
       where: {
-        phone,
+        target: email,
+        kind: 'email',
         purpose,
         consumedAt: null,
         expiresAt: { gt: new Date() },
@@ -282,7 +278,7 @@ export class OtpService {
     if (counted.count === 0) throw invalid;
 
     const expected = Buffer.from(challenge.codeHash);
-    const actual = Buffer.from(this.hash(phone, purpose, code));
+    const actual = Buffer.from(this.hash(email, purpose, code));
     if (!timingSafeEqual(expected, actual)) throw invalid;
 
     const consumed = await this.db.otpChallenge.updateMany({
@@ -292,19 +288,19 @@ export class OtpService {
     if (consumed.count === 0) throw invalid;
   }
 
-  private hash(phone: string, purpose: OtpPurposeName, code: string): string {
+  private hash(target: string, purpose: OtpPurposeName, code: string): string {
     return createHmac('sha256', this.config.env.auth.otpSecret)
-      .update(`${phone}:${purpose}:${code}`)
+      .update(`${target}:${purpose}:${code}`)
       .digest('hex');
   }
 }
 
-/** Hashed, so Redis never holds a phone number or an address. */
+/** Hashed, so Redis never holds an email or IP address. */
 function digest(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-/** One answer for every limit and every number. */
+/** One answer for every limit and every address. */
 function tooManyCodes(retryAfter: number): HttpException {
   const wait =
     retryAfter < 60

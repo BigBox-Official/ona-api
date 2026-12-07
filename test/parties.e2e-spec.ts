@@ -4,7 +4,7 @@ import type { EnvConfig } from '../src/shared/config/config.service';
 import {
   clearDatabase,
   createTestApp,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -30,7 +30,7 @@ describe('Guest book (e2e)', () => {
   beforeEach(async () => {
     ctx = await createTestApp();
     await clearDatabase(ctx.db, ctx.redis);
-    owner = await signInWithPhone(ctx, OWNER_PHONE);
+    owner = await signInAs(ctx, OWNER_PHONE);
     const res = await ctx
       .http()
       .post('/api/v1/weddings')
@@ -110,7 +110,7 @@ describe('Guest book (e2e)', () => {
     role: 'cohost' | 'planner' | 'contributor',
     phone: string,
   ) => {
-    const helper = await signInWithPhone(ctx, phone);
+    const helper = await signInAs(ctx, phone);
     await ctx.db.weddingMember.create({
       data: { weddingId, userId: helper.userId, role, joinedAt: new Date() },
     });
@@ -287,7 +287,7 @@ describe('Guest book (e2e)', () => {
     });
 
     it("won't invite a party to another wedding's event", async () => {
-      const other = await signInWithPhone(ctx, STRANGER_PHONE);
+      const other = await signInAs(ctx, STRANGER_PHONE);
       const res = await ctx
         .http()
         .post('/api/v1/weddings')
@@ -955,7 +955,7 @@ describe('Guest book (e2e)', () => {
         .set(owner.auth)
         .expect(200);
 
-      const other = await signInWithPhone(ctx, STRANGER_PHONE);
+      const other = await signInAs(ctx, STRANGER_PHONE);
       const theirs = await ctx
         .http()
         .post('/api/v1/weddings')
@@ -1055,7 +1055,7 @@ describe('Guest book (e2e)', () => {
       const party = await addParty({ name: 'Kemi' });
       const planner = await addMember('planner', PLANNER_PHONE);
       const contributor = await addMember('contributor', CONTRIBUTOR_PHONE);
-      const stranger = await signInWithPhone(ctx, STRANGER_PHONE);
+      const stranger = await signInAs(ctx, STRANGER_PHONE);
 
       await listParties({}, planner);
       const added = await addParty({ name: 'Planner guest' }, planner);
@@ -1313,7 +1313,7 @@ describe('Guest book (e2e)', () => {
       expect(theirs.body.data.results).toEqual([{ row: 0, outcome: 'ok' }]);
 
       await check({ rows: [] }).expect(422);
-      const stranger = await signInWithPhone(ctx, '+2348039990001');
+      const stranger = await signInAs(ctx, '+2348039990001');
       await check({ rows: [{ name: 'X' }] }, stranger).expect(404);
     });
 

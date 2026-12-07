@@ -38,7 +38,6 @@ import {
   verifyAgainstDummy,
   verifyPassword,
 } from './utils/password-hash';
-import { normalizeIdentifier, type Identifier } from './utils/identifier';
 import { assertStrongPassword } from './utils/password-rules';
 import { matchTotp, newTotpSecret, otpauthUri } from './utils/totp';
 
@@ -49,7 +48,7 @@ interface Challenge {
   /** The credential as it was when the password was checked: a reset in between ends the challenge. */
   changedAt: string;
   /** Hashes of what was typed and the address, for the lockout. */
-  identifierKey: string;
+  emailKey: string;
   addressKey: string;
   deviceName?: string;
   deviceId?: string;
@@ -58,8 +57,7 @@ interface Challenge {
 const invalidCredentials = () =>
   new UnauthorizedException({
     code: 'INVALID_CREDENTIALS',
-    message:
-      "That email or phone number and password don't match an admin account.",
+    message: "That email and password don't match an admin account.",
   });
 
 const invalidCode = () =>
@@ -99,7 +97,7 @@ const LOCK_SECONDS = TimeHelpers.minutesToSeconds(
 const HOUR_SECONDS = TimeHelpers.hoursToSeconds(1);
 
 /**
- * Ona Admin sign-in: email or phone and password, then an authenticator code.
+ * Ona Admin sign-in: email and password, then an authenticator code.
  * A session only exists once every step is done (and, on a first sign-in, the
  * password changed and the authenticator set up). Every failure before the
  * password is right looks the same, whether or not the account exists.
@@ -117,11 +115,11 @@ export class AdminSignInService {
   ) {}
 
   async signIn(dto: AdminSignInDto, ip: string) {
-    const identifier = normalizeIdentifier(dto.identifier);
-    const keys = lockKeys(identifier ?? dto.identifier.trim(), ip);
+    const email = dto.email.trim().toLowerCase();
+    const keys = lockKeys(email, ip);
     await this.assertNotLocked(keys);
 
-    const user = identifier ? await this.findAccount(identifier) : null;
+    const user = await this.findAccount(email);
     const credential = user?.adminCredential ?? null;
     const usable =
       user !== null &&
@@ -146,7 +144,7 @@ export class AdminSignInService {
       step: nextStep(credential),
       userId: user.id,
       changedAt: credential.changedAt.toISOString(),
-      identifierKey: keys.identifierHash,
+      emailKey: keys.emailHash,
       addressKey: keys.addressHash,
       deviceName: dto.deviceName,
       deviceId: dto.deviceId,
@@ -308,7 +306,7 @@ export class AdminSignInService {
 
   /** A pending authenticator secret (first set-up, or moving to a new phone). */
   async newPendingSecret(
-    user: Pick<User, 'email' | 'phone' | 'id'>,
+    user: Pick<User, 'email' | 'id'>,
     credentialId: string,
   ) {
     const secret = newTotpSecret();
@@ -316,7 +314,7 @@ export class AdminSignInService {
       where: { id: credentialId },
       data: { totpPendingSecret: this.credentials.seal(secret) },
     });
-    const label = user.email ?? user.phone ?? user.id;
+    const label = user.email ?? user.id;
     return sanitizeToClass(TotpSetupEntity, {
       otpauthUri: otpauthUri(secret, label),
       secret,
@@ -338,12 +336,9 @@ export class AdminSignInService {
     return { ...tokens, user: sanitizeToClass(UserEntity, user) };
   }
 
-  private async findAccount(identifier: Identifier) {
+  private async findAccount(email: string) {
     return this.db.user.findFirst({
-      where:
-        identifier.kind === 'email'
-          ? { email: { equals: identifier.value, mode: 'insensitive' } }
-          : { phone: identifier.value },
+      where: { email: { equals: email, mode: 'insensitive' } },
       include: { adminCredential: true },
     });
   }
@@ -412,7 +407,7 @@ export class AdminSignInService {
   private async assertNotLocked(keys: LockKeys) {
     const limits: [string, number][] = [
       [keys.pair, Constants.ADMIN_SIGN_IN_MAX_FAILURES],
-      [keys.identifier, Constants.ADMIN_SIGN_IN_MAX_PER_IDENTIFIER_PER_HOUR],
+      [keys.email, Constants.ADMIN_SIGN_IN_MAX_PER_EMAIL_PER_HOUR],
       [keys.address, Constants.ADMIN_SIGN_IN_MAX_PER_ADDRESS_PER_HOUR],
     ];
     let counts: (string | null)[];
@@ -435,7 +430,7 @@ export class AdminSignInService {
 
   /**
    * The fifth failure for a pair starts a fresh 15-minute lock; the looser
-   * per-identifier and per-address counts run for an hour from their first.
+   * per-email and per-address counts run for an hour from their first.
    */
   private async recordFailure(keys: LockKeys) {
     try {
@@ -443,8 +438,8 @@ export class AdminSignInService {
         .multi()
         .incr(keys.pair)
         .expire(keys.pair, LOCK_SECONDS, 'NX')
-        .incr(keys.identifier)
-        .expire(keys.identifier, HOUR_SECONDS, 'NX')
+        .incr(keys.email)
+        .expire(keys.email, HOUR_SECONDS, 'NX')
         .incr(keys.address)
         .expire(keys.address, HOUR_SECONDS, 'NX')
         .exec();
@@ -485,36 +480,32 @@ export class AdminSignInService {
 
 interface LockKeys {
   pair: string;
-  identifier: string;
+  email: string;
   address: string;
-  identifierHash: string;
+  emailHash: string;
   addressHash: string;
 }
 
 /** Hashed, so Redis never holds what was typed or the address. */
-function lockKeys(identifier: Identifier | string, ip: string): LockKeys {
-  const typed =
-    typeof identifier === 'string'
-      ? identifier.toLowerCase()
-      : identifier.value;
+function lockKeys(email: string, ip: string): LockKeys {
   return keysFrom(
-    sha256(`ona:admin-id:${typed}`),
+    sha256(`ona:admin-id:${email}`),
     sha256(`ona:admin-ip:${ip}`),
   );
 }
 
-function keysFrom(identifierKey: string, addressKey: string): LockKeys {
+function keysFrom(emailKey: string, addressKey: string): LockKeys {
   return {
-    identifierHash: identifierKey,
+    emailHash: emailKey,
     addressHash: addressKey,
-    pair: `admin-sign-in:pair:${identifierKey}:${addressKey}`,
-    identifier: `admin-sign-in:id:${identifierKey}`,
+    pair: `admin-sign-in:pair:${emailKey}:${addressKey}`,
+    email: `admin-sign-in:id:${emailKey}`,
     address: `admin-sign-in:ip:${addressKey}`,
   };
 }
 
 function challengeKeys(challenge: Challenge): LockKeys {
-  return keysFrom(challenge.identifierKey, challenge.addressKey);
+  return keysFrom(challenge.emailKey, challenge.addressKey);
 }
 
 const challengeKey = (token: string) =>

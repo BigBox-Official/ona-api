@@ -5,7 +5,7 @@ import {
   clearDatabase,
   createTestApp,
   signInAsAdmin,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -417,7 +417,7 @@ describe('Flutterwave through the registry (e2e)', () => {
     registry = ctx.app.get(PaymentProviders);
     providers = (registry as unknown as { providers: unknown[] }).providers;
     providers.push(flutterwave);
-    owner = await signInWithPhone(ctx, '+2348012345678');
+    owner = await signInAs(ctx, '+2348012345678');
     admin = await signInAsAdmin(ctx, '+2348010000001');
     weddingId = (
       await ctx

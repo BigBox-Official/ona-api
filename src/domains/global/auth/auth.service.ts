@@ -12,10 +12,11 @@ import { UserEntity } from '@domains/global/users/entities/user.entity';
 import { DatabaseService } from '@shared/database/database.service';
 import { sanitizeToClass } from '@utils/functions/serialization';
 import type { AuthAppleDto } from './dto/auth-apple.dto';
+import type { AuthEmailVerifyDto } from './dto/auth-email.dto';
 import type { AuthGoogleDto } from './dto/auth-google.dto';
-import type { AuthPhoneVerifyDto } from './dto/auth-phone.dto';
 import type { DeviceDto } from './dto/device.dto';
 import type { SignInPurpose } from './dto/sign-in-purpose';
+import { AccountEmailsService } from './services/account-emails.service';
 import { IdentityTokensService } from './services/identity-tokens.service';
 import { OtpService } from './services/otp.service';
 import { SessionsService } from './services/sessions.service';
@@ -25,13 +26,13 @@ import { Constants } from '@utils/constants/constants';
 const NO_ACCOUNT_SUBJECTS: Record<AuthProviderName, string> = {
   apple: 'this Apple ID',
   google: 'this Google account',
-  phone: 'this number',
+  email: 'this email',
 };
 
 const PROVIDER_LABELS: Record<AuthProviderName, string> = {
   apple: 'Apple',
   google: 'Google',
-  phone: 'your phone number',
+  email: 'email',
 };
 
 export const accountSuspended = () =>
@@ -48,7 +49,8 @@ type NewIdentity = {
   subject: string;
   name?: string;
   email?: string;
-  phone?: string;
+  /** The email is proven well enough to link to the account that has it. */
+  emailProven?: boolean;
 };
 
 @Injectable()
@@ -58,6 +60,7 @@ export class AuthService {
     private readonly identityTokens: IdentityTokensService,
     private readonly otp: OtpService,
     private readonly sessions: SessionsService,
+    private readonly accountEmails: AccountEmailsService,
   ) {}
 
   async signInWithApple(dto: AuthAppleDto) {
@@ -70,6 +73,7 @@ export class AuthService {
         provider: 'apple',
         subject: identity.subject,
         email: identity.email,
+        emailProven: identity.emailProven,
         name: dto.name,
       },
       dto,
@@ -82,10 +86,16 @@ export class AuthService {
     return this.signIn({ provider: 'google', ...identity }, dto, dto.purpose);
   }
 
-  async signInWithPhone(dto: AuthPhoneVerifyDto) {
-    await this.otp.verify(dto.phone, 'signin', dto.code);
+  async signInWithEmail(dto: AuthEmailVerifyDto) {
+    await this.otp.verify(dto.email, 'signin', dto.code);
     return this.signIn(
-      { provider: 'phone', subject: dto.phone, phone: dto.phone },
+      {
+        provider: 'email',
+        subject: dto.email,
+        email: dto.email,
+        emailProven: true,
+        name: dto.name,
+      },
       dto,
       dto.purpose,
     );
@@ -107,9 +117,9 @@ export class AuthService {
   }
 
   /**
-   * Accounts are matched by provider and subject only. A new sign-in method whose
-   * email or phone already belongs to an account is turned away with how to get
-   * in, never linked: connecting is always an explicit, signed-in action.
+   * Accounts are matched by provider and subject. A new sign-in method whose
+   * proven email belongs to an account is linked to it. One whose email isn't
+   * proven well enough is turned away with how to get in.
    */
   private async findOrCreateUser(
     identity: NewIdentity,
@@ -118,11 +128,14 @@ export class AuthService {
     const existing = await this.findByIdentity(identity);
     if (existing) return existing;
 
-    await this.rejectIfContactTaken(identity);
+    const linked = await this.linkByEmail(identity);
+    if (linked) return linked;
+
+    await this.rejectIfEmailTaken(identity);
 
     // Decided only now, after the code or token has proved they own this
-    // number or identity, so it tells a stranger nothing. A plain sign-in never
-    // starts an account: a mistyped number or the wrong provider would
+    // address or identity, so it tells a stranger nothing. A plain sign-in never
+    // starts an account: a mistyped address or the wrong provider would
     // otherwise quietly make an empty one.
     if (purpose === 'signin') {
       throw new NotFoundException({
@@ -131,52 +144,81 @@ export class AuthService {
       });
     }
 
-    const { provider, subject, name, email, phone } = identity;
+    const { provider, subject, name, email } = identity;
     try {
       const user = await this.db.user.create({
         data: {
           name,
           email,
-          phone,
           identities: { create: { provider, subject } },
         },
       });
       return { user };
     } catch (error) {
       // Two first sign-ins at once: if it was this identity, the other one won,
-      // so use its account. If it was the email or phone, say so.
+      // so use its account. If it was the email, say so.
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
-        const winner = await this.findByIdentity(identity);
+        const winner =
+          (await this.findByIdentity(identity)) ??
+          (await this.linkByEmail(identity));
         if (winner) return winner;
-        await this.rejectIfContactTaken(identity);
+        await this.rejectIfEmailTaken(identity);
       }
       throw error;
     }
   }
 
-  private async rejectIfContactTaken({ provider, email, phone }: NewIdentity) {
-    const taken = async (where: { email: string } | { phone: string }) =>
-      this.db.user.findUnique({
-        where: where as Prisma.UserWhereUniqueInput,
-        select: { identities: { select: { provider: true } } },
-      });
+  /** Adds this sign-in method to the account that has its proven email. */
+  private async linkByEmail(
+    identity: NewIdentity,
+  ): Promise<SignedInUser | null> {
+    const { provider, subject, name, email, emailProven } = identity;
+    if (!email || !emailProven) return null;
 
-    const byEmail = email ? await taken({ email }) : null;
-    const owner = byEmail ?? (phone ? await taken({ phone }) : null);
+    const owner = await this.db.user.findUnique({ where: { email } });
+    if (!owner || owner.purgedAt) return null;
+    if (owner.suspendedAt) throw accountSuspended();
+
+    try {
+      await this.db.authIdentity.create({
+        data: { userId: owner.id, provider, subject },
+      });
+    } catch (error) {
+      // The same sign-in twice at once: the other one linked it.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        return this.findByIdentity(identity);
+      }
+      throw error;
+    }
+    this.accountEmails.methodAdded(owner.email, provider);
+
+    if (owner.name || !name) return { user: owner };
+    return {
+      user: await this.db.user.update({
+        where: { id: owner.id },
+        data: { name },
+      }),
+    };
+  }
+
+  private async rejectIfEmailTaken({ provider, email }: NewIdentity) {
+    if (!email) return;
+    const owner = await this.db.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
     if (!owner) return;
 
-    // They've proved they own this email or number, so naming its sign-in
-    // methods is safe.
-    const methods = [...new Set(owner.identities.map((i) => i.provider))]
-      .map((p) => PROVIDER_LABELS[p as AuthProviderName] ?? 'another method')
-      .join(' or ');
-    const what = byEmail ? 'email' : 'phone number';
+    // A code to the address proves who they are, and then Google can be added.
     throw new ConflictException({
       code: 'ACCOUNT_EXISTS',
-      message: `This ${what} already has an ${Constants.APP_NAME} account. Sign in with ${methods}, then connect ${PROVIDER_LABELS[provider]} in your account settings.`,
+      message: `This email already has an ${Constants.APP_NAME} account. Sign in with a code sent to it, then connect ${PROVIDER_LABELS[provider]} in your account settings.`,
     });
   }
 

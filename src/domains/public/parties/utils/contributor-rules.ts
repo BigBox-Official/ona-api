@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { Prisma, WeddingMember } from '@prisma-generated/client';
 import { PARTY_LIMITS } from '@ona-domain/guest-book';
 import { validationFailed } from '@utils/functions/validation-failed';
@@ -68,7 +68,16 @@ export async function lockMember(
   tx: Prisma.TransactionClient,
   member: WeddingMember,
 ) {
-  await tx.$executeRaw`SELECT 1 FROM wedding_members WHERE id = ${member.id}::uuid FOR UPDATE`;
+  // Rechecked under the lock: someone removed while this add waited adds nothing.
+  const rows = await tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM wedding_members
+    WHERE id = ${member.id}::uuid AND removed_at IS NULL FOR UPDATE`;
+  if (rows.length === 0) {
+    throw new NotFoundException({
+      code: 'NOT_FOUND',
+      message: "We couldn't find that wedding.",
+    });
+  }
 }
 
 export function quotaMessage(quota: number | null): string {

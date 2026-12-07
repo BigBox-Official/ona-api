@@ -16,14 +16,13 @@ import { Constants } from '@utils/constants/constants';
 
 export class AdminSignInDto {
   @ApiProperty({
-    description:
-      'The account’s email (any case) or phone number (as typed; 0… is read as +234)',
+    description: 'The account’s email, in any case',
     example: 'ife@onarsvp.com',
   })
   @IsString()
-  @IsNotEmpty({ message: 'Enter your email or phone number.' })
+  @IsNotEmpty({ message: 'Enter your email.' })
   @MaxLength(254)
-  identifier!: string;
+  email!: string;
 
   @ApiProperty()
   @IsString()

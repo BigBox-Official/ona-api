@@ -1,7 +1,7 @@
 # Ona Design System
 
 **Status:** Guest invitation v1 is locked. Couple dashboard (section 17) and invitation builder (section 19) decided; prototypes under review.
-**Last updated:** 4 December 2026
+**Last updated:** 7 December 2026
 **Reference builds:** `prototypes/ona-guest-invite.html` (guest), `prototypes/ona-app.html` (couple app, phone) and `prototypes/ona-web.html` (couple web app, desktop; built on the phone prototype's screens). `ona-host-dashboard.html` and `ona-builder.html` are kept as history only. Every value in this doc is taken from those files. If the two ever disagree, fix whichever one is wrong, and record the fix in the changelog at the bottom.
 
 > **How to use this doc.** Follow it for every new screen, and give it to AI tools as context. When you have to decide something it doesn't cover, decide, write it in here, and add a line to the changelog. Order of precedence: Niel's explicit decision, then this doc, then your own judgement.
@@ -156,6 +156,7 @@ Couples pick how their names look, from three vetted options. It's set per weddi
 - **Load only the letters needed:** request **only the chosen font** from Google Fonts, with `text=` set to the couple's names (a few KB), and preload it with the cover.
 - **Fallback:** if a name contains a character the script doesn't support, that name is set in Fraunces italic, 400, at the same size. Check this when the couple saves their names.
 - **Still to check:** Yoruba stacked marks (Ọ̀rẹ́) in Great Vibes on real devices.
+- **Decided (5 Dec 2026): a name with a tone mark the script can't draw is set in Fraunces italic.** Great Vibes and Pinyon Script have no combining marks, so a name that still carries one after NFC (Ẹ́, Ọ̀, ọ̀…) falls back to a plain serif. Such names use the Fraunces italic style (0.8×) instead of the couple's pick; names without one (Ọlá, Ṣọlá, Adéwálé: Unicode has a single letter for each) keep the style they chose. The rule is `nameStyleFor` in `src/lib/name-style.ts`, used by the page and the link-preview image. The builder should say so where the couple picks a style.
 
 ---
 
@@ -554,21 +555,30 @@ Each status always has **a colour, a glyph and a label**. Status hues are kept w
 | **Planner** | Edit guests, lists and invitations; export; merge duplicates | Delete guests or the wedding, billing |
 | **Contributor** | Add and edit **their own** guests within a quota, on the events they're allowed; share those guests' links from their own WhatsApp | See anyone else's guests; Lists; export; settings |
 
-Contributor rules are set by the couple: quota (number of parties), which events, a plus-one cap per guest, and whether each guest needs the couple's approval ("Waiting for your OK"). Contributors sign in with a phone number and a one-time code.
+Contributor rules are set by the couple: quota (number of parties), which events, a plus-one cap per guest, and whether each guest needs the couple's approval ("Waiting for your OK"). Contributors join from the couple's invite and sign in like everyone else: Apple, Google or an email code (§17.7a, §19.7). No phone codes.
 
-### 17.7a Contributor onboarding
-Contributors use the web. No app install and no password.
-1. **Invite (host side).** Hosts & helpers → Invite a helper (name, phone, role, guest limit, approval). Then a "Send [name] the invite" sheet with a prefilled message, **Send on WhatsApp** (`wa.me` from the couple's own WhatsApp, so it comes from someone they know) and **Copy message**. The card shows "Invited · hasn't joined yet" and **Send invite again** until they sign in.
-2. **The message:** "Hi [name]! I've added you as a helper for our wedding guest list on Ona. Please add your guests for the [events] here: ona.app/h/[token]". The link preview reads "Help with Tolu & Marco's guest list". The token is long and random, like guest edit links.
-3. **Landing:** Ona wordmark, the couple's names in Fraunces, "[Name], Tolu has asked you to add your guests for the [events]". A key-value card with the rules (events and dates, guest limit, plus-ones per guest, approval). "You'll only see the guests you add. No app needed." CTA: **Continue with my phone number**.
-4. **Phone:** the number the couple entered, **read-only** with a lock icon, masked on the landing page (`+234 802 ••• 0179`) in case the link gets forwarded. Hint: "This is the number Adaeze invited. Not yours? Ask Adaeze to update it." The API only lets a contributor join with the invited number. CTA: **Send code**. The code goes by WhatsApp, falling back to SMS. *Note: every code is billed by the WhatsApp/SMS provider; see the backlog.*
-5. **Code:** one 6-digit input (`inputmode="numeric"`, `autocomplete="one-time-code"`) so the code can autofill. Shows the masked number. Links: "Send a new code", "Send by SMS instead".
+### 17.7a Contributor onboarding (redesigned 7 Dec 2026: no phone codes)
+Contributors use the web or the app. No password, and **no code sent to their phone**: Ona sends no SMS or WhatsApp messages to sign anyone in (§19.7).
+1. **Invite (host side).** Hosts & helpers → Invite a helper (name, phone, role, guest limit, approval). The phone is only for sending the invite from the couple's WhatsApp ("To send the invite from your WhatsApp. They sign in with Google, Apple or email."). Then a "Send [name] the invite" sheet: the message, **Send on WhatsApp** (`wa.me` from the couple's own WhatsApp, so it comes from someone they know), **Copy message**, and a note: "The link and code work once, for 14 days. When [name] joins, you'll see the email they joined with."
+2. **The message:** "Hi [name]! I've added you as a helper for our wedding guest list on Ona. Add your guests here: ona.app/h/[token]" then, on its own line, "Using the Ona app? Enter code KOLA-RIVER-48". The link preview reads "Help with Tolu & Marco's guest list". The token is long and random, like guest edit links.
+3. **The invite code** is a fallback for finding the invite, **not a security check**: it's for a helper who installs the app from the store first, which loses the link. Two words and two digits, like the "Code to open" codes, easy to read out over the phone. In the app it's entered from Welcome ("Helping with someone's wedding? **Enter your invite code**", a muted footnote under "I already have an account") and from "Signed in, no wedding yet" (§19.20). Screen: "Enter your invite code", "It's at the end of the WhatsApp message with your helper invite, like KOLA-RIVER-48.", one field (uppercase, no autocorrect), **Find my invite**, which opens the landing below. Errors, inline under the field: wrong format, "Check the code: two words and two numbers, like KOLA-RIVER-48."; **a code that finds nothing**, "We couldn't find an invite with that code. Check it against the WhatsApp message. If it's right, the invite may have been used or expired: ask whoever invited you to send a new one." (one message for unknown, used and expired codes, so guessing codes reveals nothing); **after 5 wrong codes**, "Too many tries. For your safety, try again in 15 minutes, or open the link in the message instead." with the button disabled as "Try again in 15 minutes".
+4. **Landing:** Ona wordmark, "Help with the guest list", the couple's names in Fraunces, "[Name], Tolu has asked you to add your guests for the [events]". A key-value card: **Sent to** `+234 802 ••• 0179` (masked, so a forwarded invite doesn't expose the number; it tells the helper the invite is meant for them, it checks nothing), events and dates, guest limit, plus-ones per guest, approval. "You'll only see the guests you add. No app needed, but it's handy for sending links." CTA: **Continue**.
+5. **How will you sign in?** "This makes your Ona account. Next time, sign in the same way." Apple, Google, "or", **Continue with email** (§19.7). **On Android, Google comes first and is the primary button; on iPhone, Apple** (most Android phones are already signed in to Google, so older helpers don't need to remember an email). Email: "Your email", "We'll email you a code to check it's yours. You'll sign in with it next time." → **Check your email** (as §19.7). **This step creates the account (or signs in to an existing one) and claims the invite in one go**: no half-made accounts.
 6. **Welcome:** "You're in, [name]", then a numbered how-it-works (add guests · Tolu checks the list, only shown when approval is on · send each guest their link from your WhatsApp · watch replies), the quota meter, and **Add my first guest** / **Go to my guests**. "Get the Ona app (optional)" is a link, not a gate.
 7. Then they land in the contributor view (17.5, §19.14).
-8. **Already signed in** (they opened the link in the app):
-   - **Account has no phone** (signed up with Apple or Google): "You're signed in as Tolu Adeyemi. Your account doesn't have a phone number yet." CTA **Add +234 802 ••• 0179 to my account**, which runs the `change-phone` code flow and then joins. Secondary: "Not you? Sign out". Needs the API's `canAddPhone: true` on `403 PHONE_MISMATCH` (build plan, M6 fix later).
-   - **Account has a different phone:** "This invite is for the number ending 0179. You're signed in with the number ending 0142." CTAs: **Ask Adaeze to update the number** (a `wa.me` message to the host) and **Sign in with the number ending 0179**. Never offer to swap the account's number from here.
-   - **Number already has an Ona account** (later, once the push provider is decided): a push, "Tolu & Marco invited you to help", alongside the WhatsApp link. The invite flow looks identical either way, so the couple never learns whether a number has an account. Hosts can replay this whole flow with **Preview their invite** on any contributor card.
+8. **Already signed in** (they opened the link in the app or a signed-in browser): the landing adds "You're signed in as Tolu Adeyemi · tolu@example.com · You'll help with this wedding from the same account." CTAs **Join as Tolu** and "Not you? Sign out". Any account can join; there's no number to match.
+9. **Links that can't be used**, each a full screen with the Ona wordmark and "Help with the guest list":
+   - **Already used:** "This invite has already been used", "Someone joined Adaeze & Femi's guest list with it on Saturday. Each invite works once, so it can't be passed on." Note: "If that wasn't you, ask Adaeze to send you a new invite. They can see who joined, and remove them." CTA **Ask Adaeze for a new invite** (`wa.me` to the host).
+   - **Expired** (14 days): "This invite has expired", "Helper invites work for 14 days, and this one was sent on 12 Nov." Note: "Ask Adaeze to send you a new one. It takes them a tap." Same CTA.
+   - **Doesn't work** (a token that never existed, was cut off by a chat app, was replaced by **Send invite again** or **Not them?**, or belongs to a paused or deleted wedding): "This invite link doesn't work", "It may be mistyped or cut off, or a newer invite may have replaced it." Note: "Open it again from the WhatsApp message, or enter the code at the end of the message. If neither works, ask whoever invited you to send a new one." CTA **Enter the invite code**. It names no couple and no host, since the link proves nothing about which wedding it was.
+   - Used and expired can name the couple and host because the link still matches a real invite; with a code, all three are the one inline message in step 3.
+10. **What keeps it safe** (instead of a phone code): the invite works **once**; it **expires after 14 days**; the couple **sees who joined** and can remove them; the code has a **limit on wrong guesses** per IP. Whoever has the WhatsApp message has both the link and the code, so neither proves who they are, and the design doesn't pretend otherwise. A wrongly claimed invite can only add guests within that helper's limit, often with the couple's approval, and never sees anyone else's guests.
+11. **The couple's side, after:**
+    - A push and a toast: "Uncle Dele joined as uncle.dele@gmail.com" with **View**.
+    - The contributor card (17.8) shows "**Joined 2 Dec as** bisi.adeyemi@gmail.com · **Not them?**". "Joined" is the date they joined this wedding, not Ona. The email is what the couple can recognise; the sign-in method isn't shown. **Apple "Hide My Email"** addresses (`…@privaterelay.appleid.com`) show the name instead: "Joined 2 Dec as **Bisi Adeyemi** (email hidden by Apple)", or "Joined 2 Dec with Apple (email hidden)" when Apple gave no name.
+    - **Not them?** opens a sheet: "[email] joined with the invite you sent [name]. If that isn't them, remove this account and send [name] a new invite. Any guests this account added stay on your list for you to check." **Remove and make a new invite** (danger) / **Keep them**. It removes that account from the wedding and opens the send sheet with a new link and code.
+    - **Before they join:** "Invited · hasn't joined yet. The invite works once and expires in 14 days." and **Send invite again**, which makes a new link and code ("This is a new invite. The old link and code no longer work.").
+    - Hosts can replay the helper's flow with **Preview their invite** on any contributor card.
 
 ### 17.8 Components
 These are new for the dashboard. Everything else reuses section 10.
@@ -599,7 +609,7 @@ These are new for the dashboard. Everything else reuses section 10.
 | **Open-link card** | See 17.5. A paused link drops to 70% opacity with a "Paused" tag. |
 | **Toggle row** | 56px row, title plus helper, 44×28 switch with `role="switch"`. On is `--text` fill. |
 | **Stepper** | 44px − / + buttons with a tabular "+2" output. Used for plus-ones. |
-| **Contributor card** | Avatar, name, relationship, Contributor role badge, "38 of 60 parties · 12 replied", quota bar, rule tags, "See their guests", "View as". |
+| **Contributor card** | Avatar, name, relationship, Contributor role badge, "Joined 2 Dec as bisi.adeyemi@gmail.com · Not them?" (§17.7a), "38 of 60 parties · 12 replied", quota bar, rule tags, "See their guests", "View as". Before they join: "Invited · hasn't joined yet…" and **Send invite again**. |
 | **Role badge** | 24px pill, **outline only** (1.5px `--line-strong`), so it never looks like a status. |
 | **Export sheet** | Radio cards (`--r-ctl`, selected = ink border plus 1px inset), Party / Person segmented control, a monospace preview (6 rows plus "… N more rows"), and a CTA with the count. |
 | **Toast** | Ink background, ivory text, gold underlined action. Above the tab bar on phones, bottom-left of the main area on desktop. Shown for 5s. **Reversible actions use Undo, never a confirmation dialog.** |
@@ -662,7 +672,7 @@ The couple app is a native app (iOS and Android). It uses these patterns everywh
 | **Header** | 52px plus the status bar. Back chevron on the left; title or progress bar in the middle; at most one action on the right (Preview icon, "Publish", "Not now"). |
 | **Pinned action** | The primary button sits in a footer at the bottom of the screen, above the keyboard and the home indicator. One primary per screen. |
 | **Bottom sheet** | For small, focused tasks: add or edit a list item, pick a colour, switch events, the publish checklist, share. Top radius 24px, grab handle, title with **Cancel** at the top right, actions pinned at the bottom. Edit sheets put **Remove** beside **Save**. It can grow to the full screen height, minus the status bar. |
-| **Full-screen modal** | For one-off flows: sign-in, phone number, code, preview. Slides up. Closed from the header with "Not now", "Cancel" or "Done". |
+| **Full-screen modal** | For one-off flows: sign-in, email, code, preview. Slides up. Closed from the header with "Not now", "Cancel" or "Done". |
 | **List rows** | Grouped rows on white cards, 60px minimum, icon tile, title, one-line subtitle, chevron. **Tapping a row opens its editor or edit sheet.** No rows of action icons. Reordering is long-press drag in the app (not prototyped). |
 | **Pickers** | Dates and times use the platform's own pickers. |
 | **Toasts** | Above the pinned footer, shown for 4.5s. Reversible actions use **Undo**, never a confirmation dialog. |
@@ -748,15 +758,20 @@ Making the invitation is a happy moment, so the builder is warmer than the dashb
 
 **List editing:** add with a dashed "+ Add …" button, which opens a sheet. Tap a row to edit it in the same sheet, with Remove. Removing shows a toast with Undo. An empty list shows the section's art, a line of explanation and "Add the first …".
 
-### 19.7 Sign-in
+### 19.7 Sign-in (email replaces phone codes, 7 Dec 2026)
+**Apple, Google or a 6-digit code by email.** No phone sign-in: SMS and WhatsApp codes cost money on every sign-in, and Ona has no users yet, so there's nothing to migrate.
 - **The modal:** art, "Save your invitation", "Sign in so your work is kept safe. No password needed."
 - **Buttons, in order:**
   - **Continue with Apple:** black, full width, 52px.
   - **Continue with Google:** white with a `#DADCE0` border.
   - A divider reading "or".
-  - **Continue with phone number:** ghost button.
-- **The app draws both buttons itself** (the SDK buttons can't take our type and sizes), with each brand's logo unchanged and in its colours, as Apple's and Google's guidelines allow. We never redraw either logo.
-- **Phone:** number (validated: "Include your country code, like +234, then your number.") → a code by WhatsApp, or SMS as a fallback. **One 6-digit field** with `autocomplete="one-time-code"` that submits by itself once all 6 digits are in. "Send a new code" and "Send by SMS instead" sit underneath. Each code has a cost (see the backlog).
+  - **Continue with email:** ghost button with the mail icon.
+  - **On Android, Google comes first** (and Apple may be left out on Android altogether); on iPhone, Apple. The prototype shows the iPhone order.
+- **The app draws both brand buttons itself** (the SDK buttons can't take our type and sizes), with each brand's logo unchanged and in its colours, as Apple's and Google's guidelines allow. We never redraw either logo.
+- **Email:** "What's your email?", "We'll email you a 6-digit code. No password needed." One field (`type="email"`, `autocomplete="email"`, no autocapitalise), **Send code**. Error: "Enter your email, like name@example.com."
+- **Code:** "Check your email", "We sent a 6-digit code to t•••@gmail.com. It works for 10 minutes." **One 6-digit field** with `autocomplete="one-time-code"` that submits by itself once all 6 digits are in (iOS fills codes from Mail). "Can't see it? Check spam or Promotions." **Open mail app** (phones only), **Send a new code** (again after 60 seconds) and **Use a different email**. Error: "Enter all 6 digits from the email."
+- **Why a code and not a magic link:** people open the email on their phone but sign in on a laptop; links opened from WhatsApp land in its in-app browser; and mail scanners open links before the person does, using up a one-time link.
+- **The email:** subject "123456 is your Ona code" (readable from the notification), plain text, no images or links, so it lands in the main inbox.
 - **"Not now"** keeps the draft on the device.
 
 ### 19.8 Preview and publish
@@ -796,8 +811,8 @@ The avatar opens a sheet with four rows, and **each one is its own screen**:
   - Quiet hours (from and to times; approvals wait).
 - **Wedding details:** names (shared by every invitation), link name (`ona.app/tolu-marco`; old links keep working after a change), main currency (the default for gifts and aso-ebi). **Everything here saves as you type and shows on live invitations straight away**; no "unpublished changes". Below, one row per invitation summarises its look, name style and music, and opens that invitation in the builder.
 - **Account:** a profile card, then:
-  - **Profile:** name, email, phone. Changing the phone sends a code.
-  - **Sign-in & security:** Apple, Google and phone, each with Connect or Disconnect. You can't disconnect the last one. Devices, each with Sign out.
+  - **Profile:** name, email, phone. **Email:** "You sign in with this. Changing it sends a code to the new address." **Phone:** "Optional. Not used to sign in."
+  - **Sign-in & security:** Apple, Google and email, each with Connect or Disconnect. You can't disconnect the last one. Devices, each with Sign out.
   - **Plan & payment:** the paywall slot, receipts, paid features coming later.
   - **Privacy & data:** delete guest details after the wedding (3 months / **6 months** / 1 year / Keep) with the resulting date ("Guest details will be deleted on 12 Dec 2027"), then Guest book keepsake (§19.15), Download guest list (CSV), Download everything (one JSON file: account, weddings, guests, replies), Delete account.
   - **Appearance & language:** Appearance (Match phone / Light / Dark), app language (each invitation's language is separate), date format.
@@ -1180,7 +1195,7 @@ Tables use tabular numbers and 13 px text, denser than the couple app.
 **Not here, on purpose:** a list of weddings someone could join (it would leak who's getting married), a sample wedding to explore (the welcome screen does that before sign-in), and the tab bar (there's nothing to show in it yet).
 
 ### 19.21 Signing in to a deleted account (designed 19 Nov 2026)
-**When:** someone signs in (phone, Apple or Google) to an account deleted in the last 30 days that isn't suspended or purged. Suspended still wins: they see "Your account is paused" (§19.18), and nothing is restored.
+**When:** someone signs in (Apple, Google or email) to an account deleted in the last 30 days that isn't suspended or purged. Suspended still wins: they see "Your account is paused" (§19.18), and nothing is restored.
 
 **Restoring is a choice, not a side effect of signing in.** The API restores silently today. That's wrong for someone who deleted on purpose and signs in by habit, or taps Google on a new phone: their offline invitations would go back online without them deciding it. So sign-in stops short of a full session and asks (DESIGN-SYNC 19): it returns a session that can only restore or sign out (`pendingDeletion`); every other route answers `403 ACCOUNT_DELETED`.
 
@@ -1235,7 +1250,7 @@ Signed-out visitors to the web app see Ona's public website, not the phone app's
 - **Contact:** topic chips as a radio group (My wedding, Payments & keepsakes, Signing in, Privacy request, Press or partnerships), each with its own hint; name, email, the wedding's link (optional) and the message; after sending, "Message sent" with **Send another**. The cards beside it: "Got an invitation?" (ask the couple; we can't share a wedding's details), hello@ona.app and privacy@ona.app. Sending needs an API endpoint (not built yet).
 - **Sign-in page (`/sign-in?next=`):** half and half.
   - **Left, the brand half:** deep indigo in both themes, the logo, an illustration, "Pick up where *you left off.*" and "Your guest list, replies and invitations are all here, on the web or in the app."
-  - **Right, the form, in the app's theme:** "← Home" and "New to Ona? **Start on the web**"; **Welcome back**, "Sign in to see your wedding. No password needed."; Continue with Apple, Continue with Google, "or with your phone number", the number with **Send code** beside it. The code step replaces the form on the same page: "Enter your code", "Sent to +234 803 ••• 0100 on WhatsApp.", submits on the sixth digit, Use a different number, Send a new code, By SMS. Then the Terms and Privacy line, and **"Got an invitation?** You don't need an account. Open the link the couple sent you to see it and reply."
+  - **Right, the form, in the app's theme:** "← Home" and "New to Ona? **Start on the web**"; **Welcome back**, "Sign in to see your wedding. No password needed."; Continue with Apple, Continue with Google, "or with your email", the email with **Send code** beside it ("We'll email you a 6-digit code."). The code step replaces the form on the same page: "Check your email", "We sent a 6-digit code to t•••@gmail.com. It works for 10 minutes.", submits on the sixth digit, "Can't see it? Check spam or Promotions.", Use a different email, Send a new code (§19.7). Then the Terms and Privacy line, and **"Got an invitation?** You don't need an account. Open the link the couple sent you to see it and reply."
   - **Below 760px** the brand half shrinks to an indigo bar with the logo and the woven stripe.
   - **Four illustrations, one picked at random per visit, never the same twice in a row:** *Path* (a gold path through a faint adire pattern, from a ring to a check: Ọ̀nà), *Replies* (an open envelope with three replies), *Tile* (an adire medallion with a gold check, turning slowly), *Countdown* (a calendar page with the date circled by hand and "198 days to go"). Picked in the browser, never on the server, so the picture doesn't swap after load; the last one is remembered for the tab.
   - The same sign-in form also sits in the **Save your invitation** dialog in the wizard, where leaving the page would lose the person's place. One component, two places.
@@ -1340,6 +1355,7 @@ Every repo's favicon and logo placeholders (`ona-admin`, `ona-frontend`, `ona-gu
 
 | Date | Change |
 |---|---|
+| 2026-12-07 | v1.18. Sign-in moves to email: Apple, Google or a 6-digit email code; phone sign-in and every SMS/WhatsApp code are gone (§19.7, §19.11, §19.21, §19.22a). Helper invites need no phone code: the WhatsApp message carries the link and a fallback invite code for app installs; the helper signs in with Apple, Google or email, which creates the account and claims the invite; the invite works once and expires in 14 days; the couple sees "Joined 2 Dec as [email] · Not them?" (§17.7, §17.7a, §17.8). Prototypes: `ona-app.html`, `ona-web.html`. |
 | 2026-12-04 | v1.17. The Ona mark (§20): direction D, the three strips (clay, ink, gold on paper; dark: ink and cream), as the app icon, favicon and everywhere Ona signs; Loom as the animated mark (outer strips drop, the middle one rises, about 1.2 s, once) on the app splash and the web app's first load, never on guest pages. Files in `brand/`. |
 | 2026-12-03 | v1.16.1. The guest invitation moves to Next.js, repo `ona-guest-frontend`, on `my-ona.link` (§19.16; STACK). §15's byte budget is re-set after its milestone 0 measurement; the first readable paint and opening frame rate stay. |
 | 2026-11-27 | v1.16. System notices, maintenance mode and app versions (§19.23): four notice types with the status palette, three dismissing rules, schedule and on/off, one notice at a time on root screens (a strip on the website and sign-in), Important as a sheet once; maintenance mode with its full screen and paused guest replies; Latest and Required versions per platform with optional What's new, Update available, the required screen and the admin guardrails; the web app's reload bar after a deploy; admin Notices and App versions pages (`ona-admin.html` v8, `ona-app.html` v23, `ona-web.html`). |

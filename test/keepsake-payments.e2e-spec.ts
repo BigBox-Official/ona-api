@@ -7,7 +7,7 @@ import { KeepsakePurchasesService } from '../src/domains/public/keepsakes/keepsa
 import {
   clearDatabase,
   createTestApp,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -108,7 +108,7 @@ describe('Paying for keepsake designs (e2e)', () => {
       .get(PaymentProviders)
       .byName('paystack') as StubPaymentProvider;
     stores = ctx.app.get(StoreReceiptVerifier) as StubStoreReceiptVerifier;
-    owner = await signInWithPhone(ctx, OWNER_PHONE);
+    owner = await signInAs(ctx, OWNER_PHONE);
     weddingId = await newWedding(owner);
     await ctx.db.keepsakePrice.deleteMany();
     await price('classic', 'NGN', 0);
@@ -151,7 +151,7 @@ describe('Paying for keepsake designs (e2e)', () => {
         metadata: { weddingId, design: 'heirloom' },
       });
       expect(paystack.checkouts[0].email).toMatch(
-        /^buyer-[\w-]+@pay\.ona\.app$/,
+        /^buyer-[\w-]+@pay\.onarsvp\.com$/,
       );
       expect(paystack.checkouts[0].returnUrl).toContain(
         `/weddings/${weddingId}`,
@@ -233,14 +233,14 @@ describe('Paying for keepsake designs (e2e)', () => {
     });
 
     it('is for owners and co-hosts only', async () => {
-      const stranger = await signInWithPhone(ctx, STRANGER_PHONE);
+      const stranger = await signInAs(ctx, STRANGER_PHONE);
       await ctx
         .http()
         .post(`/api/v1/weddings/${weddingId}/keepsakes/checkout`)
         .set(stranger.auth)
         .send({ design: 'heirloom' })
         .expect(404);
-      const planner = await signInWithPhone(ctx, HELPER_PHONE);
+      const planner = await signInAs(ctx, HELPER_PHONE);
       const invite = await ctx
         .http()
         .post(`/api/v1/weddings/${weddingId}/members`)

@@ -4,7 +4,7 @@ import { CustomConfigService } from '../src/shared/config/config.service';
 import {
   clearDatabase,
   createTestApp,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -51,7 +51,7 @@ describe('Guest page cache purge (e2e)', () => {
     status = 200;
     ctx = await createTestApp();
     await clearDatabase(ctx.db, ctx.redis);
-    owner = await signInWithPhone(ctx, '+2348012345678');
+    owner = await signInAs(ctx, '+2348012345678');
     const res = await ctx
       .http()
       .post('/api/v1/weddings')

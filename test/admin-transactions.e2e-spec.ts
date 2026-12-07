@@ -2,7 +2,7 @@ import {
   clearDatabase,
   createTestApp,
   signInAsAdmin,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -84,7 +84,7 @@ describe('Transactions and revenue in admin (e2e)', () => {
   beforeEach(async () => {
     ctx = await createTestApp();
     await clearDatabase(ctx.db, ctx.redis);
-    owner = await signInWithPhone(ctx, '+2348012345678');
+    owner = await signInAs(ctx, '+2348012345678');
     admin = await signInAsAdmin(ctx, '+2348010000001');
     weddingId = await newWedding('Tolu');
     otherWeddingId = await newWedding('Kemi');

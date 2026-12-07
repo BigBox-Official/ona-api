@@ -7,6 +7,7 @@ export const NOTIFY_JOBS = {
   approvalPending: 'notify:approval-pending',
   helperAdded: 'notify:helper-added',
   approved: 'notify:approved',
+  helperJoined: 'notify:helper-joined',
 } as const;
 
 /**
@@ -49,6 +50,11 @@ export class NotifyService {
     count?: number;
   }) {
     return this.add(NOTIFY_JOBS.helperAdded, data);
+  }
+
+  /** Someone claimed a host or helper invite. */
+  helperJoined(data: { weddingId: string; memberId: string }) {
+    return this.add(NOTIFY_JOBS.helperJoined, data);
   }
 
   /** The couple OK'd a contributor's guest: tell the contributor. */

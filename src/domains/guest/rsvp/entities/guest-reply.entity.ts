@@ -72,4 +72,10 @@ export class GuestReplyEntity {
     isArray: true,
   })
   editLinkSentTo?: ('phone' | 'email')[];
+
+  @ApiPropertyOptional({
+    description:
+      'The link to change this reply. Only in the answer to a new open-link reply, and never again: show it so the guest can save it. Anyone with it can change the reply.',
+  })
+  editLink?: string;
 }

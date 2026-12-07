@@ -36,12 +36,10 @@ import { RedisService } from '../../src/shared/redis/redis.service';
 import {
   EditLinkMessage,
   MessagingProvider,
-  OtpMessage,
   PhoneChannel,
 } from '../../src/shared/messaging/messaging.provider';
 
 export class CapturingMessaging extends MessagingProvider {
-  sent: OtpMessage[] = [];
   editLinks: EditLinkMessage[] = [];
   failNext = false;
 
@@ -59,21 +57,6 @@ export class CapturingMessaging extends MessagingProvider {
     const message = this.editLinks.filter((m) => m.phone === phone).at(-1);
     if (!message) throw new Error(`No edit link sent to ${phone}`);
     return message.url.split('/').at(-1) as string;
-  }
-
-  sendOtp(message: OtpMessage): Promise<void> {
-    if (this.failNext) {
-      this.failNext = false;
-      return Promise.reject(new Error('Provider down'));
-    }
-    this.sent.push(message);
-    return Promise.resolve();
-  }
-
-  lastCode(phone: string): string {
-    const message = this.sent.filter((sent) => sent.phone === phone).at(-1);
-    if (!message) throw new Error(`No code sent to ${phone}`);
-    return message.code;
   }
 }
 
@@ -238,55 +221,76 @@ export async function clearDatabase(
 
 export interface SignedIn {
   access: string;
+  refresh: string;
   userId: string;
   auth: { Authorization: string };
 }
 
-/** Signs in with a phone code through the API, as the app would. */
-export async function signInWithPhone(
+/** The raw app sign-in behind `signInAs`, for tests that expect a refusal. */
+export async function appSignIn(
+  ctx: TestContext,
+  phone: string,
+  purpose: 'signin' | 'signup' = 'signup',
+) {
+  const identityToken = await ctx.apple.sign(
+    { sub: `test-${phone}` },
+    { issuer: 'https://appleid.apple.com', audience: 'com.bigbox.ona' },
+  );
+  return ctx
+    .http()
+    .post('/api/v1/auth/apple')
+    .send({ identityToken, purpose, platform: 'ios' });
+}
+
+/**
+ * A signed-in account with this contact number and no email, as an app user
+ * might be. Signs in through the API with an Apple token (so no codes or email
+ * are involved); the same number gives the same account.
+ */
+export async function signInAs(
   ctx: TestContext,
   phone: string,
 ): Promise<SignedIn> {
-  await ctx
-    .http()
-    .post('/api/v1/auth/phone/start')
-    .send({ phone, purpose: 'signup' })
-    .expect(204);
-  const res = await ctx
-    .http()
-    .post('/api/v1/auth/phone/verify')
-    .send({
-      phone,
-      code: ctx.messaging.lastCode(phone),
-      purpose: 'signup',
-      platform: 'ios',
-    })
-    .expect(200);
-  const { access, user } = res.body.data as {
+  const res = await appSignIn(ctx, phone);
+  if (res.status !== 200) throw new Error(`Sign-in failed: ${res.status}`);
+  const { access, refresh, user } = res.body.data as {
     access: string;
-    user: { id: string };
+    refresh: string;
+    user: { id: string; phone: string | null };
   };
+  if (!user.phone) {
+    await ctx.db.user.update({ where: { id: user.id }, data: { phone } });
+  }
   return {
     access,
+    refresh,
     userId: user.id,
     auth: { Authorization: `Bearer ${access}` },
   };
 }
+
+/** The address a test admin made from this number signs in with. */
+export const adminEmail = (phone: string) =>
+  `admin${phone.replace(/\D/g, '')}@example.com`;
 
 /** Signs in again after deleting the account, then restores it on purpose. */
 export async function signInAndRestore(
   ctx: TestContext,
   phone: string,
 ): Promise<SignedIn> {
-  const pending = await signInWithPhone(ctx, phone);
+  const pending = await signInAs(ctx, phone);
   const res = await ctx
     .http()
     .post('/api/v1/me/restore')
     .set(pending.auth)
     .expect(200);
-  const { access } = res.body.data as { access: string };
+  const { access, refresh } = res.body.data as {
+    access: string;
+    refresh: string;
+  };
   return {
     access,
+    refresh,
     userId: pending.userId,
     auth: { Authorization: `Bearer ${access}` },
   };
@@ -318,15 +322,20 @@ export async function currentAdminCode(
 
 /**
  * An admin with a password and two-step already set up, signed in to Ona Admin
- * through the API (password, then code). The account is made with a phone
- * code first, as an app user would be; the set-up is written directly, since
+ * through the API (password, then code). The account is made as an app user's
+ * first, as an app user would be; the set-up is written directly, since
  * the first-time flow has its own tests.
  */
 export async function signInAsAdmin(
   ctx: TestContext,
   phone: string,
 ): Promise<SignedInAdmin> {
-  const app = await signInWithPhone(ctx, phone);
+  const app = await signInAs(ctx, phone);
+  // Ona Admin signs in by email.
+  await ctx.db.user.update({
+    where: { id: app.userId },
+    data: { email: adminEmail(phone) },
+  });
   const credentials = ctx.app.get(AdminCredentialsService);
   const existing = await ctx.db.adminCredential.findUnique({
     where: { userId: app.userId },
@@ -356,7 +365,7 @@ export async function signInAsAdmin(
   const start = await ctx
     .http()
     .post('/api/v1/admin/auth/sign-in')
-    .send({ identifier: phone, password: ADMIN_TEST_PASSWORD })
+    .send({ email: adminEmail(phone), password: ADMIN_TEST_PASSWORD })
     .expect(200);
   const res = await ctx
     .http()

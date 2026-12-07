@@ -77,7 +77,7 @@ export class AdminGuard implements CanActivate {
     if (session.method !== 'admin_password') {
       throw new ForbiddenException({
         code: 'ADMIN_PASSWORD_SIGN_IN',
-        message: `Sign in to ${Constants.APP_NAME} Admin with your email or phone number and password.`,
+        message: `Sign in to ${Constants.APP_NAME} Admin with your email and password.`,
       });
     }
     // Sessions are only made once both are in place; this is the backstop.

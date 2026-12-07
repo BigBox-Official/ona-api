@@ -12,7 +12,8 @@ import { clearDatabase, createTestApp, TestContext } from './support/test-app';
 import { TimeHelpers } from '@utils/functions/time-utils';
 
 const PHONE = '+2348012345678';
-const OTHER_PHONE = '+2348087654321';
+const EMAIL = 'tolu@example.com';
+const OTHER_EMAIL = 'kemi@example.com';
 const DEVICE = { platform: 'ios', deviceName: "Tolu's iPhone" };
 // Tests here start new accounts; a plain sign-in would be refused (NO_ACCOUNT).
 const SIGN_UP = { ...DEVICE, purpose: 'signup' };
@@ -30,9 +31,18 @@ class ProbeAdminController extends AdminBaseController {
 describe('Auth (e2e)', () => {
   let ctx: TestContext;
 
+  let sent: { to: string; subject: string; text: string }[];
+
   beforeEach(async () => {
     ctx = await createTestApp([ProbeAdminController]);
     await clearDatabase(ctx.db, ctx.redis);
+    sent = [];
+    vi.spyOn(ctx.app.get(EmailService), 'send').mockImplementation(
+      (message) => {
+        sent.push(message);
+        return Promise.resolve();
+      },
+    );
   });
 
   afterEach(async () => {
@@ -41,22 +51,34 @@ describe('Auth (e2e)', () => {
 
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-  const startCode = (phone = PHONE, purpose = 'signin', token?: string) => {
-    const req = ctx.http().post('/api/v1/auth/phone/start');
+  const isCode = (message: { subject: string }) =>
+    /^\d{6} /.test(message.subject);
+  const codes = () => sent.filter(isCode);
+  const notices = () => sent.filter((message) => !isCode(message));
+  const lastCode = (to: string) => {
+    const found = codes()
+      .filter((message) => message.to === to)
+      .at(-1);
+    if (!found) throw new Error(`No code emailed to ${to}`);
+    return found.subject.slice(0, 6);
+  };
+  const failNextSend = () =>
+    vi
+      .spyOn(ctx.app.get(EmailService), 'send')
+      .mockRejectedValueOnce(new Error('down'));
+
+  const startCode = (email = EMAIL, purpose = 'signin', token?: string) => {
+    const req = ctx.http().post('/api/v1/auth/email/start');
     if (token) void req.set(bearer(token));
-    return req.send({ phone, purpose });
+    return req.send({ email, purpose });
   };
 
-  const signInPhone = async (phone = PHONE) => {
-    await startCode(phone).expect(204);
+  const signIn = async (email = EMAIL, extra = {}) => {
+    await startCode(email).expect(204);
     const res = await ctx
       .http()
-      .post('/api/v1/auth/phone/verify')
-      .send({
-        phone,
-        code: ctx.messaging.lastCode(phone),
-        ...SIGN_UP,
-      })
+      .post('/api/v1/auth/email/verify')
+      .send({ email, code: lastCode(email), ...SIGN_UP, ...extra })
       .expect(200);
     return res.body.data as {
       access: string;
@@ -64,6 +86,16 @@ describe('Auth (e2e)', () => {
       user: { id: string };
       pendingDeletion: { purgeAt: string } | null;
     };
+  };
+
+  /** An account with no email: Apple shared none. */
+  const signInBare = async (sub = 'apple-bare') => {
+    const res = await ctx
+      .http()
+      .post('/api/v1/auth/apple')
+      .send({ identityToken: await appleToken({ sub }), ...SIGN_UP })
+      .expect(200);
+    return res.body.data as { access: string; user: { id: string } };
   };
 
   const appleToken = (
@@ -81,71 +113,40 @@ describe('Auth (e2e)', () => {
       { issuer: GOOGLE_ISSUER, audience: 'ona-google-web' },
     );
 
-  describe('phone sign-in', () => {
-    it('signs in with a code and creates one account', async () => {
-      const first = await signInPhone();
-      expect(first.user).toMatchObject({ phone: PHONE, role: 'USER' });
-      expect(first.access).toEqual(expect.any(String));
-
-      const second = await signInPhone();
-      expect(second.user.id).toBe(first.user.id);
-      expect(await ctx.db.user.count()).toBe(1);
-    });
-
-    it('normalises how people type a number', async () => {
-      await ctx
-        .http()
-        .post('/api/v1/auth/phone/start')
-        .send({ phone: '+234 801-234-5678', purpose: 'signin' })
-        .expect(204);
-      expect(ctx.messaging.sent[0].phone).toBe(PHONE);
-    });
-
-    it('asks for a country code', async () => {
-      const res = await startCode('08012345678').expect(422);
-      expect(res.body).toMatchObject({
-        code: 'VALIDATION_FAILED',
-        field: 'phone',
-        message: 'Include your country code, like +234, then your number.',
-      });
-    });
-
+  describe('email codes: sending and checking', () => {
     it('never stores the code in plain text or exposes secrets', async () => {
       await startCode().expect(204);
-      const code = ctx.messaging.lastCode(PHONE);
       const challenge = await ctx.db.otpChallenge.findFirstOrThrow();
-      expect(challenge.codeHash).not.toContain(code);
+      expect(challenge.codeHash).not.toContain(lastCode(EMAIL));
       expect(challenge.codeHash).toHaveLength(64);
 
-      const res = await startCode(OTHER_PHONE).expect(204);
+      const res = await startCode(OTHER_EMAIL).expect(204);
       expect(res.text).toBe('');
     });
 
-    const verify = (code: string, phone = PHONE) =>
+    const verify = (code: string, email = EMAIL) =>
       ctx
         .http()
-        .post('/api/v1/auth/phone/verify')
-        .send({ phone, code, ...SIGN_UP });
+        .post('/api/v1/auth/email/verify')
+        .send({ email, code, ...SIGN_UP });
 
     const wrongCode = (code: string) =>
       code === '000000' ? '000001' : '000000';
 
     it('rejects a wrong code', async () => {
       await startCode();
-      const res = await verify(wrongCode(ctx.messaging.lastCode(PHONE))).expect(
-        401,
-      );
+      const res = await verify(wrongCode(lastCode(EMAIL))).expect(401);
       expect(res.body.code).toBe('INVALID_CODE');
     });
 
-    it('rejects a code used for another number', async () => {
+    it('rejects a code used for another address', async () => {
       await startCode();
-      await verify(ctx.messaging.lastCode(PHONE), OTHER_PHONE).expect(401);
+      await verify(lastCode(EMAIL), OTHER_EMAIL).expect(401);
     });
 
     it('rejects a code that has been used', async () => {
       await startCode();
-      const code = ctx.messaging.lastCode(PHONE);
+      const code = lastCode(EMAIL);
       await verify(code).expect(200);
       await verify(code).expect(401);
     });
@@ -155,12 +156,12 @@ describe('Auth (e2e)', () => {
       await ctx.db.otpChallenge.updateMany({
         data: { expiresAt: new Date(Date.now() - 1000) },
       });
-      await verify(ctx.messaging.lastCode(PHONE)).expect(401);
+      await verify(lastCode(EMAIL)).expect(401);
     });
 
     it('locks after 5 wrong tries, even for the right code', async () => {
       await startCode();
-      const code = ctx.messaging.lastCode(PHONE);
+      const code = lastCode(EMAIL);
       for (let i = 0; i < Constants.OTP_MAX_ATTEMPTS; i++) {
         await verify(wrongCode(code)).expect(401);
       }
@@ -169,7 +170,7 @@ describe('Auth (e2e)', () => {
 
     it('gives parallel guesses no extra tries', async () => {
       await startCode();
-      const code = ctx.messaging.lastCode(PHONE);
+      const code = lastCode(EMAIL);
       await Promise.all(
         Array.from({ length: 8 }, () => verify(wrongCode(code))),
       );
@@ -179,60 +180,57 @@ describe('Auth (e2e)', () => {
 
     it('lets only the newest code work', async () => {
       await startCode();
-      const oldCode = ctx.messaging.lastCode(PHONE);
+      const oldCode = lastCode(EMAIL);
       await startCode();
-      const newCode = ctx.messaging.lastCode(PHONE);
+      const newCode = lastCode(EMAIL);
       if (oldCode !== newCode) await verify(oldCode).expect(401);
       await verify(newCode).expect(200);
     });
 
-    it('limits sends per phone and address, even in a burst', async () => {
+    it('limits sends per email and IP, even in a burst', async () => {
       const results = await Promise.all(
         Array.from(
-          { length: Constants.OTP_MAX_SENDS_PER_PHONE_AND_IP_PER_HOUR + 3 },
+          { length: Constants.OTP_MAX_SENDS_PER_EMAIL_AND_IP_PER_HOUR + 3 },
           () => startCode(),
         ),
       );
       const statuses = results.map((res) => res.status);
 
       expect(statuses.filter((s) => s === 204)).toHaveLength(
-        Constants.OTP_MAX_SENDS_PER_PHONE_AND_IP_PER_HOUR,
+        Constants.OTP_MAX_SENDS_PER_EMAIL_AND_IP_PER_HOUR,
       );
       expect(statuses.filter((s) => s === 429)).toHaveLength(3);
-      expect(ctx.messaging.sent).toHaveLength(
-        Constants.OTP_MAX_SENDS_PER_PHONE_AND_IP_PER_HOUR,
+      expect(codes()).toHaveLength(
+        Constants.OTP_MAX_SENDS_PER_EMAIL_AND_IP_PER_HOUR,
       );
       const blocked = results.find((res) => res.status === 429);
       expect(blocked?.body.code).toBe('TOO_MANY_CODES');
     });
 
-    it('limits sends per IP across different phones', async () => {
+    it('limits sends per IP across different addresses', async () => {
       const statuses: number[] = [];
       for (let i = 0; i < 21; i++) {
-        const res = await startCode(
-          `+23480100000${String(i).padStart(2, '0')}`,
-        );
-        statuses.push(res.status);
+        statuses.push((await startCode(`guest${i}@example.com`)).status);
       }
       expect(statuses.filter((s) => s === 204)).toHaveLength(20);
       expect(statuses[20]).toBe(429);
     });
 
     it("doesn't charge a failed send against the limit", async () => {
-      ctx.messaging.failNext = true;
+      failNextSend();
       const res = await startCode().expect(503);
       expect(res.body.code).toBe('CODE_NOT_SENT');
       expect(await ctx.db.otpChallenge.count()).toBe(0);
     });
 
-    describe('phone code limits', () => {
+    describe('code limits', () => {
       const auth = () =>
         ctx.app.get(CustomConfigService).env.auth as {
           otpMinGapSeconds: number;
           otpMaxSendsPerHour: number;
         };
 
-      it('makes a number wait between codes, with Retry-After', async () => {
+      it('makes an address wait between codes, with Retry-After', async () => {
         auth().otpMinGapSeconds = 30;
         await startCode().expect(204);
         const res = await startCode().expect(429);
@@ -242,34 +240,34 @@ describe('Auth (e2e)', () => {
         );
         expect(res.body.retryAfter).toBeGreaterThan(0);
         expect(Number(res.headers['retry-after'])).toBe(res.body.retryAfter);
-        expect(ctx.messaging.sent).toHaveLength(1);
+        expect(codes()).toHaveLength(1);
       });
 
-      it('gives the same answer for a number that has an account', async () => {
-        await signInPhone(PHONE);
+      it('gives the same answer for an address that has an account', async () => {
+        await signIn();
         auth().otpMinGapSeconds = 30;
-        await startCode(PHONE).expect(204);
-        const known = await startCode(PHONE).expect(429);
-        await startCode(OTHER_PHONE).expect(204);
-        const unknown = await startCode(OTHER_PHONE).expect(429);
+        await startCode(EMAIL).expect(204);
+        const known = await startCode(EMAIL).expect(429);
+        await startCode(OTHER_EMAIL).expect(204);
+        const unknown = await startCode(OTHER_EMAIL).expect(429);
         expect(known.body.message).toBe(unknown.body.message);
         expect(known.body.code).toBe(unknown.body.code);
       });
 
-      it('limits one address to one number, apart from the per-number total', async () => {
+      it('limits one IP to one address, apart from the per-address total', async () => {
         const statuses: number[] = [];
         for (let i = 0; i < 6; i++) statuses.push((await startCode()).status);
         expect(statuses.filter((s) => s === 204)).toHaveLength(
-          Constants.OTP_MAX_SENDS_PER_PHONE_AND_IP_PER_HOUR,
+          Constants.OTP_MAX_SENDS_PER_EMAIL_AND_IP_PER_HOUR,
         );
         expect(statuses[5]).toBe(429);
       });
 
       it('stops everything at the platform-wide hourly cap', async () => {
         auth().otpMaxSendsPerHour = 2;
-        await startCode(PHONE).expect(204);
-        await startCode(OTHER_PHONE).expect(204);
-        const res = await startCode('+2348012345600').expect(429);
+        await startCode(EMAIL).expect(204);
+        await startCode(OTHER_EMAIL).expect(204);
+        const res = await startCode('third@example.com').expect(429);
         expect(res.body.code).toBe('TOO_MANY_CODES');
         expect(res.body.retryAfter).toBeGreaterThan(0);
       });
@@ -280,24 +278,19 @@ describe('Auth (e2e)', () => {
         };
         config.alerts.emails = ['ops@example.com'];
         auth().otpMaxSendsPerHour = 10;
-        const send = vi.spyOn(ctx.app.get(EmailService), 'send');
 
-        for (let i = 0; i < 10; i++) {
-          await startCode(`+23480100001${String(i).padStart(2, '0')}`);
-        }
-        await startCode('+2348010000199').expect(429);
-        await startCode('+2348010000198').expect(429);
+        for (let i = 0; i < 10; i++) await startCode(`rush${i}@example.com`);
+        await startCode('late@example.com').expect(429);
+        await startCode('later@example.com').expect(429);
         await new Promise((resolve) => setImmediate(resolve));
 
-        const subjects = send.mock.calls.map(([m]) => m.subject);
-        expect(subjects).toEqual([
-          '[Ona] Phone codes nearing the hourly cap',
-          '[Ona] Phone codes paused',
+        const alerts = notices();
+        expect(alerts.map((m) => m.subject)).toEqual([
+          '[Ona] Sign-in codes nearing the hourly cap',
+          '[Ona] Sign-in codes paused',
         ]);
-        expect(send.mock.calls.every(([m]) => m.to === 'ops@example.com')).toBe(
-          true,
-        );
-        expect(JSON.stringify(send.mock.calls)).not.toContain('+234');
+        expect(alerts.every((m) => m.to === 'ops@example.com')).toBe(true);
+        expect(JSON.stringify(alerts)).not.toMatch(/rush\d|late(r)?@/);
       });
 
       it('tells active admins when no alert address is set', async () => {
@@ -312,29 +305,28 @@ describe('Auth (e2e)', () => {
           },
         });
         auth().otpMaxSendsPerHour = 1;
-        const send = vi.spyOn(ctx.app.get(EmailService), 'send');
-        await startCode(PHONE).expect(204);
-        await startCode(OTHER_PHONE).expect(429);
+        await startCode().expect(204);
+        await startCode(OTHER_EMAIL).expect(429);
         await new Promise((resolve) => setTimeout(resolve, 50));
-        expect(send.mock.calls.map(([m]) => m.to)).toEqual([
-          admin.email,
-          admin.email,
-        ]);
+        expect(notices().map((m) => m.to)).toEqual([admin.email, admin.email]);
       });
 
       it('never lets a failing alert break sign-in', async () => {
         auth().otpMaxSendsPerHour = 1;
-        vi.spyOn(ctx.app.get(EmailService), 'send').mockRejectedValue(
-          new Error('smtp down'),
+        vi.spyOn(ctx.app.get(EmailService), 'send').mockImplementation(
+          (message) =>
+            isCode(message)
+              ? Promise.resolve()
+              : Promise.reject(new Error('smtp down')),
         );
-        await startCode(PHONE).expect(204);
-        const res = await startCode(OTHER_PHONE).expect(429);
+        await startCode().expect(204);
+        const res = await startCode(OTHER_EMAIL).expect(429);
         expect(res.body.code).toBe('TOO_MANY_CODES');
       });
 
       it('gives a failed send back to every limit', async () => {
         auth().otpMinGapSeconds = 30;
-        ctx.messaging.failNext = true;
+        failNextSend();
         await startCode().expect(503);
         await startCode().expect(204);
       });
@@ -346,105 +338,53 @@ describe('Auth (e2e)', () => {
         const res = await startCode().expect(503);
         spy.mockRestore();
         expect(res.body.code).toBe('SERVICE_UNAVAILABLE');
-        expect(ctx.messaging.sent).toHaveLength(0);
+        expect(codes()).toHaveLength(0);
       });
     });
 
-    it('deletes old challenges, which hold phone numbers', async () => {
-      await startCode(OTHER_PHONE);
+    it('deletes old challenges, which hold addresses', async () => {
+      await startCode(OTHER_EMAIL);
       await ctx.db.otpChallenge.updateMany({
         data: { createdAt: new Date(Date.now() - TimeHelpers.hoursToMs(25)) },
       });
       await startCode();
       const left = await ctx.db.otpChallenge.findMany();
-      expect(left.map(({ phone }) => phone)).toEqual([PHONE]);
-    });
-
-    it('needs sign-in to request a change-phone code', async () => {
-      await startCode(PHONE, 'change-phone').expect(401);
-      expect(ctx.messaging.sent).toHaveLength(0);
+      expect(left.map(({ target }) => target)).toEqual([EMAIL]);
     });
 
     it('only offers purposes that exist yet', async () => {
-      await startCode(PHONE, 'contributor').expect(422);
-    });
-  });
-
-  describe('one account per phone number', () => {
-    const appleAccountWithPhone = async () => {
-      const res = await ctx
-        .http()
-        .post('/api/v1/auth/apple')
-        .send({ identityToken: await appleToken(), ...SIGN_UP })
-        .expect(200);
-      const { access } = res.body.data as { access: string };
-      await startCode(PHONE, 'change-phone', access).expect(204);
-      await ctx
-        .http()
-        .patch('/api/v1/me')
-        .set(bearer(access))
-        .send({ phone: PHONE, code: ctx.messaging.lastCode(PHONE) })
-        .expect(200);
-      return access;
-    };
-
-    it("turns away phone sign-in for a number on another account's profile", async () => {
-      await appleAccountWithPhone();
-      await startCode(PHONE).expect(204);
-      const res = await ctx
-        .http()
-        .post('/api/v1/auth/phone/verify')
-        .send({
-          phone: PHONE,
-          code: ctx.messaging.lastCode(PHONE),
-          ...SIGN_UP,
-        });
-      expect(res.status).toBe(409);
-      expect(res.body).toMatchObject({
-        code: 'ACCOUNT_EXISTS',
-        message:
-          'This phone number already has an Ona account. Sign in with Apple, then connect your phone number in your account settings.',
-      });
-      expect(await ctx.db.user.count()).toBe(1);
+      await startCode(EMAIL, 'contributor').expect(422);
     });
 
-    it("won't connect a number on another account's profile", async () => {
-      await appleAccountWithPhone();
-      const google = await ctx
-        .http()
-        .post('/api/v1/auth/google')
-        .send({ idToken: await googleToken(), ...SIGN_UP })
-        .expect(200);
-      const { access } = google.body.data as { access: string };
-      await startCode(PHONE, 'change-phone', access).expect(204);
-      const res = await ctx
-        .http()
-        .post('/api/v1/me/identities/phone')
-        .set(bearer(access))
-        .send({ phone: PHONE, code: ctx.messaging.lastCode(PHONE) });
-      expect(res.status).toBe(409);
-      expect(res.body.code).toBe('IDENTITY_TAKEN');
+    it('has no phone sign-in', async () => {
+      for (const path of ['start', 'verify']) {
+        await ctx
+          .http()
+          .post(`/api/v1/auth/phone/${path}`)
+          .send({ phone: PHONE, purpose: 'signin' })
+          .expect(404);
+      }
     });
   });
 
   describe('device IDs', () => {
     const DEVICE_ID = '3f0c2a52-8a43-4c5e-9d2b-6f1e7a9b0c11';
-    const verify = async (phone: string, deviceId?: unknown) => {
-      await startCode(phone).expect(204);
+    const verify = async (email: string, deviceId?: unknown) => {
+      await startCode(email).expect(204);
       return ctx
         .http()
-        .post('/api/v1/auth/phone/verify')
+        .post('/api/v1/auth/email/verify')
         .send({
-          phone,
-          code: ctx.messaging.lastCode(phone),
+          email,
+          code: lastCode(email),
           ...SIGN_UP,
           deviceId,
         });
     };
 
     it('replaces the old session when the same device signs in again', async () => {
-      const first = (await verify(PHONE, DEVICE_ID)).body.data;
-      const second = (await verify(PHONE, DEVICE_ID)).body.data;
+      const first = (await verify(EMAIL, DEVICE_ID)).body.data;
+      const second = (await verify(EMAIL, DEVICE_ID)).body.data;
 
       await ctx.http().get('/api/v1/me').set(bearer(first.access)).expect(401);
       await ctx
@@ -459,39 +399,39 @@ describe('Auth (e2e)', () => {
     });
 
     it("can't sign out another user with the same device ID", async () => {
-      const victim = (await verify(OTHER_PHONE, DEVICE_ID)).body.data;
-      await verify(PHONE, DEVICE_ID);
+      const victim = (await verify(OTHER_EMAIL, DEVICE_ID)).body.data;
+      await verify(EMAIL, DEVICE_ID);
       await ctx.http().get('/api/v1/me').set(bearer(victim.access)).expect(200);
     });
 
     it('keeps separate sessions without a device ID', async () => {
-      await verify(PHONE);
-      await verify(PHONE);
+      await verify(EMAIL);
+      await verify(EMAIL);
       expect(await ctx.db.session.count({ where: { revokedAt: null } })).toBe(
         2,
       );
     });
 
     it('rejects a device ID that is not a UUID', async () => {
-      const res = await verify(PHONE, 'my-phone');
+      const res = await verify(EMAIL, 'my-phone');
       expect(res.status).toBe(422);
       expect(res.body.message).toBe('Send the device ID as a UUID.');
     });
   });
 
   describe('creating an account only on purpose', () => {
-    const verifyPhone = async (
-      phone: string,
+    const verifyEmail = async (
+      email: string,
       purpose?: string,
       startPurpose = 'signin',
     ) => {
-      await startCode(phone, startPurpose).expect(204);
+      await startCode(email, startPurpose).expect(204);
       return ctx
         .http()
-        .post('/api/v1/auth/phone/verify')
+        .post('/api/v1/auth/email/verify')
         .send({
-          phone,
-          code: ctx.messaging.lastCode(phone),
+          email,
+          code: lastCode(email),
           ...(purpose && { purpose }),
           ...DEVICE,
         });
@@ -513,12 +453,12 @@ describe('Auth (e2e)', () => {
           ...DEVICE,
         });
 
-    it('refuses a plain phone sign-in to a number with no account, and uses the code up', async () => {
-      const res = await verifyPhone(PHONE, 'signin').then((r) => r);
+    it('refuses a plain code sign-in to an address with no account, and uses the code up', async () => {
+      const res = await verifyEmail(EMAIL, 'signin');
       expect(res.status).toBe(404);
       expect(res.body).toMatchObject({
         code: 'NO_ACCOUNT',
-        message: "We couldn't find an Ona account for this number.",
+        message: "We couldn't find an Ona account for this email.",
       });
       expect(await ctx.db.user.count()).toBe(0);
       expect(await ctx.db.session.count()).toBe(0);
@@ -526,10 +466,10 @@ describe('Auth (e2e)', () => {
       // The same code can't be tried again as a sign-up.
       const again = await ctx
         .http()
-        .post('/api/v1/auth/phone/verify')
+        .post('/api/v1/auth/email/verify')
         .send({
-          phone: PHONE,
-          code: ctx.messaging.lastCode(PHONE),
+          email: EMAIL,
+          code: lastCode(EMAIL),
           purpose: 'signup',
           ...DEVICE,
         })
@@ -538,17 +478,17 @@ describe('Auth (e2e)', () => {
     });
 
     it('treats a missing purpose as a plain sign-in', async () => {
-      const res = await verifyPhone(PHONE);
+      const res = await verifyEmail(EMAIL);
       expect(res.status).toBe(404);
       expect(res.body.code).toBe('NO_ACCOUNT');
       expect(await ctx.db.user.count()).toBe(0);
     });
 
     it('sends the same code for every purpose, so start reveals nothing', async () => {
-      await signInPhone(PHONE);
+      await signIn();
       for (const purpose of ['signin', 'signup', 'invite']) {
-        await startCode(PHONE, purpose).expect(204);
-        await startCode(OTHER_PHONE, purpose).expect(204);
+        await startCode(EMAIL, purpose).expect(204);
+        await startCode(OTHER_EMAIL, purpose).expect(204);
         await ctx.redis.flushdb();
       }
     });
@@ -556,17 +496,17 @@ describe('Auth (e2e)', () => {
     it.each(['signup', 'invite'])(
       'creates the account for %s',
       async (purpose) => {
-        const res = await verifyPhone(PHONE, purpose, purpose);
+        const res = await verifyEmail(EMAIL, purpose, purpose);
         expect(res.status).toBe(200);
         expect(await ctx.db.user.count()).toBe(1);
       },
     );
 
     it('signs in to an existing account with any purpose', async () => {
-      const first = await signInPhone(PHONE);
+      const first = await signIn();
       for (const purpose of ['signin', 'signup', 'invite']) {
         await ctx.redis.flushdb();
-        const res = await verifyPhone(PHONE, purpose);
+        const res = await verifyEmail(EMAIL, purpose);
         expect(res.status).toBe(200);
         expect(res.body.data.user.id).toBe(first.user.id);
       }
@@ -574,7 +514,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('rejects a purpose it does not know', async () => {
-      const res = await verifyPhone(PHONE, 'register');
+      const res = await verifyEmail(EMAIL, 'register');
       expect(res.status).toBe(422);
       expect(res.body.field).toBe('purpose');
       expect(await ctx.db.user.count()).toBe(0);
@@ -620,27 +560,222 @@ describe('Auth (e2e)', () => {
       },
     );
 
-    it('still names the way in when the email already has an account', async () => {
+    it('links a proven email to its account, even on a plain sign-in', async () => {
       const claims = { email: 'ada@example.com', email_verified: true };
-      await oauth('google', { sub: 'g-ada', ...claims }, 'signup').then((r) =>
-        expect(r.status).toBe(200),
+      const created = await oauth(
+        'google',
+        { sub: 'g-ada', ...claims },
+        'signup',
       );
+      expect(created.status).toBe(200);
       const res = await oauth('apple', { sub: 'a-ada', ...claims }, 'signin');
-      expect(res.status).toBe(409);
-      expect(res.body.code).toBe('ACCOUNT_EXISTS');
+      expect(res.status).toBe(200);
+      expect(res.body.data.user.id).toBe(created.body.data.user.id);
       expect(await ctx.db.user.count()).toBe(1);
+      expect(await ctx.db.authIdentity.count()).toBe(2);
     });
 
     it('keeps suspended accounts refused whatever the purpose', async () => {
-      const first = await signInPhone(PHONE);
+      const first = await signIn();
       await ctx.db.user.update({
         where: { id: first.user.id },
         data: { suspendedAt: new Date() },
       });
       await ctx.redis.flushdb();
-      const res = await verifyPhone(PHONE, 'signup');
+      const res = await verifyEmail(EMAIL, 'signup');
       expect(res.status).toBe(403);
       expect(res.body.code).toBe('ACCOUNT_SUSPENDED');
+    });
+  });
+
+  describe('email codes', () => {
+    const start = startCode;
+    const verify = (email: string, code: string, extra = {}) =>
+      ctx
+        .http()
+        .post('/api/v1/auth/email/verify')
+        .send({ email, code, ...SIGN_UP, ...extra });
+    const signInEmail = signIn;
+
+    const google = async (claims: Record<string, unknown>) =>
+      ctx
+        .http()
+        .post('/api/v1/auth/google')
+        .send({
+          idToken: await googleToken({ email_verified: true, ...claims }),
+          ...SIGN_UP,
+        });
+
+    it('creates one account, with the address normalised', async () => {
+      await start('  Tolu@Example.com ').expect(204);
+      const first = await verify(EMAIL, lastCode(EMAIL), { name: 'Tolu' });
+      expect(first.status).toBe(200);
+      expect(first.body.data.user).toMatchObject({
+        email: EMAIL,
+        name: 'Tolu',
+        phone: null,
+      });
+      const again = await signInEmail();
+      expect(again.user.id).toBe(first.body.data.user.id);
+      expect(await ctx.db.user.count()).toBe(1);
+      expect(notices()).toHaveLength(0);
+
+      const list = await ctx
+        .http()
+        .get('/api/v1/me/identities')
+        .set(bearer(again.access))
+        .expect(200);
+      expect(list.body.data).toMatchObject([
+        { provider: 'email', email: EMAIL },
+      ]);
+    });
+
+    it('keeps the code out of the database', async () => {
+      await start(EMAIL).expect(204);
+      const challenge = await ctx.db.otpChallenge.findFirstOrThrow();
+      expect(challenge).toMatchObject({ kind: 'email', target: EMAIL });
+      expect(challenge.codeHash).not.toContain(lastCode(EMAIL));
+    });
+
+    it('refuses a wrong code, and a used one', async () => {
+      await start(EMAIL).expect(204);
+      const code = lastCode(EMAIL);
+      const wrong = code === '000000' ? '000001' : '000000';
+      expect((await verify(EMAIL, wrong)).body.code).toBe('INVALID_CODE');
+      expect((await verify(EMAIL, code)).status).toBe(200);
+      expect((await verify(EMAIL, code)).body.code).toBe('INVALID_CODE');
+    });
+
+    it('asks for a real address', async () => {
+      const res = await start('tolu').expect(422);
+      expect(res.body).toMatchObject({
+        field: 'email',
+        message: 'Enter your email, like name@example.com.',
+      });
+    });
+
+    it("doesn't start an account on a plain sign-in", async () => {
+      await start(EMAIL).expect(204);
+      const res = await verify(EMAIL, lastCode(EMAIL), { purpose: 'signin' });
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('NO_ACCOUNT');
+      expect(await ctx.db.user.count()).toBe(0);
+    });
+
+    it('says when the code could not be sent', async () => {
+      vi.spyOn(ctx.app.get(EmailService), 'send').mockRejectedValueOnce(
+        new Error('down'),
+      );
+      const res = await start(EMAIL).expect(503);
+      expect(res.body.code).toBe('CODE_NOT_SENT');
+      expect(await ctx.db.otpChallenge.count()).toBe(0);
+    });
+
+    it('links to a Google account with that email and says so', async () => {
+      const first = await google({ email: EMAIL });
+      expect(first.status).toBe(200);
+      const linked = await signInEmail(EMAIL, { purpose: 'signin' });
+      expect(linked.user.id).toBe(first.body.data.user.id);
+      expect(notices()).toMatchObject([
+        { to: EMAIL, subject: 'Email sign-in was added to your Ona account' },
+      ]);
+    });
+
+    it.each([
+      ['a Gmail address', 'tolu@gmail.com', {}],
+      ['a Workspace address', 'tolu@studio.ng', { hd: 'studio.ng' }],
+    ])('links Google to an email account for %s', async (_, email, claims) => {
+      const first = await signInEmail(email);
+      const res = await google({ email, ...claims });
+      expect(res.status).toBe(200);
+      expect(res.body.data.user.id).toBe(first.user.id);
+      expect(notices()).toMatchObject([
+        { to: email, subject: 'Google was added to your Ona account' },
+      ]);
+    });
+
+    it("won't link Google on an address Google doesn't run", async () => {
+      await signInEmail();
+      const res = await google({ email: EMAIL });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('ACCOUNT_EXISTS');
+      expect(await ctx.db.authIdentity.count()).toBe(1);
+    });
+
+    it("won't link to a suspended account", async () => {
+      const first = await signInEmail('tolu@gmail.com');
+      await ctx.db.user.update({
+        where: { id: first.user.id },
+        data: { suspendedAt: new Date() },
+      });
+      const res = await google({ email: 'tolu@gmail.com' });
+      expect(res.body.code).toBe('ACCOUNT_SUSPENDED');
+      expect(await ctx.db.authIdentity.count()).toBe(1);
+    });
+
+    it('needs sign-in to ask for a change-email code', async () => {
+      await start(EMAIL, 'change-email').expect(401);
+    });
+
+    it('changes the email with a code, and tells the old address', async () => {
+      const { access, user } = await signInEmail();
+      const next = 'new@example.com';
+      await start(next, 'change-email', access).expect(204);
+      const res = await ctx
+        .http()
+        .patch('/api/v1/me')
+        .set(bearer(access))
+        .send({ email: next, code: lastCode(next) })
+        .expect(200);
+      expect(res.body.data.email).toBe(next);
+      expect(notices()).toMatchObject([
+        { to: EMAIL, subject: 'Your Ona sign-in email was changed' },
+      ]);
+
+      expect((await signInEmail(next)).user.id).toBe(user.id);
+      // The old address no longer leads here.
+      expect((await signInEmail(EMAIL)).user.id).not.toBe(user.id);
+    });
+
+    it("won't take a sign-in code to change the email", async () => {
+      const { access } = await signInEmail();
+      await start('new@example.com').expect(204);
+      const res = await ctx
+        .http()
+        .patch('/api/v1/me')
+        .set(bearer(access))
+        .send({ email: 'new@example.com', code: lastCode('new@example.com') });
+      expect(res.body.code).toBe('INVALID_CODE');
+    });
+
+    it("won't move to an address on another account", async () => {
+      await signInEmail('marco@example.com');
+      const { access } = await signInEmail();
+      await start('marco@example.com', 'change-email', access).expect(204);
+      const res = await ctx
+        .http()
+        .patch('/api/v1/me')
+        .set(bearer(access))
+        .send({
+          email: 'marco@example.com',
+          code: lastCode('marco@example.com'),
+        });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('IDENTITY_TAKEN');
+    });
+
+    it('connects an email to an account without one', async () => {
+      const { access } = await signInBare();
+      await start(EMAIL, 'change-email', access).expect(204);
+      await ctx
+        .http()
+        .post('/api/v1/me/identities/email')
+        .set(bearer(access))
+        .send({ email: EMAIL, code: lastCode(EMAIL) })
+        .expect(201);
+      const me = await ctx.db.user.findFirstOrThrow();
+      expect(me.email).toBe(EMAIL);
+      expect((await signInEmail()).user.id).toBe(me.id);
     });
   });
 
@@ -730,7 +865,7 @@ describe('Auth (e2e)', () => {
         expect(res.body).toMatchObject({
           code: 'ACCOUNT_EXISTS',
           message:
-            'This email already has an Ona account. Sign in with Apple, then connect Google in your account settings.',
+            'This email already has an Ona account. Sign in with a code sent to it, then connect Google in your account settings.',
         });
         expect(await ctx.db.user.count()).toBe(1);
         expect(await ctx.db.authIdentity.count()).toBe(1);
@@ -865,7 +1000,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('accepts a valid token', async () => {
-      const { access, user } = await signInPhone();
+      const { access, user } = await signIn();
       const res = await ctx
         .http()
         .get('/api/v1/me')
@@ -875,7 +1010,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('exposes only the allowed user fields', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       const res = await ctx
         .http()
         .get('/api/v1/me')
@@ -894,7 +1029,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('rejects a token signed with another secret', async () => {
-      const { user } = await signInPhone();
+      const { user } = await signIn();
       const forged = await new SignJWT({ sub: user.id, sid: user.id })
         .setProtectedHeader({ alg: 'HS256' })
         .setIssuer(Constants.JWT_ISSUER)
@@ -904,7 +1039,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('rejects an unsigned token', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       const [, payload] = access.split('.');
       const header = Buffer.from('{"alg":"none"}').toString('base64url');
       await ctx
@@ -915,7 +1050,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('rejects an expired token', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       const { sub, sid } = ctx.app.get(JwtService).decode<{
         sub: string;
         sid: string;
@@ -929,7 +1064,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('rejects a token with a right signature but the wrong issuer', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       const { sub, sid } = ctx.app.get(JwtService).decode<{
         sub: string;
         sid: string;
@@ -943,7 +1078,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('stops working immediately after logout', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       await ctx
         .http()
         .post('/api/v1/auth/logout')
@@ -953,8 +1088,8 @@ describe('Auth (e2e)', () => {
     });
 
     it("rejects every device's token once the account is deleted", async () => {
-      const phone = await signInPhone();
-      const tablet = await signInPhone();
+      const phone = await signIn();
+      const tablet = await signIn();
       await ctx
         .http()
         .delete('/api/v1/me')
@@ -965,7 +1100,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('stops a refresh-replayed session at once, not at token expiry', async () => {
-      const { access, refresh } = await signInPhone();
+      const { access, refresh } = await signIn();
       await ctx
         .http()
         .post('/api/v1/auth/refresh')
@@ -983,7 +1118,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('needs no database lookup to authenticate', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       const findFirst = vi.spyOn(ctx.db.session, 'findFirst');
       const findUnique = vi.spyOn(ctx.db.session, 'findUnique');
       await ctx.http().get('/api/v1/me').set(bearer(access)).expect(200);
@@ -992,7 +1127,7 @@ describe('Auth (e2e)', () => {
     });
 
     it("lets nobody in when Redis can't answer", async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       vi.spyOn(ctx.redis, 'exists').mockRejectedValueOnce(new Error('down'));
       const res = await ctx.http().get('/api/v1/me').set(bearer(access));
       expect(res.status).toBe(503);
@@ -1000,7 +1135,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('carries only id, session and role in the token', async () => {
-      const { access, user } = await signInPhone();
+      const { access, user } = await signIn();
       const claims = JSON.parse(
         Buffer.from(access.split('.')[1], 'base64url').toString(),
       ) as Record<string, unknown>;
@@ -1011,7 +1146,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('keeps admin routes from ordinary users', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       const res = await ctx
         .http()
         .get('/api/v1/probe-admin')
@@ -1025,7 +1160,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('carries a role change at the next refresh, but never lets an app session into admin routes', async () => {
-      const { access, refresh, user } = await signInPhone();
+      const { access, refresh, user } = await signIn();
       await ctx.db.user.update({
         where: { id: user.id },
         data: { role: 'ADMIN' },
@@ -1058,7 +1193,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('never lets a client set its own role', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       await ctx
         .http()
         .patch('/api/v1/me')
@@ -1085,7 +1220,7 @@ describe('Auth (e2e)', () => {
       });
 
     it('rotates, and the new pair works', async () => {
-      const first = await signInPhone();
+      const first = await signIn();
       const res = await refresh(first.refresh).expect(200);
       expect(res.body.data.refresh).not.toBe(first.refresh);
       await ctx
@@ -1096,21 +1231,21 @@ describe('Auth (e2e)', () => {
     });
 
     it('stores only a hash', async () => {
-      const { refresh: token } = await signInPhone();
+      const { refresh: token } = await signIn();
       const session = await ctx.db.session.findFirstOrThrow();
       const [, secret] = token.split('.');
       expect(session.refreshTokenHash).not.toContain(secret);
     });
 
     it('lets a client retry if it lost the response', async () => {
-      const { refresh: original } = await signInPhone();
+      const { refresh: original } = await signIn();
       await refresh(original).expect(200);
       const retry = await refresh(original).expect(200);
       await refresh(retry.body.data.refresh).expect(200);
     });
 
     it('revokes the session when an old token is replayed later', async () => {
-      const { refresh: stolen, access } = await signInPhone();
+      const { refresh: stolen, access } = await signIn();
       const rotated = await refresh(stolen).expect(200);
       await expireGrace();
 
@@ -1121,7 +1256,7 @@ describe('Auth (e2e)', () => {
     });
 
     it("can't extend the grace window by retrying", async () => {
-      const { refresh: stolen } = await signInPhone();
+      const { refresh: stolen } = await signIn();
       await refresh(stolen).expect(200);
       const before = await ctx.db.session.findFirstOrThrow();
       await refresh(stolen).expect(200);
@@ -1130,8 +1265,8 @@ describe('Auth (e2e)', () => {
     });
 
     it('rejects a token for a session it does not belong to', async () => {
-      const a = await signInPhone(PHONE);
-      const b = await signInPhone(OTHER_PHONE);
+      const a = await signIn();
+      const b = await signIn(OTHER_EMAIL);
       const [sessionA] = a.refresh.split('.');
       const [, secretB] = b.refresh.split('.');
       await refresh(`${sessionA}.${secretB}`).expect(401);
@@ -1149,7 +1284,7 @@ describe('Auth (e2e)', () => {
     );
 
     it('rejects an expired session', async () => {
-      const { refresh: token } = await signInPhone();
+      const { refresh: token } = await signIn();
       await ctx.db.session.updateMany({
         data: { expiresAt: new Date(Date.now() - 1000) },
       });
@@ -1157,7 +1292,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('rejects after logout', async () => {
-      const { access, refresh: token } = await signInPhone();
+      const { access, refresh: token } = await signIn();
       await ctx
         .http()
         .post('/api/v1/auth/logout')
@@ -1167,7 +1302,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('lets only one parallel refresh of the same token rotate cleanly', async () => {
-      const { refresh: token } = await signInPhone();
+      const { refresh: token } = await signIn();
       const results = await Promise.all([refresh(token), refresh(token)]);
       expect(results.some((res) => res.status === 200)).toBe(true);
       expect(results.every((res) => [200, 401].includes(res.status))).toBe(
@@ -1179,7 +1314,7 @@ describe('Auth (e2e)', () => {
 
   describe('/me', () => {
     it('updates the name, trimmed, keeping its capitals', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       const res = await ctx
         .http()
         .patch('/api/v1/me')
@@ -1190,7 +1325,7 @@ describe('Auth (e2e)', () => {
     });
 
     it("won't take an email it can't verify", async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       await ctx
         .http()
         .patch('/api/v1/me')
@@ -1199,68 +1334,43 @@ describe('Auth (e2e)', () => {
         .expect(422);
     });
 
-    it('needs a code to change the phone', async () => {
-      const { access } = await signInPhone();
-      const res = await ctx
+    it('keeps a phone number as a contact: no code, shareable, clearable', async () => {
+      const first = await signIn();
+      const second = await signIn(OTHER_EMAIL);
+      for (const { access } of [first, second]) {
+        const res = await ctx
+          .http()
+          .patch('/api/v1/me')
+          .set(bearer(access))
+          .send({ phone: '+234 801-234-5678' })
+          .expect(200);
+        expect(res.body.data.phone).toBe(PHONE);
+      }
+      const cleared = await ctx
         .http()
         .patch('/api/v1/me')
-        .set(bearer(access))
-        .send({ phone: OTHER_PHONE })
-        .expect(422);
-      expect(res.body.field).toBe('code');
-    });
-
-    it('changes the phone with a code, including how you sign in', async () => {
-      const { access, user } = await signInPhone();
-      await startCode(OTHER_PHONE, 'change-phone', access).expect(204);
-      await ctx
-        .http()
-        .patch('/api/v1/me')
-        .set(bearer(access))
-        .send({
-          phone: OTHER_PHONE,
-          code: ctx.messaging.lastCode(OTHER_PHONE),
-        })
+        .set(bearer(first.access))
+        .send({ phone: null })
         .expect(200);
-
-      const next = await signInPhone(OTHER_PHONE);
-      expect(next.user.id).toBe(user.id);
+      expect(cleared.body.data.phone).toBeNull();
+      expect(await ctx.db.authIdentity.count()).toBe(2);
     });
 
-    it("won't accept a sign-in code as a change-phone code", async () => {
-      const { access } = await signInPhone();
-      await startCode(OTHER_PHONE).expect(204);
-      await ctx
-        .http()
-        .patch('/api/v1/me')
-        .set(bearer(access))
-        .send({
-          phone: OTHER_PHONE,
-          code: ctx.messaging.lastCode(OTHER_PHONE),
-        })
-        .expect(401);
-    });
-
-    it("won't move to a number another account signs in with", async () => {
-      await signInPhone(OTHER_PHONE);
-      const { access } = await signInPhone();
-      await startCode(OTHER_PHONE, 'change-phone', access).expect(204);
+    it('asks for a country code', async () => {
+      const { access } = await signIn();
       const res = await ctx
         .http()
         .patch('/api/v1/me')
         .set(bearer(access))
-        .send({
-          phone: OTHER_PHONE,
-          code: ctx.messaging.lastCode(OTHER_PHONE),
-        })
-        .expect(409);
-      expect(res.body.code).toBe('IDENTITY_TAKEN');
+        .send({ phone: '08012345678' })
+        .expect(422);
+      expect(res.body).toMatchObject({ field: 'phone' });
     });
   });
 
   describe('deleting an account', () => {
     it('needs the typed confirmation', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       const res = await ctx
         .http()
         .delete('/api/v1/me')
@@ -1282,7 +1392,7 @@ describe('Auth (e2e)', () => {
     const purge = () => ctx.app.get(UsersService).purgeDeletedAccounts();
 
     it('signs out everywhere but keeps details for the grace period', async () => {
-      const { access, refresh, user } = await signInPhone();
+      const { access, refresh, user } = await signIn();
       await deleteMe(access);
 
       await ctx.http().get('/api/v1/me').set(bearer(access)).expect(401);
@@ -1295,17 +1405,17 @@ describe('Auth (e2e)', () => {
       const row = await ctx.db.user.findUniqueOrThrow({
         where: { id: user.id },
       });
-      expect(row).toMatchObject({ phone: PHONE, purgedAt: null });
+      expect(row).toMatchObject({ email: EMAIL, purgedAt: null });
       expect(row.deletedAt).not.toBeNull();
       expect(await ctx.db.authIdentity.count()).toBe(1);
     });
 
     it("doesn't restore on sign-in: it waits for Restore, until when it's wiped", async () => {
-      const first = await signInPhone();
+      const first = await signIn();
       expect(first.pendingDeletion).toBeNull();
       await deleteMe(first.access);
 
-      const again = await signInPhone();
+      const again = await signIn();
       expect(again.user.id).toBe(first.user.id);
       const purgeAt = new Date(again.pendingDeletion!.purgeAt).getTime();
       const row = await ctx.db.user.findUniqueOrThrow({
@@ -1347,9 +1457,9 @@ describe('Auth (e2e)', () => {
     });
 
     it('restores on purpose, and returns a normal session', async () => {
-      const first = await signInPhone();
+      const first = await signIn();
       await deleteMe(first.access);
-      const pending = await signInPhone();
+      const pending = await signIn();
 
       const res = await ctx
         .http()
@@ -1385,9 +1495,9 @@ describe('Auth (e2e)', () => {
     });
 
     it('can sign out instead of restoring, and stays deleted', async () => {
-      const first = await signInPhone();
+      const first = await signIn();
       await deleteMe(first.access);
-      const pending = await signInPhone();
+      const pending = await signIn();
       await ctx
         .http()
         .post('/api/v1/auth/logout')
@@ -1405,7 +1515,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('purges details and sign-in methods after the grace period', async () => {
-      const { access, user } = await signInPhone();
+      const { access, user } = await signIn();
       await deleteMe(access);
       await ctx.db.user.update({
         where: { id: user.id },
@@ -1420,14 +1530,14 @@ describe('Auth (e2e)', () => {
       expect(row.purgedAt).not.toBeNull();
       expect(await ctx.db.authIdentity.count()).toBe(0);
 
-      // The number is free again, for a brand new account.
-      const fresh = await signInPhone();
+      // The address is free again, for a brand new account.
+      const fresh = await signIn();
       expect(fresh.user.id).not.toBe(user.id);
       expect(fresh.pendingDeletion).toBeNull();
     });
 
     it('leaves accounts still inside the grace period', async () => {
-      const { access, user } = await signInPhone();
+      const { access, user } = await signIn();
       await deleteMe(access);
       await ctx.db.user.update({
         where: { id: user.id },
@@ -1437,12 +1547,12 @@ describe('Auth (e2e)', () => {
     });
 
     it('never purges an account that was restored', async () => {
-      const first = await signInPhone();
+      const first = await signIn();
       await ctx.db.user.update({
         where: { id: first.user.id },
         data: { deletedAt: daysAgo(40) },
       });
-      const pending = await signInPhone();
+      const pending = await signIn();
       await ctx
         .http()
         .post('/api/v1/me/restore')
@@ -1462,7 +1572,7 @@ describe('Auth (e2e)', () => {
       return res.body.data as Array<{
         id: string;
         provider: string;
-        phone?: string;
+        email?: string;
       }>;
     };
 
@@ -1474,20 +1584,20 @@ describe('Auth (e2e)', () => {
         .send({ identityToken: await appleToken({ sub }) });
 
     it('lists methods, hiding opaque subjects', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       await connectApple(access);
       const identities = await list(access);
       expect(
         identities
           .map(({ provider }) => provider)
           .sort((a, b) => a.localeCompare(b)),
-      ).toEqual(['apple', 'phone']);
-      expect(identities.find((i) => i.provider === 'phone')?.phone).toBe(PHONE);
+      ).toEqual(['apple', 'email']);
+      expect(identities.find((i) => i.provider === 'email')?.email).toBe(EMAIL);
       expect(JSON.stringify(identities)).not.toContain('apple-user-1');
     });
 
     it('connects Apple so it then signs in to the same account', async () => {
-      const { access, user } = await signInPhone();
+      const { access, user } = await signIn();
       await (
         await connectApple(access)
       ).body;
@@ -1500,7 +1610,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('fills an empty email from a connected provider', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signInBare();
       await ctx
         .http()
         .post('/api/v1/me/identities/google')
@@ -1528,7 +1638,7 @@ describe('Auth (e2e)', () => {
         .send({ identityToken: await appleToken(email), ...SIGN_UP })
         .expect(200);
 
-      const { access } = await signInPhone();
+      const { access } = await signInBare();
       await ctx
         .http()
         .post('/api/v1/me/identities/google')
@@ -1543,51 +1653,13 @@ describe('Auth (e2e)', () => {
       expect(me.body.data.email).toBeNull();
     });
 
-    it('fills an empty profile phone when connecting one', async () => {
-      const apple = await ctx
-        .http()
-        .post('/api/v1/auth/apple')
-        .send({ identityToken: await appleToken(), ...SIGN_UP });
-      const { access } = apple.body.data;
-      await startCode(PHONE, 'change-phone', access).expect(204);
+    it('has no phone to connect', async () => {
+      const { access } = await signIn();
       await ctx
         .http()
         .post('/api/v1/me/identities/phone')
         .set(bearer(access))
-        .send({ phone: PHONE, code: ctx.messaging.lastCode(PHONE) })
-        .expect(201);
-      const me = await ctx
-        .http()
-        .get('/api/v1/me')
-        .set(bearer(access))
-        .expect(200);
-      expect(me.body.data.phone).toBe(PHONE);
-    });
-
-    it('connects a phone with a code', async () => {
-      const apple = await ctx
-        .http()
-        .post('/api/v1/auth/apple')
-        .send({ identityToken: await appleToken(), ...SIGN_UP });
-      const { access } = apple.body.data;
-
-      await startCode(PHONE, 'change-phone', access).expect(204);
-      await ctx
-        .http()
-        .post('/api/v1/me/identities/phone')
-        .set(bearer(access))
-        .send({ phone: PHONE, code: ctx.messaging.lastCode(PHONE) })
-        .expect(201);
-      expect(await list(access)).toHaveLength(2);
-    });
-
-    it("won't connect a phone without its code", async () => {
-      const { access } = await signInPhone();
-      await ctx
-        .http()
-        .post('/api/v1/me/identities/phone')
-        .set(bearer(access))
-        .send({ phone: OTHER_PHONE })
+        .send({ phone: PHONE, code: '123456' })
         .expect(422);
     });
 
@@ -1597,14 +1669,14 @@ describe('Auth (e2e)', () => {
         .post('/api/v1/auth/apple')
         .send({ identityToken: await appleToken(), ...SIGN_UP })
         .expect(200);
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       const res = await connectApple(access);
       expect(res.status).toBe(409);
       expect(res.body.code).toBe('IDENTITY_TAKEN');
     });
 
     it('rejects a bad token when connecting', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       await ctx
         .http()
         .post('/api/v1/me/identities/apple')
@@ -1614,7 +1686,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('rejects an unknown provider', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       await ctx
         .http()
         .post('/api/v1/me/identities/facebook')
@@ -1627,7 +1699,7 @@ describe('Auth (e2e)', () => {
     // out in users.controller.ts): a connected method is locked to the account.
     // The logic stays in UsersService, so it's tested there, ready to switch back on.
     it('has no way to remove a connected method over the API, and it stays locked to the account', async () => {
-      const mine = await signInPhone();
+      const mine = await signIn();
       await connectApple(mine.access);
       const identities = await list(mine.access);
       expect(identities).toHaveLength(2);
@@ -1641,7 +1713,7 @@ describe('Auth (e2e)', () => {
       expect(await list(mine.access)).toHaveLength(2);
 
       // Nobody else can take it, and it still signs in to this account.
-      const other = await signInPhone(OTHER_PHONE);
+      const other = await signIn(OTHER_EMAIL);
       const taken = await connectApple(other.access);
       expect(taken.status).toBe(409);
       expect(taken.body.code).toBe('IDENTITY_TAKEN');
@@ -1657,7 +1729,7 @@ describe('Auth (e2e)', () => {
       const users = () => ctx.app.get(UsersService);
 
       it("can't remove the last one", async () => {
-        const { access, user } = await signInPhone();
+        const { access, user } = await signIn();
         const [only] = await list(access);
         await expect(
           users().removeIdentity(user.id, only.id),
@@ -1665,7 +1737,7 @@ describe('Auth (e2e)', () => {
       });
 
       it('removes one when another remains', async () => {
-        const { access, user } = await signInPhone();
+        const { access, user } = await signIn();
         await connectApple(access);
         const apple = (await list(access)).find((i) => i.provider === 'apple');
         await users().removeIdentity(user.id, apple?.id as string);
@@ -1675,7 +1747,7 @@ describe('Auth (e2e)', () => {
       it('always keeps one method through parallel removals', async () => {
         for (let round = 0; round < 8; round++) {
           await clearDatabase(ctx.db, ctx.redis);
-          const { access, user } = await signInPhone(`+23480200000${round}0`);
+          const { access, user } = await signIn(`round${round}@example.com`);
           await ctx.db.authIdentity.createMany({
             data: ['a', 'b', 'c', 'd'].map((subject) => ({
               userId: user.id,
@@ -1700,8 +1772,8 @@ describe('Auth (e2e)', () => {
       });
 
       it("can't touch another user's identity", async () => {
-        const victim = await signInPhone(OTHER_PHONE);
-        const { access, user } = await signInPhone();
+        const victim = await signIn(OTHER_EMAIL);
+        const { access, user } = await signIn();
         await connectApple(access);
         const [theirs] = await list(victim.access);
         await expect(
@@ -1723,8 +1795,8 @@ describe('Auth (e2e)', () => {
     };
 
     it('lists devices, marks this one, and hides token hashes', async () => {
-      const first = await signInPhone();
-      await signInPhone();
+      const first = await signIn();
+      await signIn();
       const sessions = await list(first.access);
       expect(sessions).toHaveLength(2);
       expect(sessions.filter((s) => s.current)).toHaveLength(1);
@@ -1733,8 +1805,8 @@ describe('Auth (e2e)', () => {
     });
 
     it('signs out another device at once', async () => {
-      const phone = await signInPhone();
-      const tablet = await signInPhone();
+      const phone = await signIn();
+      const tablet = await signIn();
       const other = (await list(phone.access)).find((s) => !s.current);
 
       await ctx
@@ -1748,8 +1820,8 @@ describe('Auth (e2e)', () => {
     });
 
     it("can't sign out another user's device", async () => {
-      const victim = await signInPhone(OTHER_PHONE);
-      const { access } = await signInPhone();
+      const victim = await signIn(OTHER_EMAIL);
+      const { access } = await signIn();
       const [theirs] = await list(victim.access);
       await ctx
         .http()
@@ -1760,7 +1832,7 @@ describe('Auth (e2e)', () => {
     });
 
     it('rejects a malformed id', async () => {
-      const { access } = await signInPhone();
+      const { access } = await signIn();
       await ctx
         .http()
         .delete('/api/v1/me/sessions/not-a-uuid')
@@ -1770,14 +1842,14 @@ describe('Auth (e2e)', () => {
   });
 
   describe('rate limits', () => {
-    it('limits code guesses per IP across numbers', async () => {
+    it('limits code guesses per IP across addresses', async () => {
       const statuses: number[] = [];
       for (let i = 0; i < 11; i++) {
         const res = await ctx
           .http()
-          .post('/api/v1/auth/phone/verify')
+          .post('/api/v1/auth/email/verify')
           .send({
-            phone: PHONE,
+            email: EMAIL,
             code: '000000',
             ...SIGN_UP,
           });
@@ -1793,9 +1865,9 @@ describe('Auth (e2e)', () => {
         const guess = (app: TestContext) =>
           app
             .http()
-            .post('/api/v1/auth/phone/verify')
+            .post('/api/v1/auth/email/verify')
             .send({
-              phone: PHONE,
+              email: EMAIL,
               code: '000000',
               ...SIGN_UP,
             });
@@ -1812,11 +1884,11 @@ describe('Auth (e2e)', () => {
       vi.spyOn(ctx.redis, 'eval').mockRejectedValueOnce(new Error('down'));
       const res = await ctx
         .http()
-        .post('/api/v1/auth/phone/start')
-        .send({ phone: PHONE, purpose: 'signin' });
+        .post('/api/v1/auth/email/start')
+        .send({ email: EMAIL, purpose: 'signin' });
       expect(res.status).toBe(503);
       expect(res.body.code).toBe('SERVICE_UNAVAILABLE');
-      expect(ctx.messaging.sent).toHaveLength(0);
+      expect(codes()).toHaveLength(0);
     });
 
     it('answers in the usual error shape', async () => {
@@ -1824,9 +1896,9 @@ describe('Auth (e2e)', () => {
       for (let i = 0; i < 11; i++) {
         last = await ctx
           .http()
-          .post('/api/v1/auth/phone/verify')
+          .post('/api/v1/auth/email/verify')
           .send({
-            phone: PHONE,
+            email: EMAIL,
             code: '000000',
             ...SIGN_UP,
           });

@@ -3,7 +3,7 @@ import {
   clearDatabase,
   createTestApp,
   signInAsAdmin,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -340,7 +340,7 @@ describe('Notices, maintenance and app versions (e2e)', () => {
     });
 
     it('is only for platform admins', async () => {
-      const user = await signInWithPhone(ctx, USER_PHONE);
+      const user = await signInAs(ctx, USER_PHONE);
       await ctx.http().get('/api/v1/admin/notices').set(user.auth).expect(403);
       await ctx.http().get('/api/v1/admin/notices').expect(401);
       await ctx
@@ -659,7 +659,7 @@ describe('Notices, maintenance and app versions (e2e)', () => {
     });
 
     it('answers 503 MAINTENANCE on the routes the apps use, sign-in included', async () => {
-      const user = await signInWithPhone(ctx, USER_PHONE);
+      const user = await signInAs(ctx, USER_PHONE);
       await turnOn();
 
       const me = await ctx.http().get('/api/v1/me').set(user.auth).expect(503);
@@ -672,8 +672,8 @@ describe('Notices, maintenance and app versions (e2e)', () => {
       });
       const signIn = await ctx
         .http()
-        .post('/api/v1/auth/phone/start')
-        .send({ phone: USER_PHONE, purpose: 'signin' })
+        .post('/api/v1/auth/email/start')
+        .send({ email: 'someone@example.com', purpose: 'signin' })
         .expect(503);
       expect(signIn.body.code).toBe('MAINTENANCE');
       const refresh = await ctx
@@ -787,7 +787,7 @@ describe('Notices, maintenance and app versions (e2e)', () => {
     });
 
     it('is only for platform admins', async () => {
-      const user = await signInWithPhone(ctx, USER_PHONE);
+      const user = await signInAs(ctx, USER_PHONE);
       await ctx
         .http()
         .put('/api/v1/admin/maintenance')
@@ -817,7 +817,7 @@ describe('Notices, maintenance and app versions (e2e)', () => {
       };
       env.stores.iosUrl = 'https://apps.apple.com/app/ona';
       await setVersions('ios', '1.4.0', '1.2.0');
-      const user = await signInWithPhone(ctx, USER_PHONE);
+      const user = await signInAs(ctx, USER_PHONE);
 
       const old = await asApp('/api/v1/me', 'ios', '1.1.9', user).expect(426);
       expect(old.body).toMatchObject({
@@ -853,7 +853,7 @@ describe('Notices, maintenance and app versions (e2e)', () => {
 
     it('lets an old build learn it is old, and sign out', async () => {
       await setVersions('ios', '1.4.0', '1.2.0');
-      const user = await signInWithPhone(ctx, USER_PHONE);
+      const user = await signInAs(ctx, USER_PHONE);
       const seen = await asApp(
         '/api/v1/public/app-config?platform=ios&version=1.0.0',
         'ios',

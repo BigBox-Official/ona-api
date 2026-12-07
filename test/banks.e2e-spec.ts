@@ -1,7 +1,7 @@
 import {
   clearDatabase,
   createTestApp,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -19,7 +19,7 @@ describe('Banks (e2e)', () => {
     await clearDatabase(ctx.db, ctx.redis);
     ctx.banks.calls = { listBanks: 0, resolveAccount: 0 };
     ctx.banks.failing = false;
-    user = await signInWithPhone(ctx, PHONE);
+    user = await signInAs(ctx, PHONE);
   });
 
   afterEach(async () => {
@@ -224,7 +224,7 @@ describe('Banks (e2e)', () => {
       expect(res.body.code).toBe('TOO_MANY_REQUESTS');
       expect(ctx.banks.calls.resolveAccount).toBe(0);
 
-      const other = await signInWithPhone(ctx, '+2348087654321');
+      const other = await signInAs(ctx, '+2348087654321');
       await ctx
         .http()
         .post('/api/v1/banks/resolve')

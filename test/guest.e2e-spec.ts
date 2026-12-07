@@ -3,7 +3,7 @@ import { ItunesCatalogue } from '../src/domains/guest/songs/providers/itunes.cat
 import {
   clearDatabase,
   createTestApp,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -30,7 +30,7 @@ describe('Guest side (e2e)', () => {
   beforeEach(async () => {
     ctx = await createTestApp();
     await clearDatabase(ctx.db, ctx.redis);
-    owner = await signInWithPhone(ctx, OWNER_PHONE);
+    owner = await signInAs(ctx, OWNER_PHONE);
     const res = await ctx
       .http()
       .post('/api/v1/weddings')
@@ -206,7 +206,7 @@ describe('Guest side (e2e)', () => {
   const defaultCode = async () => (await openLinks())[0].code as string;
 
   const addMember = async (role: 'planner' | 'contributor', phone: string) => {
-    const helper = await signInWithPhone(ctx, phone);
+    const helper = await signInAs(ctx, phone);
     await ctx.db.weddingMember.create({
       data: { weddingId, userId: helper.userId, role, joinedAt: new Date() },
     });
@@ -1152,6 +1152,8 @@ describe('Guest side (e2e)', () => {
       });
 
       const message = ctx.messaging.editLinks.at(-1);
+      // The same link is on the confirmation, for the guest to save.
+      expect(res.body.data.editLink).toBe(message?.url);
       expect(message).toMatchObject({
         phone: GUEST_PHONE,
         guestName: 'Kemi Bello',
@@ -1186,6 +1188,39 @@ describe('Guest side (e2e)', () => {
         ctx.messaging.lastEditToken(GUEST_PHONE),
       );
       expect(record.editTokenHash).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('keeps the saved link working when no new one can be sent', async () => {
+      // Production without a messaging provider: every phone send fails.
+      vi.spyOn(ctx.messaging, 'sendEditLink').mockRejectedValue(
+        new Error('No messaging provider is configured.'),
+      );
+      const first = {
+        openLinkCode: await defaultCode(),
+        response: 'attending',
+        members: [{ name: 'Kemi Bello' }],
+        contact: { phone: GUEST_PHONE },
+      };
+      const res = await rsvp(first).expect(200);
+      expect(res.body.data.editLinkSentTo).toEqual([]);
+      const saved = new URL(res.body.data.editLink).pathname;
+
+      const again = await rsvp(first).expect(409);
+      expect(again.body.message).toBe(
+        'This number has already replied. To change that reply, use the private link from when it was sent, or ask Tolu & Marco for help.',
+      );
+      expect(again.body).not.toHaveProperty('sentTo');
+      // Never handed to whoever typed the number.
+      expect(JSON.stringify(again.body)).not.toContain('/r/');
+      await page(saved).expect(200);
+
+      // Not repeated when the reply is changed through that link.
+      const changed = await rsvp({
+        editToken: saved.split('/').at(-1),
+        response: 'declined',
+        members: [{ name: 'Kemi Bello' }],
+      }).expect(200);
+      expect(changed.body.data).not.toHaveProperty('editLink');
     });
 
     it('sends a fresh edit link instead of a second party when the same guest replies again', async () => {
@@ -1244,7 +1279,8 @@ describe('Guest side (e2e)', () => {
       const sent = ctx.messaging.editLinks.length;
       const limited = await rsvp(byPhone).expect(409);
       expect(limited.body).toMatchObject({
-        message: `This number has already replied. Use the link we sent to the number ending ${GUEST_PHONE.slice(-4)} to change that reply, or ask for a new one later.`,
+        message:
+          'This number has already replied. To change that reply, use the private link from when it was sent, or ask Tolu & Marco for help.',
         retryAfter: expect.any(Number),
       });
       expect(limited.body.retryAfter).toBeGreaterThan(3500);
@@ -1730,7 +1766,7 @@ describe('Guest side (e2e)', () => {
     it('is for the couple and their planner only', async () => {
       const planner = await addMember('planner', PLANNER_PHONE);
       const contributor = await addMember('contributor', CONTRIBUTOR_PHONE);
-      const stranger = await signInWithPhone(ctx, STRANGER_PHONE);
+      const stranger = await signInAs(ctx, STRANGER_PHONE);
       const [main] = await openLinks();
 
       await ctx

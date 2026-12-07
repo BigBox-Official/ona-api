@@ -1,8 +1,9 @@
 import {
+  appSignIn,
   clearDatabase,
   createTestApp,
   signInAsAdmin as signInAdmin,
-  signInWithPhone,
+  signInAs,
   type SignedIn,
   type TestContext,
 } from './support/test-app';
@@ -44,7 +45,7 @@ describe('Platform admin (e2e)', () => {
     ctx = await createTestApp();
     await clearDatabase(ctx.db, ctx.redis);
     admin = await signInAsAdmin(ADMIN_PHONE);
-    owner = await signInWithPhone(ctx, OWNER_PHONE);
+    owner = await signInAs(ctx, OWNER_PHONE);
     const res = await ctx
       .http()
       .post('/api/v1/weddings')
@@ -204,7 +205,7 @@ describe('Platform admin (e2e)', () => {
 
   describe('users', () => {
     it('lists and searches accounts, newest first, a page at a time', async () => {
-      const user = await signInWithPhone(ctx, USER_PHONE);
+      const user = await signInAs(ctx, USER_PHONE);
       const page1 = await get('/users?limit=2').expect(200);
       expect(page1.body.pagination).toMatchObject({
         total: 3,
@@ -239,7 +240,7 @@ describe('Platform admin (e2e)', () => {
       expect(user).toMatchObject({
         phone: OWNER_PHONE,
         status: 'active',
-        providers: ['phone'],
+        providers: ['apple'],
         weddings: 1,
       });
       expect(user.sessions).toHaveLength(1);
@@ -256,7 +257,7 @@ describe('Platform admin (e2e)', () => {
     });
 
     it('suspends an account: signed out everywhere, sign-in refused, until lifted', async () => {
-      const user = await signInWithPhone(ctx, USER_PHONE);
+      const user = await signInAs(ctx, USER_PHONE);
       await ctx.http().get('/api/v1/me').set(user.auth).expect(200);
       // A reason other admins can act on, not a word.
       const short = await ctx
@@ -280,21 +281,8 @@ describe('Platform admin (e2e)', () => {
       });
       await ctx.http().get('/api/v1/me').set(user.auth).expect(401);
 
-      await ctx
-        .http()
-        .post('/api/v1/auth/phone/start')
-        .send({ phone: USER_PHONE, purpose: 'signin' })
-        .expect(204);
-      const refused = await ctx
-        .http()
-        .post('/api/v1/auth/phone/verify')
-        .send({
-          phone: USER_PHONE,
-          code: ctx.messaging.lastCode(USER_PHONE),
-          purpose: 'signin',
-          platform: 'ios',
-        })
-        .expect(403);
+      const refused = await appSignIn(ctx, USER_PHONE, 'signin');
+      expect(refused.status).toBe(403);
       expect(refused.body.code).toBe('ACCOUNT_SUSPENDED');
 
       const [log] = await adminLogs('user.suspended');
@@ -308,7 +296,7 @@ describe('Platform admin (e2e)', () => {
         .delete(`/api/v1/admin/users/${user.userId}/suspend`)
         .set(admin.auth)
         .expect(200);
-      await signInWithPhone(ctx, USER_PHONE);
+      await signInAs(ctx, USER_PHONE);
     });
 
     it('won’t suspend or delete another admin until they’re demoted', async () => {
@@ -329,7 +317,11 @@ describe('Platform admin (e2e)', () => {
     });
 
     it('promotes an active account with a temporary password, never through an app sign-in', async () => {
-      const user = await signInWithPhone(ctx, USER_PHONE);
+      const user = await signInAs(ctx, USER_PHONE);
+      await ctx.db.user.update({
+        where: { id: user.userId },
+        data: { email: 'new-admin@example.com' },
+      });
       const res = await ctx
         .http()
         .patch(`/api/v1/admin/users/${user.userId}/role`)
@@ -346,7 +338,7 @@ describe('Platform admin (e2e)', () => {
         twoStep: { state: 'pending' },
       });
       // Their phone sign-in, even fresh, says ADMIN but isn't an Ona Admin session.
-      const again = await signInWithPhone(ctx, USER_PHONE);
+      const again = await signInAs(ctx, USER_PHONE);
       const denied = await get('/stats', again).expect(403);
       expect(denied.body.code).toBe('ADMIN_PASSWORD_SIGN_IN');
       const [log] = await adminLogs('user.role_changed');
@@ -362,7 +354,7 @@ describe('Platform admin (e2e)', () => {
     });
 
     it('signs an account out of every device', async () => {
-      const user = await signInWithPhone(ctx, USER_PHONE);
+      const user = await signInAs(ctx, USER_PHONE);
       const res = await ctx
         .http()
         .post(`/api/v1/admin/users/${user.userId}/sign-out`)

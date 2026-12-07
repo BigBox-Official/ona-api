@@ -1878,6 +1878,19 @@ textarea.input {
   font-size: 14px;
   color: var(--muted);
 }
+.done-link {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+}
+.done-link[hidden] {
+  display: none;
+}
+.done-url {
+  font-size: 13px;
+  color: var(--accent-text);
+  overflow-wrap: anywhere;
+}
 .closed-note {
   margin-top: var(--s2);
 }

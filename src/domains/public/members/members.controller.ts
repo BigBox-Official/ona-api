@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Ip,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -15,6 +16,7 @@ import { IsPublic } from '@common/decorators/api/is-public.decorator';
 import { CurrentUser } from '@common/decorators/current-user/current-user.decorator';
 import { TimeHelpers } from '@utils/functions/time-utils';
 import { InviteMemberDto } from './dto/invite-member.dto';
+import { ReinviteMemberDto } from './dto/reinvite-member.dto';
 import { InviteTokenParamsDto, JoinDto } from './dto/join.dto';
 import { UpdateMemberDto } from './dto/update-member.dto';
 import {
@@ -22,6 +24,7 @@ import {
   JoinedEntity,
   MemberEntity,
   MemberInviteEntity,
+  ReinviteEntity,
 } from './entities/member.entity';
 import { MembersService } from './members.service';
 
@@ -43,7 +46,7 @@ export class MembersController {
   @ApiDoc({
     summary: 'Invite a co-host, planner or helper',
     description:
-      'Returns the link and a message to send from your own WhatsApp. A contributor must join with the number given here.',
+      'Returns the link, a code and a message to send from your own WhatsApp. They work once, for 14 days, for whoever has them.',
     status: 201,
     type: MemberInviteEntity,
   })
@@ -58,7 +61,7 @@ export class MembersController {
   @Post('members/join')
   @Throttle({ default: { limit: 10, ttl: TimeHelpers.minuteToMs(1) } })
   @ApiDoc({
-    summary: 'Join a wedding from an invite link, once signed in',
+    summary: 'Join a wedding from an invite, once signed in',
     type: JoinedEntity,
   })
   join(@CurrentUser('id') userId: string, @Body() dto: JoinDto) {
@@ -103,7 +106,7 @@ export class MembersController {
 
   @Post('members/:id/resend')
   @ApiDoc({
-    summary: 'A fresh invite link for someone who hasn’t joined',
+    summary: 'A fresh invite link and code for someone who hasn’t joined',
     type: MemberInviteEntity,
   })
   resend(
@@ -111,6 +114,21 @@ export class MembersController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.members.resend(userId, id);
+  }
+
+  @Post('members/:id/reinvite')
+  @ApiDoc({
+    summary: 'Not them? Remove who joined and make a new invite',
+    description:
+      'Takes the account that claimed the invite off the wedding and returns a new link and code for a **new member** (use `member.id` from the answer). `guests: keep` (the default) leaves the guests that account added on the list; `remove` takes them off, with their links, and returns `removedPartyIds` (restore them to undo, within 30 days). Whoever joins next starts with none either way. Logged.',
+    type: ReinviteEntity,
+  })
+  reinvite(
+    @CurrentUser('id') userId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReinviteMemberDto,
+  ) {
+    return this.members.reinvite(userId, id, dto);
   }
 }
 
@@ -121,10 +139,24 @@ export class MembersController {
 export class HelperLandingController {
   constructor(private readonly members: MembersService) {}
 
+  @Get('code/:code')
+  @Throttle({ default: { limit: 30, ttl: TimeHelpers.minuteToMs(1) } })
+  @ApiDoc({
+    summary: 'Find an invite by the code in the message',
+    description:
+      'Returns the landing with a `token` to join with. Unknown, used and expired codes are all `404 INVITE_CODE_NOT_FOUND`; 5 wrong codes per address in 15 minutes, then `429 TOO_MANY_TRIES` with `retryAfter`.',
+    type: HelperLandingEntity,
+  })
+  byCode(@Param('code') code: string, @Ip() ip: string) {
+    return this.members.landingByCode(code.slice(0, 64), ip);
+  }
+
   @Get(':token')
   @Throttle({ default: { limit: 30, ttl: TimeHelpers.minuteToMs(1) } })
   @ApiDoc({
     summary: 'What a helper’s invite link shows',
+    description:
+      '`state` is `open`, `used` or `expired`. A link that never existed or was replaced is a 404.',
     type: HelperLandingEntity,
   })
   landing(@Param() { token }: InviteTokenParamsDto) {

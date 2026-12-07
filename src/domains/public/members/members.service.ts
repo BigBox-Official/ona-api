@@ -4,8 +4,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma, WeddingMember } from '@prisma-generated/client';
-import { liveInvitations } from '@domains/public/parties/utils/party-queries';
+import { Prisma, type WeddingMember } from '@prisma-generated/client';
+import { NotifyService } from '@shared/jobs/notify.service';
+import { RealtimeEventsService } from '@shared/realtime/realtime-events.service';
+import {
+  activityRow,
+  liveInvitations,
+} from '@domains/public/parties/utils/party-queries';
 import { WeddingPolicy } from '@domains/public/weddings/utils/wedding-policy.service';
 import {
   eventLabel,
@@ -19,21 +24,34 @@ import { randomToken } from '@utils/functions/random-token';
 import { sanitizeToClass } from '@utils/functions/serialization';
 import { validationFailed } from '@utils/functions/validation-failed';
 import type { InviteMemberDto } from './dto/invite-member.dto';
+import type { ReinviteMemberDto } from './dto/reinvite-member.dto';
 import type { UpdateMemberDto } from './dto/update-member.dto';
 import {
   HelperLandingEntity,
   JoinedEntity,
   MemberEntity,
   MemberInviteEntity,
+  ReinviteEntity,
 } from './entities/member.entity';
 import {
+  hashInviteCode,
   hashInviteToken,
+  inviteExpiryCutoff,
   inviteMessage,
+  inviteStateOf,
+  joinedAs,
+  KNOWN_INVITE,
+  maskPhone,
+  newInviteCode,
   whatsappLink,
 } from './utils/helper-invites';
+import {
+  inviteCodeNotFound,
+  InviteCodeLookups,
+} from './utils/invite-code-lookups.service';
 
 const MEMBER_INCLUDE = {
-  user: { select: { name: true } },
+  user: { select: { name: true, email: true } },
 } satisfies Prisma.WeddingMemberInclude;
 type MemberRow = Prisma.WeddingMemberGetPayload<{
   include: typeof MEMBER_INCLUDE;
@@ -57,18 +75,44 @@ const rulesForContributorsOnly = () =>
     'Guest limits and events are for helpers adding guests only.',
   );
 
-/** Live, not yet joined, and its wedding still there. */
-const OPEN_INVITE = {
-  removedAt: null,
-  joinedAt: null,
-  wedding: { deletedAt: null, suspendedAt: null },
-} satisfies Prisma.WeddingMemberWhereInput;
+const LANDING_INCLUDE = {
+  wedding: {
+    include: {
+      invitations: {
+        where: { deletedAt: null },
+        orderBy: { position: 'asc' },
+      },
+    },
+  },
+  invitedBy: { include: MEMBER_INCLUDE },
+} satisfies Prisma.WeddingMemberInclude;
+type LandingRow = Prisma.WeddingMemberGetPayload<{
+  include: typeof LANDING_INCLUDE;
+}>;
+
+/** Only the owner and co-hosts see which account claimed an invite. */
+const seesWhoJoined = (role: WeddingMember['role']) =>
+  role === 'owner' || role === 'cohost';
+
+/** Access and any invite end; the name stays for the guests they added. */
+const removal = (displayName?: string | null) => ({
+  removedAt: new Date(),
+  userId: null,
+  inviteTokenHash: null,
+  inviteCodeHash: null,
+  hiddenAt: null,
+  displayName: displayName ?? null,
+});
+
+const isUniqueViolation = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError &&
+  error.code === 'P2002';
 
 /**
- * Hosts and helpers (DESIGN §17.7, §17.7a). The couple invites by phone and
- * shares the link from their own WhatsApp; the helper joins by signing in. A
- * contributor must sign in with the number they were invited on, so a
- * forwarded link is no use to anyone else.
+ * Hosts and helpers (DESIGN §17.7, §17.7a). The couple shares a link and a code
+ * from their own WhatsApp; whoever has them can join by signing in. What keeps
+ * that safe: an invite works once, expires, and the couple sees who joined and
+ * can undo it.
  */
 @Injectable()
 export class MembersService {
@@ -76,16 +120,23 @@ export class MembersService {
     private readonly db: DatabaseService,
     private readonly policy: WeddingPolicy,
     private readonly config: CustomConfigService,
+    private readonly codes: InviteCodeLookups,
+    private readonly notify: NotifyService,
+    private readonly realtime: RealtimeEventsService,
   ) {}
 
   async list(userId: string, weddingId: string) {
-    await this.policy.wedding(userId, weddingId, 'guests', { read: true });
+    const viewer = await this.policy.wedding(userId, weddingId, 'guests', {
+      read: true,
+    });
     const members = await this.db.weddingMember.findMany({
       where: { weddingId, removedAt: null },
       include: MEMBER_INCLUDE,
       orderBy: [{ invitedAt: 'asc' }, { id: 'asc' }],
     });
-    return Promise.all(members.map((m) => this.toEntity(m, userId)));
+    return Promise.all(
+      members.map((m) => this.toEntity(m, userId, seesWhoJoined(viewer.role))),
+    );
   }
 
   async invite(userId: string, weddingId: string, dto: InviteMemberDto) {
@@ -98,12 +149,9 @@ export class MembersService {
     }
     const rules = await this.checkRules(weddingId, dto.role, dto, null);
 
+    // Only the numbers invites went to: an account's own number is unproven.
     const existing = await this.db.weddingMember.findFirst({
-      where: {
-        weddingId,
-        removedAt: null,
-        OR: [{ phone: dto.phone }, { user: { phone: dto.phone } }],
-      },
+      where: { weddingId, removedAt: null, phone: dto.phone },
       select: { id: true },
     });
     if (existing) {
@@ -114,20 +162,20 @@ export class MembersService {
       });
     }
 
-    const token = randomToken();
-    const member = await this.db.weddingMember.create({
-      data: {
-        weddingId,
-        role: dto.role,
-        displayName: dto.displayName,
-        phone: dto.phone,
-        inviteTokenHash: hashInviteToken(token),
-        invitedById: inviter.id,
-        ...rules,
-      },
-      include: MEMBER_INCLUDE,
-    });
-    return this.inviteEntity(member, token, userId);
+    return this.issueInvite(userId, (secrets) =>
+      this.db.weddingMember.create({
+        data: {
+          weddingId,
+          role: dto.role,
+          displayName: dto.displayName,
+          phone: dto.phone,
+          invitedById: inviter.id,
+          ...rules,
+          ...secrets,
+        },
+        include: MEMBER_INCLUDE,
+      }),
+    );
   }
 
   async update(userId: string, memberId: string, dto: UpdateMemberDto) {
@@ -141,7 +189,7 @@ export class MembersService {
     if (dto.phone !== undefined && member.joinedAt) {
       throw validationFailed(
         'phone',
-        "They've joined, so their number is the one they signed in with.",
+        "They've joined, so there's no invite to send to a new number.",
       );
     }
     const role = dto.role ?? member.role;
@@ -165,12 +213,21 @@ export class MembersService {
       }
     }
 
+    // A changed number usually means the first one was wrong, and that person
+    // may hold the link and code: they stop working until it's sent again.
+    const renumbered = !!dto.phone && dto.phone !== member.phone;
     const updated = await this.db.weddingMember.update({
       where: { id: member.id },
-      data: { role, displayName: dto.displayName, phone: dto.phone, ...rules },
+      data: {
+        role,
+        displayName: dto.displayName,
+        phone: dto.phone,
+        ...rules,
+        ...(renumbered && { inviteTokenHash: null, inviteCodeHash: null }),
+      },
       include: MEMBER_INCLUDE,
     });
-    return this.toEntity(updated, userId);
+    return this.toEntity(updated, userId, true);
   }
 
   /**
@@ -214,17 +271,11 @@ export class MembersService {
   private async detach(memberId: string, displayName?: string | null) {
     await this.db.weddingMember.update({
       where: { id: memberId },
-      data: {
-        removedAt: new Date(),
-        userId: null,
-        inviteTokenHash: null,
-        hiddenAt: null,
-        displayName: displayName ?? null,
-      },
+      data: removal(displayName),
     });
   }
 
-  /** A fresh link for someone who hasn't joined; the old one stops working. */
+  /** A fresh link and code for someone who hasn't joined; the old ones stop. */
   async resend(userId: string, memberId: string) {
     const { member } = await this.find(userId, memberId);
     if (member.joinedAt) {
@@ -233,45 +284,248 @@ export class MembersService {
         message: "They've already joined.",
       });
     }
-    const token = randomToken();
-    const updated = await this.db.weddingMember.update({
-      where: { id: member.id },
-      data: { inviteTokenHash: hashInviteToken(token), invitedAt: new Date() },
-      include: MEMBER_INCLUDE,
-    });
-    return this.inviteEntity(updated, token, userId);
+    return this.issueInvite(userId, (secrets) =>
+      this.db.weddingMember.update({
+        where: { id: member.id },
+        data: { ...secrets, invitedAt: new Date() },
+        include: MEMBER_INCLUDE,
+      }),
+    );
   }
 
-  /** What the invite link shows before signing in. */
-  async landing(token: string) {
-    const member = await this.db.weddingMember.findFirst({
-      where: { inviteTokenHash: hashInviteToken(token), ...OPEN_INVITE },
-      include: {
-        wedding: {
-          include: {
-            invitations: {
-              where: { deletedAt: null },
-              orderBy: { position: 'asc' },
+  /**
+   * "Not them?": takes the account that claimed an invite off the wedding and
+   * invites the same person again as a new member. The couple chooses what
+   * happens to the guests that account added: kept under the old, removed
+   * member to check, or taken off the list (soft, so it can be undone). Either
+   * way whoever joins next starts with none, so a wrong removal never hands one
+   * person's guests to another.
+   */
+  async reinvite(userId: string, memberId: string, dto: ReinviteMemberDto) {
+    const { actor, member } = await this.find(userId, memberId);
+    if (member.role === 'owner' || member.id === actor.id) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message:
+          member.role === 'owner'
+            ? "The wedding's owner can't be removed."
+            : "You can't remove yourself this way.",
+      });
+    }
+    if (!member.joinedAt) {
+      throw new ConflictException({
+        code: 'NOT_JOINED',
+        message: "They haven't joined yet. Send the invite again instead.",
+      });
+    }
+    const displayName = member.displayName ?? member.user?.name ?? null;
+    const guests = dto.guests ?? 'keep';
+    let removedPartyIds: string[] = [];
+    const issued = await this.issueInvite(userId, (secrets) =>
+      this.db.$transaction(async (tx) => {
+        // Conditional, so two taps can't make two new invites.
+        const removed = await tx.weddingMember.updateMany({
+          where: { id: member.id, removedAt: null },
+          data: removal(displayName),
+        });
+        if (removed.count !== 1) throw memberNotFound();
+
+        // After the removal, which waits for any add still in flight.
+        const parties =
+          guests === 'remove'
+            ? await tx.party.findMany({
+                where: { addedByMemberId: member.id, deletedAt: null },
+                select: { id: true },
+              })
+            : [];
+        removedPartyIds = parties.map(({ id }) => id);
+        if (removedPartyIds.length > 0) {
+          await tx.party.updateMany({
+            where: { id: { in: removedPartyIds } },
+            data: { deletedAt: new Date() },
+          });
+          await tx.activity.createMany({
+            data: removedPartyIds.map((partyId) =>
+              activityRow(partyId, actor.id, 'removed'),
+            ),
+          });
+        }
+
+        const next = await tx.weddingMember.create({
+          data: {
+            weddingId: member.weddingId,
+            role: member.role,
+            displayName,
+            phone: member.phone,
+            invitedById: actor.id,
+            quota: member.quota,
+            allowedInvitationIds: member.allowedInvitationIds,
+            plusOneCap: member.plusOneCap,
+            requiresApproval: member.requiresApproval,
+            ...secrets,
+          },
+          include: MEMBER_INCLUDE,
+        });
+        await tx.auditLog.create({
+          data: {
+            weddingId: member.weddingId,
+            actorUserId: userId,
+            action: 'member_reinvited',
+            meta: {
+              memberId: member.id,
+              newMemberId: next.id,
+              removedUserId: member.userId,
+              guests,
+              removedParties: removedPartyIds.length,
             },
           },
-        },
-        invitedBy: { include: MEMBER_INCLUDE },
+        });
+        return next;
+      }),
+    );
+    return sanitizeToClass(ReinviteEntity, { ...issued, removedPartyIds });
+  }
+
+  /**
+   * What an invite link shows before signing in. A used or expired link says
+   * so, with only enough to ask for a new one. Anything else is a 404.
+   */
+  async landing(token: string) {
+    const member = await this.findInvite(token);
+    if (!member) throw inviteNotWorking();
+    return this.landingEntity(member);
+  }
+
+  /**
+   * The same, from the code typed into the app, with a token to join with.
+   * Unknown, used and expired codes are one answer, so guessing shows nothing.
+   */
+  async landingByCode(code: string, ip: string) {
+    const attempt = await this.codes.reserve(ip);
+    const codeHash = hashInviteCode(code, this.config.env.auth.otpSecret);
+    const member = await this.db.weddingMember.findFirst({
+      where: {
+        inviteCodeHash: codeHash,
+        joinedAt: null,
+        invitedAt: { gt: inviteExpiryCutoff() },
+        ...KNOWN_INVITE,
+      },
+      include: LANDING_INCLUDE,
+    });
+    if (!member) throw inviteCodeNotFound();
+    await attempt.succeeded();
+
+    const token = randomToken();
+    await this.codes.remember(hashInviteToken(token), {
+      memberId: member.id,
+      codeHash,
+    });
+    return this.landingEntity(member, token);
+  }
+
+  /** An open invite, claimed by whoever is signed in. */
+  async join(userId: string, token: string) {
+    const member = await this.findInvite(token);
+    if (!member || inviteStateOf(member) !== 'open') throw inviteNotWorking();
+    await this.policy.assertNotEnded(member.weddingId);
+
+    const user = await this.db.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { name: true },
+    });
+    const already = await this.db.weddingMember.findFirst({
+      where: { weddingId: member.weddingId, userId, removedAt: null },
+      select: { id: true },
+    });
+    if (already) {
+      throw new ConflictException({
+        code: 'ALREADY_MEMBER',
+        message: "You're already on this wedding.",
+      });
+    }
+
+    // Only one sign-in can spend the invite, and not if it was just replaced.
+    const joined = await this.db.weddingMember.updateMany({
+      where: {
+        id: member.id,
+        inviteTokenHash: member.inviteTokenHash,
+        joinedAt: null,
+        removedAt: null,
+      },
+      data: {
+        userId,
+        joinedAt: new Date(),
+        inviteCodeHash: null,
+        displayName: member.displayName ?? user.name,
       },
     });
-    if (!member) throw inviteNotWorking();
+    if (joined.count !== 1) throw inviteNotWorking();
+
+    this.realtime.publish(member.weddingId, {
+      type: 'member.joined',
+      memberId: member.id,
+    });
+    await this.notify.helperJoined({
+      weddingId: member.weddingId,
+      memberId: member.id,
+    });
+    return sanitizeToClass(JoinedEntity, {
+      weddingId: member.weddingId,
+      role: member.role,
+    });
+  }
+
+  /** By the link's token, or by the token a typed code handed back. */
+  private async findInvite(token: string): Promise<LandingRow | null> {
+    const hash = hashInviteToken(token);
+    const byLink = await this.db.weddingMember.findFirst({
+      where: { inviteTokenHash: hash, ...KNOWN_INVITE },
+      include: LANDING_INCLUDE,
+    });
+    if (byLink) return byLink;
+
+    const ticket = await this.codes.recall(hash);
+    if (!ticket) return null;
+    // The code's hash goes when it's spent or replaced, and so does the ticket.
+    return this.db.weddingMember.findFirst({
+      where: {
+        id: ticket.memberId,
+        inviteCodeHash: ticket.codeHash,
+        ...KNOWN_INVITE,
+      },
+      include: LANDING_INCLUDE,
+    });
+  }
+
+  private landingEntity(member: LandingRow, token?: string) {
+    const state = inviteStateOf(member);
+    const host =
+      member.invitedBy?.displayName ?? member.invitedBy?.user?.name ?? null;
+    const base = {
+      state,
+      nameA: member.wedding.nameA,
+      nameB: member.wedding.nameB,
+      invitedBy: host?.trim().split(/\s+/)[0] || null,
+      invitedAt: member.invitedAt,
+    };
+    if (state === 'used') {
+      return sanitizeToClass(HelperLandingEntity, {
+        ...base,
+        usedAt: member.joinedAt,
+      });
+    }
+    if (state === 'expired') return sanitizeToClass(HelperLandingEntity, base);
+
     const contributor = member.role === 'contributor';
     const events = member.wedding.invitations.filter(
       (i) => !contributor || member.allowedInvitationIds.includes(i.id),
     );
     return sanitizeToClass(HelperLandingEntity, {
-      nameA: member.wedding.nameA,
-      nameB: member.wedding.nameB,
+      ...base,
+      token,
       name: member.displayName,
       role: member.role,
-      phone: member.phone,
-      invitedBy: member.invitedBy
-        ? (member.invitedBy.displayName ?? member.invitedBy.user?.name ?? null)
-        : null,
+      sentToMasked: member.phone ? maskPhone(member.phone) : null,
       events: events.map((i) => ({
         id: i.id,
         label: eventLabel({ kind: i.kind as InvitationKind, name: i.name }),
@@ -284,65 +538,6 @@ export class MembersService {
           requiresApproval: member.requiresApproval,
         },
       }),
-    });
-  }
-
-  /** The invite link's token, spent by whoever signs in with the right account. */
-  async join(userId: string, token: string) {
-    const hash = hashInviteToken(token);
-    const member = await this.db.weddingMember.findFirst({
-      where: { inviteTokenHash: hash, ...OPEN_INVITE },
-    });
-    if (!member) throw inviteNotWorking();
-    await this.policy.assertNotEnded(member.weddingId);
-
-    const user = await this.db.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: { name: true, phone: true },
-    });
-    if (member.role === 'contributor' && user.phone !== member.phone) {
-      const ending = (member.phone ?? '').slice(-4);
-      // An Apple or Google account with no phone yet can add the number (the
-      // change-phone code flow) and then join, instead of signing in by phone
-      // and ending up with a second account.
-      throw new ForbiddenException(
-        user.phone
-          ? {
-              code: 'PHONE_MISMATCH',
-              message: `This invite is for the number ending ${ending}. Sign in with that number, or ask the couple to update it.`,
-            }
-          : {
-              code: 'PHONE_MISMATCH',
-              message: `This invite is for the number ending ${ending}. Add that number to your account to join.`,
-              canAddPhone: true,
-            },
-      );
-    }
-    const already = await this.db.weddingMember.findFirst({
-      where: { weddingId: member.weddingId, userId, removedAt: null },
-      select: { id: true },
-    });
-    if (already) {
-      throw new ConflictException({
-        code: 'ALREADY_MEMBER',
-        message: "You're already on this wedding.",
-      });
-    }
-
-    // Only one sign-in can spend the token.
-    const joined = await this.db.weddingMember.updateMany({
-      where: { id: member.id, inviteTokenHash: hash, joinedAt: null },
-      data: {
-        userId,
-        joinedAt: new Date(),
-        inviteTokenHash: null,
-        displayName: member.displayName ?? user.name,
-      },
-    });
-    if (joined.count !== 1) throw inviteNotWorking();
-    return sanitizeToClass(JoinedEntity, {
-      weddingId: member.weddingId,
-      role: member.role,
     });
   }
 
@@ -410,30 +605,45 @@ export class MembersService {
     };
   }
 
-  private async inviteEntity(member: MemberRow, token: string, userId: string) {
+  /**
+   * Makes a new token and code, saves them through `save`, and returns the
+   * message to send. They are only ever shown here.
+   */
+  private async issueInvite(
+    userId: string,
+    save: (secrets: {
+      inviteTokenHash: string;
+      inviteCodeHash: string;
+    }) => Promise<MemberRow>,
+  ) {
+    const token = randomToken();
+    let code = newInviteCode();
+    let member: MemberRow;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        member = await save({
+          inviteTokenHash: hashInviteToken(token),
+          inviteCodeHash: hashInviteCode(code, this.config.env.auth.otpSecret),
+        });
+        break;
+      } catch (error) {
+        // Two invites drew the same code: draw again.
+        if (!isUniqueViolation(error) || attempt === 3) throw error;
+        code = newInviteCode();
+      }
+    }
+
     const inviteUrl = helperInviteUrl(this.config.env.publicBaseUrl, token);
-    const events = await this.db.invitation.findMany({
-      where: {
-        weddingId: member.weddingId,
-        deletedAt: null,
-        ...(member.role === 'contributor' && {
-          id: { in: member.allowedInvitationIds },
-        }),
-      },
-      orderBy: { position: 'asc' },
-      select: { kind: true, name: true },
-    });
     const message = inviteMessage({
       name: member.displayName ?? 'there',
       role: member.role as Exclude<WeddingMember['role'], 'owner'>,
-      events: events.map((e) =>
-        eventLabel({ kind: e.kind as InvitationKind, name: e.name }),
-      ),
       url: inviteUrl,
+      code,
     });
     return sanitizeToClass(MemberInviteEntity, {
-      member: await this.toEntity(member, userId),
+      member: await this.toEntity(member, userId, true),
       inviteUrl,
+      code,
       message,
       whatsappUrl: whatsappLink(member.phone ?? '', message),
     });
@@ -442,7 +652,14 @@ export class MembersService {
   private async toEntity(
     member: MemberRow,
     userId: string,
+    showWhoJoined: boolean,
   ): Promise<MemberEntity> {
+    const claimed =
+      showWhoJoined && member.role !== 'owner' && member.joinedAt !== null;
+    const usage =
+      member.role === 'contributor' || claimed
+        ? await this.usage(member.id)
+        : undefined;
     const contributor =
       member.role === 'contributor'
         ? {
@@ -450,7 +667,7 @@ export class MembersService {
             allowedInvitationIds: member.allowedInvitationIds,
             plusOneCap: member.plusOneCap,
             requiresApproval: member.requiresApproval,
-            ...(await this.usage(member.id)),
+            ...usage,
           }
         : undefined;
     return sanitizeToClass(MemberEntity, {
@@ -462,6 +679,8 @@ export class MembersService {
       invitedAt: member.invitedAt,
       joinedAt: member.joinedAt,
       isYou: member.userId === userId,
+      ...(claimed && member.user && { joinedAs: joinedAs(member.user) }),
+      ...(claimed && { partiesAdded: usage?.partiesAdded }),
       contributor,
     });
   }

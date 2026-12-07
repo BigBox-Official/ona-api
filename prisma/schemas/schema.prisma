@@ -78,8 +78,9 @@ model User {
   id              String    @id @default(uuid()) @db.Uuid
   name            String?
   email           String?   @unique
-  /// E.164. Unique like email: one account per number.
-  phone           String?   @unique
+  /// E.164. A contact only, never used to sign in and never verified, so two
+  /// accounts may hold the same number.
+  phone           String?
   role            UserRole  @default(USER)
   /// IANA, from the device: quiet hours and the evening digest follow it.
   timezone        String?
@@ -113,7 +114,8 @@ model AuthIdentity {
   /// One of `AUTH_PROVIDERS` (`src/ona-domain/accounts.ts`): text, so a sign-in
   /// method can be added without a migration.
   provider  String
-  /// The provider's subject, or the E.164 number for phone.
+  /// The provider's subject, the E.164 number for phone, or the lowercased
+  /// address for email.
   subject   String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
@@ -214,10 +216,12 @@ model PushToken {
 
 model OtpChallenge {
   id         String    @id @default(uuid()) @db.Uuid
-  phone      String
-  /// One of `OTP_PURPOSES` and `OTP_CHANNELS` (`src/ona-domain/accounts.ts`).
+  /// The lowercased email the code went to.
+  target     String
+  /// `email`.
+  kind       String
+  /// One of `OTP_PURPOSES` (`src/ona-domain/accounts.ts`).
   purpose    String
-  channel    String
   /// HMAC of the code, keyed with OTP_SECRET. A plain hash of 6 digits is reversible.
   codeHash   String    @map("code_hash")
   attempts   Int       @default(0)
@@ -225,7 +229,7 @@ model OtpChallenge {
   consumedAt DateTime? @map("consumed_at") @db.Timestamptz
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
-  @@index([phone, purpose, createdAt])
+  @@index([target, purpose, createdAt])
   @@index([createdAt])
   @@map("otp_challenges")
 }
@@ -334,10 +338,13 @@ model WeddingMember {
   role                 WeddingRole
   /// What the couple called them when inviting.
   displayName          String?     @map("display_name")
-  /// The number the couple invited (E.164). A contributor must join with it.
+  /// Where the couple sends the invite (E.164). It checks nothing.
   phone                String?
-  /// sha256 of the invite link's token. Cleared once they join.
+  /// sha256 of the invite link's token. Kept once they join, so the link can
+  /// say it's been used; cleared on removal and replaced by a new invite.
   inviteTokenHash      String?     @unique @map("invite_token_hash")
+  /// HMAC of the invite code. Cleared once they join.
+  inviteCodeHash       String?     @unique @map("invite_code_hash")
   /// Who sent the invite: "Tolu has asked you…" on the landing page.
   invitedById          String?     @map("invited_by_id") @db.Uuid
   /// Contributors: most parties they can add. Null for no limit.

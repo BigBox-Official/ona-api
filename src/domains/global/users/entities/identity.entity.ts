@@ -12,7 +12,7 @@ export class IdentityEntity extends PickType(AuthIdentityDto, [
   @ApiProperty({ enum: AUTH_PROVIDERS, enumName: 'AuthProvider' })
   provider!: AuthProviderName;
 
-  /** Only for phone. Apple and Google subjects are opaque and stay private. */
+  /** Only for email. */
   @ApiPropertyOptional()
-  phone?: string;
+  email?: string;
 }

@@ -42,12 +42,13 @@ describe('Resend email (e2e)', () => {
     status = 200;
   });
 
-  function emailService(production = true, key: string | undefined = 're_x') {
+  // `null` is no key: `undefined` would quietly take the default.
+  function emailService(production = true, key: string | null = 're_x') {
     const config = {
       env: {
         production,
         email: {
-          resendApiKey: key,
+          resendApiKey: key ?? undefined,
           from: 'Ona <no-reply@mail.onarsvp.com>',
           replyTo: 'hello@onarsvp.com',
           apiUrl,
@@ -67,7 +68,7 @@ describe('Resend email (e2e)', () => {
 
   it('starts in production with a key, and not without one', () => {
     expect(() => emailService(true, 're_x').onModuleInit()).not.toThrow();
-    expect(() => emailService(true, undefined).onModuleInit()).toThrow(
+    expect(() => emailService(true, null).onModuleInit()).toThrow(
       'No email provider is configured.',
     );
   });
@@ -136,7 +137,7 @@ describe('Resend email (e2e)', () => {
   });
 
   it('never sends without a key outside production', async () => {
-    await emailService(false, undefined).send({
+    await emailService(false, null).send({
       to: 'owner@example.com',
       subject: 'Hi',
       text: 'Body',
