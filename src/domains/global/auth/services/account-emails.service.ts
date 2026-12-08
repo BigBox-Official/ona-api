@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { AuthProviderName } from '@ona-domain/accounts';
 import { EmailService } from '@shared/email/email.service';
+import { renderEmail } from '@shared/email/render-email';
 import { LoggerService } from '@shared/logger/logger.service';
 import { Constants } from '@utils/constants/constants';
 
@@ -32,7 +33,11 @@ export class AccountEmailsService {
       to,
       subject: `${code} is your ${Constants.APP_NAME} code`,
       text: lines.join('\n\n'),
-      html: lines.map((line) => `<p>${line}</p>`).join(''),
+      html: renderEmail('sign-in-code', {
+        appName: Constants.APP_NAME,
+        code,
+        minutes: Constants.OTP_TTL_MINUTES,
+      }),
     });
   }
 

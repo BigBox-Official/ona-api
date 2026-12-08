@@ -165,7 +165,7 @@ export class HelperLandingEntity {
   @ApiPropertyOptional({
     type: 'string',
     nullable: true,
-    example: '+234 802 ••• 0179',
+    example: '+234 802 •••• 179',
   })
   sentToMasked?: string | null;
 

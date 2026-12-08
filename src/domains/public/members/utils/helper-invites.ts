@@ -72,7 +72,7 @@ export function inviteMessage(options: {
     role === 'contributor'
       ? `I've added you as a helper for our wedding guest list on ${Constants.APP_NAME}. Add your guests here: ${url}`
       : `I've added you as ${ROLE_PHRASE[role]} for our wedding on ${Constants.APP_NAME}. Join us here: ${url}`;
-  return `Hi ${name}! ${ask}\nUsing the ${Constants.APP_NAME} app? Enter code ${code}`;
+  return `Hi ${name}! ${ask}\n\nUsing the ${Constants.APP_NAME} app? Enter code ${code}`;
 }
 
 /** A `wa.me` link with the message filled in, to send from the couple's phone. */
@@ -80,13 +80,13 @@ export function whatsappLink(phone: string, message: string): string {
   return `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
 }
 
-/** "+234 802 ••• 0179": enough to recognise a number without showing it. */
+/** "+234 802 •••• 179": enough to recognise a number without showing it. */
 export function maskPhone(phone: string): string {
   const parsed = parsePhoneNumberFromString(phone);
   const country = parsed ? `+${parsed.countryCallingCode} ` : '';
   const national: string = parsed?.nationalNumber ?? phone;
   const start = national.length >= 8 ? `${national.slice(0, 3)} ` : '';
-  return `${country}${start}••• ${national.slice(-4)}`;
+  return `${country}${start}•••• ${national.slice(-3)}`;
 }
 
 const APPLE_RELAY = '@privaterelay.appleid.com';

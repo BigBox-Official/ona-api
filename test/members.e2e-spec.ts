@@ -132,7 +132,7 @@ describe('Hosts and helpers (e2e)', () => {
 
       expect(inviteUrl).toMatch(/^http:\/\/localhost:3000\/h\/[\w-]{24}$/);
       expect(message).toBe(
-        `Hi Aunty Funmi! I've added you as a helper for our wedding guest list on Ona. Add your guests here: ${inviteUrl}\nUsing the Ona app? Enter code ${code}`,
+        `Hi Aunty Funmi! I've added you as a helper for our wedding guest list on Ona. Add your guests here: ${inviteUrl}\n\nUsing the Ona app? Enter code ${code}`,
       );
       expect(whatsappUrl).toBe(
         `https://wa.me/2348011113333?text=${encodeURIComponent(message)}`,
@@ -241,7 +241,7 @@ describe('Hosts and helpers (e2e)', () => {
         nameB: 'Marco',
         name: 'Aunty Funmi',
         role: 'contributor',
-        sentToMasked: '+234 801 ••• 3333',
+        sentToMasked: '+234 801 •••• 333',
         invitedBy: null,
         invitedAt: expect.any(String),
         events: [{ id: white, label: 'White wedding', date: '2027-06-12' }],
@@ -377,7 +377,7 @@ describe('Hosts and helpers (e2e)', () => {
       expect(found.body.data).toMatchObject({
         state: 'open',
         name: 'Aunty Funmi',
-        sentToMasked: '+234 801 ••• 3333',
+        sentToMasked: '+234 801 •••• 333',
       });
       const ticket = found.body.data.token as string;
       expect(ticket).not.toBe(token);
