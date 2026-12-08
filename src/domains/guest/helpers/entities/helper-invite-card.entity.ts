@@ -24,14 +24,16 @@ export class HelperInviteCardEntity {
     type: 'string',
     nullable: true,
     example: 'Funmi',
-    description: 'The first word of the name the couple gave the helper',
+    description:
+      'The first word of the name the couple gave the helper; null once the invite is used or expired',
   })
   firstName!: string | null;
 
   @ApiProperty({
     type: () => HelperInviteCardEventEntity,
     isArray: true,
-    description: 'The events they were invited to help with',
+    description:
+      'The events they were invited to help with; empty once the invite is used or expired',
   })
   @Type(() => HelperInviteCardEventEntity)
   events!: HelperInviteCardEventEntity[];

@@ -314,6 +314,17 @@ describe('Hosts and helpers (e2e)', () => {
     const landingOf = (token: string) =>
       ctx.http().get(`/api/v1/public/helpers/${token}`);
 
+    // A dead link's card still sends people on, but says nothing about them.
+    const expectNamesOnly = async (token: string) => {
+      const card = await landingOf(`${token}/card`).expect(200);
+      expect(card.body.data).toEqual({
+        nameA: 'Tolu',
+        nameB: 'Marco',
+        firstName: null,
+        events: [],
+      });
+    };
+
     const byCode = (code: string) =>
       ctx.http().get(`/api/v1/public/helpers/code/${encodeURIComponent(code)}`);
 
@@ -339,7 +350,7 @@ describe('Hosts and helpers (e2e)', () => {
         invitedAt: expect.any(String),
         usedAt: expect.any(String),
       });
-      await ctx.http().get(`/api/v1/public/helpers/${token}/card`).expect(404);
+      await expectNamesOnly(token);
       const spent = await byCode(code).expect(404);
       expect(spent.body.code).toBe('INVITE_CODE_NOT_FOUND');
 
@@ -364,6 +375,7 @@ describe('Hosts and helpers (e2e)', () => {
         invitedBy: null,
         invitedAt: expect.any(String),
       });
+      await expectNamesOnly(token);
       await byCode(code).expect(404);
       const late = await signInAs(ctx, AUNTY_PHONE);
       await join(token, late).expect(404);

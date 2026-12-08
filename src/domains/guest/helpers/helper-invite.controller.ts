@@ -32,17 +32,20 @@ export class HelperInviteController {
   @ApiDoc({
     summary: 'What a helper’s invite link shows, before they sign in',
     description:
-      'An unknown, spent, expired or malformed token is the same `404 NOT_FOUND` whatever the reason.',
+      'A used or expired invite still answers, with the couple’s names only (`firstName` null, no events), so the link can send the person on to the web app, which says what happened. An unknown, removed, replaced or malformed token is the same `404 NOT_FOUND`.',
     type: HelperInviteCardEntity,
   })
   @ApiErrors({ 404: ['NOT_FOUND'], 429: ['TOO_MANY_REQUESTS'] })
   async card(@Param('token') token: string): Promise<HelperInviteCardEntity> {
     if (!INVITE_TOKEN.test(token)) throw inviteNotWorking();
     const landing = await this.members.landing(token);
-    if (landing.state !== 'open') throw inviteNotWorking();
+    const couple = { nameA: landing.nameA, nameB: landing.nameB };
+    // A dead invite shows nothing about who it was for.
+    if (landing.state !== 'open') {
+      return { ...couple, firstName: null, events: [] };
+    }
     return {
-      nameA: landing.nameA,
-      nameB: landing.nameB,
+      ...couple,
       firstName: landing.name?.trim().split(/\s+/)[0] || null,
       events: (landing.events ?? []).map(({ label, date }) => ({
         label,
