@@ -413,14 +413,14 @@ describe('Guest side (e2e)', () => {
         .http()
         .patch(`/api/v1/weddings/${weddingId}`)
         .set(owner.auth)
-        .send({ slug: 'tolu-and-marco' })
+        .send({ nameA: 'Ada', nameB: 'Obi' })
         .expect(200);
 
       const personal = await page(`/i/tolu-marco/p/${token}`).expect(301);
-      expect(personal.headers.location).toBe(`/i/tolu-and-marco/p/${token}`);
+      expect(personal.headers.location).toBe(`/i/ada-obi/p/${token}`);
       const open = await page('/i/tolu-marco/trad?l=abc').expect(301);
-      expect(open.headers.location).toBe('/i/tolu-and-marco/trad?l=abc');
-      await page(`/i/tolu-and-marco/p/${token}`).expect(200);
+      expect(open.headers.location).toBe('/i/ada-obi/trad?l=abc');
+      await page(`/i/ada-obi/p/${token}`).expect(200);
     });
 
     it('renders the open link, and specific links with their own plus-ones', async () => {
@@ -578,10 +578,10 @@ describe('Guest side (e2e)', () => {
         .http()
         .patch(`/api/v1/weddings/${weddingId}`)
         .set(owner.auth)
-        .send({ slug: 'tolu-and-marco' })
+        .send({ nameA: 'Ada', nameB: 'Obi' })
         .expect(200);
       const moved = await json(`/personal/tolu-marco/${token}`).expect(200);
-      expect(moved.body.data).toEqual({ movedTo: 'tolu-and-marco' });
+      expect(moved.body.data).toEqual({ movedTo: 'ada-obi' });
     });
 
     it('describes an open link for its preview, and only names and date behind a code', async () => {
@@ -647,14 +647,15 @@ describe('Guest side (e2e)', () => {
         .set(owner.auth)
         .send({ nameB: 'Marcus' })
         .expect(200);
+      // The link name follows the new name.
       for (const slug of ['trad', 'white']) {
-        const live = await json(`/open/tolu-marco/${slug}`).expect(200);
+        const live = await json(`/open/tolu-marcus/${slug}`).expect(200);
         expect(live.body.data.invitation).toMatchObject({
           nameA: 'Tolu',
           nameB: 'Marcus',
         });
       }
-      const html = (await page('/i/tolu-marco/trad').expect(200)).text;
+      const html = (await page('/i/tolu-marcus/trad').expect(200)).text;
       expect(html).toContain('Marcus');
       expect(html).not.toContain('Someone Else');
       expect(html).not.toContain('Marco<');

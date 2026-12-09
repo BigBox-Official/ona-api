@@ -14,9 +14,7 @@ import { ApiDoc } from '@common/decorators/api/api.decorator';
 import { CurrentUser } from '@common/decorators/current-user/current-user.decorator';
 import { CreateWeddingDto } from './dto/create-wedding.dto';
 import { ListWeddingsDto } from './dto/list-weddings.dto';
-import { SlugParamsDto } from './dto/slug-params.dto';
 import { UpdateWeddingDto } from './dto/update-wedding.dto';
-import { SlugAvailabilityEntity } from './entities/slug-availability.entity';
 import {
   WeddingDetailEntity,
   WeddingEntity,
@@ -106,11 +104,5 @@ export class WeddingsController {
     @Body() dto: UpdateWeddingDto,
   ) {
     return this.weddings.update(userId, id, dto);
-  }
-
-  @Get('slugs/:slug/available')
-  @ApiDoc({ summary: 'Check a link name', type: SlugAvailabilityEntity })
-  slugAvailability(@Param() { slug }: SlugParamsDto) {
-    return this.weddings.slugAvailability(slug);
   }
 }

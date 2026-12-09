@@ -26,7 +26,7 @@ import {
   weddingState,
   type WeddingState,
 } from '@ona-domain/wedding-dates';
-import { SLUG_MESSAGES, slugProblem } from '@ona-domain/slug';
+import { SLUG_MESSAGES } from '@ona-domain/slug';
 import { DatabaseService } from '@shared/database/database.service';
 import { PageCacheService } from '@shared/page-cache/page-cache.service';
 import { Constants } from '@utils/constants/constants';
@@ -42,7 +42,6 @@ import {
   WeddingListItemEntity,
   type WeddingStatEntity,
 } from './entities/wedding.entity';
-import { SlugAvailabilityEntity } from './entities/slug-availability.entity';
 import { guestSummary, type GuestSummary } from './utils/guest-summary';
 import { WeddingPolicy } from './utils/wedding-policy.service';
 import { WeddingSlugsService } from './utils/wedding-slugs.service';
@@ -216,7 +215,7 @@ export class WeddingsService {
   }
 
   async update(userId: string, weddingId: string, dto: UpdateWeddingDto) {
-    const { slug, retention, ...changes } = dto;
+    const { retention, ...changes } = dto;
     const member = await this.policy.wedding(
       userId,
       weddingId,
@@ -224,28 +223,59 @@ export class WeddingsService {
       // Keep (or not) is chosen after the wedding, when the reminders arrive,
       // so retention alone still changes on a past wedding.
       {
-        read:
-          slug === undefined &&
-          Object.values(changes).every((v) => v === undefined),
+        read: Object.values(changes).every((v) => v === undefined),
       },
     );
-    try {
-      const wedding = await this.db.$transaction(async (tx) => {
-        if (slug !== undefined) await this.changeSlug(tx, weddingId, slug);
-        return tx.wedding.update({
-          where: { id: weddingId },
-          data: { ...changes, retention },
+    // New names make the link name; no client types one, so they all agree.
+    const fromNames =
+      changes.nameA !== undefined || changes.nameB !== undefined;
+
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const wedding = await this.db.$transaction(async (tx) => {
+          const target = fromNames
+            ? await this.slugForNames(tx, weddingId, changes)
+            : null;
+          if (target) await this.changeSlug(tx, weddingId, target);
+          return tx.wedding.update({
+            where: { id: weddingId },
+            data: { ...changes, retention },
+          });
         });
-      });
-      // Guest pages read the names and link name live.
-      if (slug !== undefined || changes.nameA || changes.nameB) {
-        await this.pageCache.purgeWedding(weddingId);
+        // Guest pages read the names and link name live.
+        if (fromNames) {
+          await this.pageCache.purgeWedding(weddingId);
+        }
+        return toWeddingEntity(wedding, member.role);
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+        // Another wedding took the name a moment ago: the next try picks the
+        // next free one.
+        if (!fromNames || attempt >= CREATE_ATTEMPTS) throw slugTaken();
       }
-      return toWeddingEntity(wedding, member.role);
-    } catch (error) {
-      if (isUniqueViolation(error)) throw slugTaken();
-      throw error;
     }
+  }
+
+  /**
+   * The link name the new names call for, or null to leave it. Locks the
+   * wedding first, so the names compared are the ones about to be replaced and
+   * two saves can't both pick one. A save that doesn't change the names never
+   * moves the link, even if it was typed by hand.
+   */
+  private async slugForNames(
+    tx: Prisma.TransactionClient,
+    weddingId: string,
+    changes: { nameA?: string; nameB?: string },
+  ): Promise<string | null> {
+    await tx.$queryRaw`SELECT 1 FROM weddings WHERE id = ${weddingId}::uuid FOR UPDATE`;
+    const current = await tx.wedding.findUniqueOrThrow({
+      where: { id: weddingId },
+      select: { slug: true, nameA: true, nameB: true },
+    });
+    const nameA = changes.nameA ?? current.nameA;
+    const nameB = changes.nameB ?? current.nameB;
+    if (nameA === current.nameA && nameB === current.nameB) return null;
+    return this.slugs.forNames(weddingId, current.slug, nameA, nameB, tx);
   }
 
   /**
@@ -265,22 +295,6 @@ export class WeddingsService {
     });
   }
 
-  async slugAvailability(slug: string) {
-    const problem = slugProblem(slug);
-    const taken = !problem && (await this.slugs.holder(slug)) !== null;
-    const message = problem
-      ? SLUG_MESSAGES[problem]
-      : taken
-        ? SLUG_MESSAGES.taken
-        : undefined;
-
-    return sanitizeToClass(SlugAvailabilityEntity, {
-      slug,
-      available: !message,
-      message,
-    });
-  }
-
   /**
    * The old slug becomes an alias, so shared links keep working. Taking back one
    * of the wedding's own old slugs swaps them.
@@ -290,9 +304,6 @@ export class WeddingsService {
     weddingId: string,
     slug: string,
   ): Promise<void> {
-    const problem = slugProblem(slug);
-    if (problem) throw validationFailed('slug', SLUG_MESSAGES[problem]);
-
     // Locks the wedding, so two changes at once can't both pass the alias cap.
     const [current] = await tx.$queryRaw<{ slug: string }[]>`
       SELECT slug FROM weddings WHERE id = ${weddingId}::uuid FOR UPDATE`;

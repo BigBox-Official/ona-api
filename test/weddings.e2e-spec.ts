@@ -604,83 +604,170 @@ describe('Weddings and invitations (e2e)', () => {
   });
 
   describe('link names', () => {
-    const patchSlug = (weddingId: string, slug: string, as = owner) =>
+    const patchNames = (weddingId: string, names: Body, as = owner) =>
       ctx
         .http()
         .patch(`/api/v1/weddings/${weddingId}`)
         .set(as.auth)
-        .send({ slug });
+        .send(names);
 
-    const available = async (slug: string) =>
-      (
-        await ctx
-          .http()
-          .get(`/api/v1/slugs/${slug}/available`)
-          .set(owner.auth)
-          .expect(200)
-      ).body.data as Body;
-
-    it('keeps the old link name for the same wedding', async () => {
+    it('makes the link name from the names, and keeps the old one working', async () => {
       const wedding = await createWedding();
-      const res = await patchSlug(wedding.id, 'Tolu-And-Marco').expect(200);
-      expect(res.body.data.slug).toBe('tolu-and-marco');
-
+      const res = await patchNames(wedding.id, {
+        nameA: 'Ada',
+        nameB: 'Obi',
+      }).expect(200);
+      expect(res.body.data).toMatchObject({
+        nameA: 'Ada',
+        nameB: 'Obi',
+        slug: 'ada-obi',
+      });
       const alias = await ctx.db.slugAlias.findFirstOrThrow();
       expect(alias).toMatchObject({
         weddingId: wedding.id,
         slug: 'tolu-marco',
       });
-      expect(await available('tolu-marco')).toMatchObject({
-        available: false,
-        message: 'That link name is taken. Try another.',
-      });
+    });
 
-      // Someone else can't take the old one.
+    it('no longer takes a typed link name', async () => {
+      const wedding = await createWedding();
+      const res = await patchNames(wedding.id, { slug: 'our-day' }).expect(422);
+      expect(res.body.field).toBe('slug');
+      const after = await ctx.db.wedding.findUniqueOrThrow({
+        where: { id: wedding.id },
+      });
+      expect(after.slug).toBe('tolu-marco');
+      await ctx.http().get('/api/v1/slugs/tolu-marco/available').expect(404);
+    });
+
+    it('moves the link only when the names change', async () => {
+      const wedding = await createWedding();
+      // The same names again, or one of them: nothing moves.
+      await patchNames(wedding.id, { nameA: 'Tolu', nameB: 'Marco' }).expect(
+        200,
+      );
+      await patchNames(wedding.id, { nameA: 'Tolu' }).expect(200);
+      expect(await ctx.db.slugAlias.count()).toBe(0);
+
+      // A link name set some other way survives a save that changes no names.
+      await ctx.db.wedding.update({
+        where: { id: wedding.id },
+        data: { slug: 'our-day' },
+      });
+      const same = await patchNames(wedding.id, {
+        nameA: 'Tolu',
+        nameB: 'Marco',
+      }).expect(200);
+      expect(same.body.data.slug).toBe('our-day');
+
+      // One name is enough: the other comes from the wedding.
+      const one = await patchNames(wedding.id, {
+        nameA: 'Toluwani',
+      }).expect(200);
+      expect(one.body.data).toMatchObject({
+        nameB: 'Marco',
+        slug: 'toluwani-marco',
+      });
+    });
+
+    it('adds a number when another wedding has the name, and never takes theirs', async () => {
+      await createWedding();
       const other = await signInAs(ctx, OTHER_PHONE);
       const theirs = await createWedding(other, { nameA: 'Ada', nameB: 'Obi' });
-      const taken = await patchSlug(theirs.id, 'tolu-marco', other).expect(409);
-      expect(taken.body).toMatchObject({ code: 'SLUG_TAKEN', field: 'slug' });
 
-      // The couple can take it back, which swaps them.
-      await patchSlug(wedding.id, 'tolu-marco').expect(200);
-      const aliases = await ctx.db.slugAlias.findMany();
-      expect(aliases.map((a) => a.slug)).toEqual(['tolu-and-marco']);
+      const res = await patchNames(
+        theirs.id,
+        { nameA: 'Tolu', nameB: 'Marco' },
+        other,
+      ).expect(200);
+      expect(res.body.data.slug).toBe('tolu-marco-2');
+      // The number stays while the names stay.
+      const again = await patchNames(
+        theirs.id,
+        { nameA: 'Tolu', nameB: 'Marco' },
+        other,
+      ).expect(200);
+      expect(again.body.data.slug).toBe('tolu-marco-2');
     });
 
-    it('checks format, reserved names and availability', async () => {
-      await createWedding();
-      expect(await available('tolu-marco')).toMatchObject({ available: false });
-      expect(await available('ada-and-obi')).toEqual({
-        slug: 'ada-and-obi',
-        available: true,
-      });
-      expect(await available('api')).toMatchObject({
-        available: false,
-        message: 'That link name is reserved. Try another.',
-      });
-      expect(await available('no--double')).toMatchObject({
-        available: false,
-        message: 'Use 3 to 60 lowercase letters, numbers and dashes.',
-      });
-    });
-
-    it('rejects reserved and badly formed link names on update', async () => {
+    it("keeps another wedding's old link name out of reach", async () => {
       const wedding = await createWedding();
-      const reserved = await patchSlug(wedding.id, 'admin').expect(422);
-      expect(reserved.body).toMatchObject({ field: 'slug' });
-      await patchSlug(wedding.id, 'two words').expect(422);
+      await patchNames(wedding.id, { nameA: 'Ada', nameB: 'Obi' }).expect(200);
+      // "tolu-marco" is now only an old name of the first wedding.
+      const other = await signInAs(ctx, OTHER_PHONE);
+      const theirs = await createWedding(other, {
+        nameA: 'Kemi',
+        nameB: 'Sola',
+      });
+      const res = await patchNames(
+        theirs.id,
+        { nameA: 'Tolu', nameB: 'Marco' },
+        other,
+      ).expect(200);
+      expect(res.body.data.slug).toBe('tolu-marco-2');
+    });
+
+    it("goes back to the wedding's own old link name before adding a number", async () => {
+      const wedding = await createWedding();
+      await patchNames(wedding.id, { nameA: 'Ada', nameB: 'Obi' }).expect(200);
+      const back = await patchNames(wedding.id, {
+        nameA: 'Tolu',
+        nameB: 'Marco',
+      }).expect(200);
+      expect(back.body.data.slug).toBe('tolu-marco');
+      const aliases = await ctx.db.slugAlias.findMany();
+      expect(aliases.map((a) => a.slug)).toEqual(['ada-obi']);
+    });
+
+    it('keeps the link name when the names give nothing usable', async () => {
+      const wedding = await createWedding();
+      const res = await patchNames(wedding.id, {
+        nameA: '李明',
+        nameB: '王芳',
+      }).expect(200);
+      expect(res.body.data).toMatchObject({
+        nameA: '李明',
+        slug: 'tolu-marco',
+      });
       expect(await ctx.db.slugAlias.count()).toBe(0);
     });
 
-    it('caps how many old link names one wedding keeps', async () => {
+    it('still stops at the cap, and saves no names when it does', async () => {
       const wedding = await createWedding();
       for (let i = 1; i <= Constants.MAX_SLUG_ALIASES; i++) {
-        await patchSlug(wedding.id, `tolu-marco-v${i}`).expect(200);
+        await patchNames(wedding.id, {
+          nameA: `Tolu${'x'.repeat(i)}`,
+          nameB: 'Marco',
+        }).expect(200);
       }
-      const res = await patchSlug(wedding.id, 'one-more').expect(409);
+      const res = await patchNames(wedding.id, {
+        nameA: 'Ada',
+        nameB: 'Obi',
+      }).expect(409);
       expect(res.body.code).toBe('TOO_MANY_SLUG_CHANGES');
-      // Going back to an old one is still allowed.
-      await patchSlug(wedding.id, 'tolu-marco').expect(200);
+      const after = await ctx.db.wedding.findUniqueOrThrow({
+        where: { id: wedding.id },
+      });
+      expect(after.nameA).toBe(`Tolu${'x'.repeat(Constants.MAX_SLUG_ALIASES)}`);
+      // Going back to an old name is still allowed.
+      await patchNames(wedding.id, { nameA: 'Tolu' }).expect(200);
+    });
+
+    it('gives two weddings that pick the same names different link names', async () => {
+      const first = await createWedding();
+      const other = await signInAs(ctx, OTHER_PHONE);
+      const second = await createWedding(other, { nameA: 'Ada', nameB: 'Obi' });
+      const names = { nameA: 'Kemi', nameB: 'Sola' };
+
+      const [one, two] = await Promise.all([
+        patchNames(first.id, names).expect(200),
+        patchNames(second.id, names, other).expect(200),
+      ]);
+      expect(
+        [one.body.data.slug, two.body.data.slug].sort((a, b) =>
+          a.localeCompare(b),
+        ),
+      ).toEqual(['kemi-sola', 'kemi-sola-2']);
     });
   });
 

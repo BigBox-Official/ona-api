@@ -104,11 +104,11 @@ describe('Guest page cache purge (e2e)', () => {
       .http()
       .patch(`/api/v1/weddings/${weddingId}`)
       .set(owner.auth)
-      .send({ slug: 'tolu-and-marco' })
+      .send({ nameA: 'Ada', nameB: 'Obi' })
       .expect(200);
     expect(calls).toHaveLength(1);
     expect([...calls[0].tags].sort()).toEqual([
-      'wedding:tolu-and-marco',
+      'wedding:ada-obi',
       'wedding:tolu-marco',
     ]);
 

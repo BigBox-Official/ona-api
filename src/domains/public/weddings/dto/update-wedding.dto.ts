@@ -1,6 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsOptional } from 'class-validator';
 import {
   OmitType,
   PartialType,
@@ -21,20 +20,11 @@ export class UpdateWeddingDto extends PartialType(
     'musicTrackId',
   ] as const),
 ) {
-  // Names, link name and currency show on live invitations straight away.
+  // Names, link name and currency show on live invitations straight away. The link name follows the names; it isn't sent.
 
   /** Only the couple (owner or co-host) can change this. */
   @ApiPropertyOptional({ enum: Retention, enumName: 'Retention' })
   @IsOptional()
   @IsEnum(Retention, { message: 'Choose how long to keep guest details.' })
   retention?: Retention;
-
-  /** {domain}/{slug}. The old one keeps working. */
-  @ApiPropertyOptional({ example: 'tolu-and-marco' })
-  @IsOptional()
-  @IsString({ message: 'Choose a link name.' })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.toLowerCase() : value,
-  )
-  slug?: string;
 }

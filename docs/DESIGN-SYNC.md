@@ -397,3 +397,7 @@ GET    /admin/app-versions · PUT /admin/app-versions/:platform { latest, requir
 - §19.7 "Not them?": ask what to do with the guests that account added, **Keep them** (default) or **Remove them** (undoable). Say how many there are, and skip the question when there are none.
 - §19.16 open-link confirmation: show the guest's private edit link with Copy and "Save this private link to change your reply later. We only show it here."
 - §19.16 "already replied" when no new link could be sent: no "we've sent"; use the API's message.
+
+## Link name follows the names (9 Dec 2026, Niel), for DESIGN.md to take in
+
+Wedding details (§19.7 / §19.14): the link name is shown, not edited. Saving new names (behind a confirm) makes it, e.g. "tolu-marco", "tolu-marco-2" when taken; the old link keeps working. A save that changes no names never moves it. The API does this (`PATCH /weddings/:id` with the names); a typed `slug` is refused and `GET /slugs/:slug/available` is removed.

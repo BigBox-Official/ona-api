@@ -218,9 +218,8 @@ POST   /weddings                   wizard payload: nameA, nameB, nameStyle?, emb
                                    events[{kind,name?,date?,noDateYet?}], sections? (first event only), draftId?   (the look goes on every invitation)
 GET    /weddings?search=&includeHidden=   the switcher: each wedding + role, nextEventDate, lastEventDate, state upcoming|past, hidden,
                                    stat ({ replied, invited } parties for hosts, { added, quota } for a contributor; after the retention purge { purged: true, came } for hosts, came being the biggest event's people from the summary, and { purged: true } for a contributor)
-GET/PATCH /weddings/:id   (PATCH: names, currency, slug, retention; the look is per invitation). Detail has `state`, `purgeAt`, when past `guestSummary`, and for a contributor `myGuests` { added, pendingApproval, quota, plusOneCap, requiresApproval }
+GET/PATCH /weddings/:id   (PATCH: names, currency, retention; the link name follows the names, see below; the look is per invitation). Detail has `state`, `purgeAt`, when past `guestSummary`, and for a contributor `myGuests` { added, pendingApproval, quota, plusOneCap, requiresApproval }
 POST/DELETE /weddings/:id/hide        hide from (or show again in) my own list; any member, past weddings too; 204
-GET    /slugs/:slug/available      → { slug, available, message? }
 GET    /weddings/:id/invitations · POST /weddings/:id/invitations
 GET/PATCH/DELETE /invitations/:id                      (meta: kind, name, date, noDateYet, access, capacity, and the look)
 POST   /weddings/:id/invitations/apply-look   { fromInvitationId, fields: ['theme','palette','nameStyle','musicTrackId','emblem'] } → every invitation;
@@ -244,6 +243,8 @@ POST   /parties/:id/invitations/:invitationId/note-image   { noteNames?: first|f
 GET    /weddings/:id/keepsakes/:jobId   status queued|making|ready|failed|expired; downloadUrl (signed) while ready
 GET    /files/:key?expires=&filename=&signature=   development downloads from local file storage (no sign-in; the signature is the credential)
 ```
+
+**Link name from the names** (9 Dec 2026, ona-frontend `API-REQUESTS.md` §9): `PATCH /weddings/:id` with `nameA` and/or `nameB` and no `slug` makes the link name with `WeddingSlugsService` (names joined, then `-2`, `-3` when another wedding has it), in the same transaction as the name update, under a lock on the wedding. It leaves the link alone when the names don't change (so a save of the same names never moves it, even a hand-typed link name), when the current one is already made from these names (the base or the base with a number), or when the names give nothing usable. A link name this wedding held before, current or old, counts as free, so going back to old names goes back to the old link before any number is added. Two weddings choosing the same names at once get different ones (a collision retries). The old link becomes an alias as before, and `TOO_MANY_SLUG_CHANGES` still applies (the names aren't saved then). The response's `slug` is the new one. A `slug` in the body is refused (`422`, `field: slug`), and `GET /slugs/:slug/available` is gone (both apps moved off them, 9 Dec 2026).
 
 Changing an invitation's date (or `noDateYet`) returns `affectedReplies`, the number of parties who had replied (attending or declined), so the client can ask "Tell guests who replied?" (the announcement itself is backlog).
 
