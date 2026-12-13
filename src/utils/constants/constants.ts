@@ -3,6 +3,7 @@ import { TimeHelpers } from '@utils/functions/time-utils';
 export class Constants {
   public static readonly APP_NAME = 'Ona';
   public static readonly APP_NAME_LOWERCASE = 'ona';
+  public static readonly APP_NAME_TONED = 'Ọ̀nà';
   public static readonly DEFAULT_SEARCH_LIMIT = 10;
   public static readonly DEFAULT_MIN_LIMIT = 1;
   public static readonly DEFAULT_MAX_LIMIT = 100;
@@ -70,6 +71,10 @@ export class Constants {
   public static readonly OTP_MAX_SENDS_PER_EMAIL_PER_HOUR = 10;
   // From one address to one number, so a stranger can't use up a victim's allowance alone.
   public static readonly OTP_MAX_SENDS_PER_EMAIL_AND_IP_PER_HOUR = 5;
+  // The founder's thank-you note goes this long after an account is made.
+  public static readonly FOUNDER_NOTE_DELAY_HOURS = 24;
+  // New accounts emailed to the team one by one; past this in an hour, one notice says so.
+  public static readonly NEW_ACCOUNT_ALERTS_PER_HOUR = 20;
   // Warn once an hour when the platform-wide count passes this share of its cap.
   public static readonly OTP_GLOBAL_WARN_RATIO = 0.7;
   public static readonly OTP_RETENTION_HOURS = 24;

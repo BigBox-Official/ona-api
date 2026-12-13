@@ -11,7 +11,9 @@ import { EntitlementsService } from '@domains/public/invitations/services/entitl
 import { WeddingPolicy } from '@domains/public/weddings/utils/wedding-policy.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { CustomConfigService } from '@shared/config/config.service';
-import { EmailService } from '@shared/email/email.service';
+import { purgeDate } from '@ona-domain/wedding-dates';
+import { toDateOnly } from '@utils/functions/date-only';
+import { WeddingEmailsService } from '@shared/email/services/wedding-emails.service';
 import { JobsService } from '@shared/jobs/jobs.service';
 import { LoggerService } from '@shared/logger/logger.service';
 import { PdfRenderer } from '@shared/pdf/pdf-renderer';
@@ -38,7 +40,6 @@ import {
   type KeepsakeOptions,
 } from './utils/keepsake-content';
 import { TimeHelpers } from '@utils/functions/time-utils';
-import { Constants } from '@utils/constants/constants';
 
 export const KEEPSAKE_JOBS = {
   make: 'keepsake:make',
@@ -82,7 +83,7 @@ export class KeepsakesService implements OnModuleInit {
     private readonly storage: FileStorage,
     private readonly pdf: PdfRenderer,
     private readonly photos: KeepsakePhotosService,
-    private readonly email: EmailService,
+    private readonly weddingEmails: WeddingEmailsService,
     private readonly payments: PaymentProviders,
     private readonly purchases: KeepsakePurchasesService,
     private readonly logger: LoggerService,
@@ -291,7 +292,7 @@ export class KeepsakesService implements OnModuleInit {
           completedAt: new Date(),
         },
       });
-      await this.emailIt(keepsake, wedding, pdf);
+      await this.emailIt(keepsake, wedding, pdf, pages);
     } catch (error) {
       // No retry: the couple sees "failed" and can make it again.
       this.logger.warn(
@@ -394,29 +395,46 @@ export class KeepsakesService implements OnModuleInit {
     keepsake: Keepsake,
     wedding: { nameA: string; nameB: string },
     pdf: Buffer,
+    pages: number | null,
   ) {
     const user = await this.db.user.findUnique({
       where: { id: keepsake.requestedByUserId },
       select: { email: true, deletedAt: true },
     });
     if (!user?.email || user.deletedAt) return;
-    const couple = `${wedding.nameA} & ${wedding.nameB}`;
     try {
-      await this.email.send({
+      const options = keepsake.options as unknown as KeepsakeOptions;
+      const [look, events, row] = await Promise.all([
+        this.db.invitation.findUnique({
+          where: { id: options.lookFromInvitationId },
+          select: { theme: true, palette: true },
+        }),
+        this.db.invitation.findMany({
+          where: { weddingId: keepsake.weddingId, deletedAt: null },
+          select: { date: true },
+        }),
+        this.db.wedding.findUnique({
+          where: { id: keepsake.weddingId },
+          select: { retention: true },
+        }),
+      ]);
+      const dates = events.map((e) => (e.date ? toDateOnly(e.date) : null));
+      const lastDate = dates
+        .filter((d): d is string => d !== null)
+        .sort()
+        .at(-1);
+      await this.weddingEmails.keepsakeReady({
         to: user.email,
-        subject: `${couple} · Your guest book keepsake`,
-        text: [
-          `Here's the guest book keepsake for ${couple}: who came, their notes and the songs they asked for.`,
-          '',
-          `${Constants.APP_NAME} doesn't keep it: the download link in the app stops working in ${KEEPSAKE_DOWNLOAD_HOURS} hours. Save this copy somewhere safe.`,
-        ].join('\n'),
-        attachments: [
-          {
-            filename: fileName(wedding),
-            content: pdf,
-            contentType: 'application/pdf',
-          },
-        ],
+        ...wedding,
+        theme: look?.theme ?? 'woven',
+        palette: look?.palette ?? 'clay',
+        design: options.design ?? 'classic',
+        pages,
+        pdf,
+        fileName: fileName(wedding),
+        year: lastDate ? Number(lastDate.slice(0, 4)) : null,
+        hours: KEEPSAKE_DOWNLOAD_HOURS,
+        purgeDate: row ? purgeDate(dates, row.retention) : null,
       });
     } catch (error) {
       // The download in the app still works.

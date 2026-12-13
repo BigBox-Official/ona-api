@@ -401,3 +401,46 @@ GET    /admin/app-versions · PUT /admin/app-versions/:platform { latest, requir
 ## Link name follows the names (9 Dec 2026, Niel), for DESIGN.md to take in
 
 Wedding details (§19.7 / §19.14): the link name is shown, not edited. Saving new names (behind a confirm) makes it, e.g. "tolu-marco", "tolu-marco-2" when taken; the old link keeps working. A save that changes no names never moves it. The API does this (`PATCH /weddings/:id` with the names); a typed `slug` is refused and `GET /slugs/:slug/available` is removed.
+
+## 24. Email templates (designed 13 Dec 2026)
+
+**Reference:** `docs/reference/ona-emails.html`: open it in a browser. Every email Ona sends, as email-safe HTML with its plain-text version: pick one on the left, switch Desktop/Phone, Light/Dark mail app, Apple Mail/Gmail fonts and Email/Plain text. The panel beside each says when it's sent, to whom, from which address, and which service sends it here. Source: `docs/reference/ona-emails-src/` (`emails.py` has every email's copy and sample data; `kit.py` the building blocks). Copy is final unless marked; sample names and numbers are placeholders for the template data.
+
+**How they're built (keep this when porting):**
+- Tables and inline styles only; no images (the three-strip mark, the woven bands and the keepsake cover are table cells), so nothing breaks when images are blocked. Max width 600 px.
+- Dark mode by class: each coloured element carries a class (`bg`, `card`, `tx`, `mu`, `ac`, `ln`, `sunk`, `tint`, `tintb`, `btn`, `ghost`, `mk2`, `inkst`, `hr`) and the `<style>` block's `@media (prefers-color-scheme: dark)` overrides them. Keep the classes.
+- Phones: `@media (max-width:620px)` classes `px`, `h1`, `hero`, `stack`, `stackgap`, `code`, `hide-sm`.
+- Fonts: Fraunces and Manrope from Google Fonts with Georgia and Helvetica/Arial fallbacks (Gmail uses the fallbacks; the designs are checked both ways).
+- Every email has a hidden preheader and a plain-text part (`text`). Send both.
+- Port to `src/shared/email/templates/*.hbs` with the shared pieces as partials (`templates/partials/`: page, header, card, button, ghost, kv, note, steps, badge, footer, meter, attachment). `renderEmail` already loads partials.
+
+**Senders**
+- **From `EMAIL_FROM` (`Ona <no-reply@mail.onarsvp.com>`)**: everything nobody should reply to. That's the sign-in code, notifications and digests, keepsake ready, congratulations, the guest-details deadline and deletion-day emails, account deleted, admin alerts and the recovery-code notice. The guest's change-your-reply email uses the display name `Tolu & Marco via Ona`.
+- **From `Ona <hello@onarsvp.com>`** (onarsvp.com verified in Resend): the five that say "reply to this email": welcome, sign-in method added, sign-in email changed, keepsake receipt, contact-form acknowledgement. **(decide)** Either a second from-address setting, or keep `EMAIL_FROM` with `Reply-To: EMAIL_REPLY_TO`. A real `hello@` From is recommended: some mail apps hide Reply-To, and "reply to this email" then goes nowhere.
+- **Founder note:** `Daniel from Ona <daniel@onarsvp.com>`, replies to `FOUNDER_EMAIL`. Needs its own from-address setting (e.g. `FOUNDER_FROM`).
+- Footer line on every email: "Ona is made by Big Box". The receipt adds "Receipt from Big Box".
+
+**Changes to emails already sent here**
+| Email | Where | Change |
+|---|---|---|
+| Sign-in code | `account-emails.service.ts` · `sendCode` | Replace the demo `.hbs`. The line under the title follows the purpose: sign in and helper invite "Use this code to sign in to Ona.", signup "…to finish creating your Ona account.", change-email "…to make this address your Ona sign-in email." Still no links. |
+| Welcome | `onboarding-emails.service.ts` · `sendWelcome` | Replace the demo. **Two versions:** couples (with the keepsake card and **Preview your keepsake**) and accounts created by accepting a helper invite (`purpose: 'invite'`: the wedding, their limits and **Go to my guests**). The button reads "Continue your invitation" when a wizard draft exists, else "Open Ona". Subject "Welcome to Ona, {firstName}". |
+| Founder note | `sendFounderNote` | Replace the demo with the plain layout (no logo, button or footer). Subject **"A quick thank you"**. Signed Daniel. **Couples only**: skip accounts created with `purpose: 'invite'`. **(decide)** The reference has a second, shorter version ("quick hello from Daniel"): sent as plain text only (no HTML part, no preheader), from `Daniel <daniel@onarsvp.com>`, the next morning 9–11 in their time zone instead of exactly 24 hours later, with open and click tracking off. |
+| Sign-in method added / email changed | `methodAdded`, `emailChanged` | Add the HTML. Email changed masks the new address (`t•••@yahoo.com`). |
+| Change your reply (open link) | `rsvp.service.ts` · `sendEditLink` | Add the HTML in **the invitation's own look** (theme × palette strips, page and text colours; `LOOKS` in `kit.py` has the four); no dark-mode CSS. Shows the reply (who's coming, dietary, song, or the note when declining) and the reply-by date. When the guest gave both email and phone, send this and skip WhatsApp (the only paid message left). |
+| Keepsake ready | `keepsakes.service.ts` · `emailIt` | Add the HTML: the cover drawn in the chosen design's colours, the attachment chip, the "Ona doesn't keep a copy" note. |
+| Guest details deadline (30 and 7 days) | `retention.service.ts` · `remind` | Its own template instead of the generic notification text: the date, what's deleted, Download guest list / Make a keepsake / keep longer. |
+| Guest list (deletion day, CSV) | `retention.service.ts` · `purge` | Add the HTML. |
+| Notifications | `delivery.service.ts` · `deliver` | Today the subject is the couple's names and the body is plain text. **Subject leads with the news** ("Amara Okafor is coming · party of 3"); the couple goes in the eyebrow. One shared template: eyebrow, one sentence, optional details (status badge, the reply, a meter), one button, and a footer that names the setting that caused it ("…set to Every reply / Milestones / Reminders / Daily digest") with **Change what Ona emails you**. So `Message` needs a `kind` and structured details, not just `title` and `body`. |
+| A helper joined | `event-notices.service.ts` · `helperJoined` | **Mask the email** in the email (`u•••@gmail.com`); the app shows it in full. |
+| Daily digest | `scheduled-notices.service.ts` · `digest` | Subject carries the totals ("Today's replies: 15 coming, 2 can't make it"); one block per wedding with status badges and a link. |
+| New account, many accounts, code-cap alerts | `new-account-alerts.service.ts`, `otp.service.ts` | Add the admin template: Admin tag, a colour bar (info blue, heads-up amber, urgent clay), monospace key/values, **Open Ona Admin**. |
+| Contact message (to the team) | `contact.service.ts` | Admin template; Reply-To stays the sender. |
+| Recovery code used | `admin-sign-in.service.ts` | Admin template, urgent. |
+
+**New emails**
+- **Account deleted** (30 days to restore): general sections, shown only when they apply. *Weddings you created* (each moves to its earliest co-host; with none, it goes offline and its guests are deleted with the account). *Weddings you're helping with* (they stop helping; guests stay). *Your sign-in details.* Plus "Sign in before {date} and choose Restore my account".
+- **Congratulations**: 10:00 the morning after the last event, beside the existing `keepsakeReady` push; to the owner and co-hosts only. The band uses the first invitation's palette. Shows came / notes / songs, one guest note (random, under 200 characters, first name only; leave the card out when there are none), and keepsake / download / thank-you page. Doubles as the first guest-data deadline reminder.
+- **Keepsake receipt**: on a confirmed Paystack or Flutterwave payment (store purchases get the stores' receipts). Item, wedding, amount, card, reference, date, buyer.
+- **Contact form acknowledgement**: "We got your message", with their topic and message; replies go to the team address.
+- **Weekly summary**: Monday 09:00 in the person's time zone, a new notification setting beside Daily digest. The week's replies per wedding, plus where each stands (X of Y replied, a meter, days to the reply-by date, how many opened but didn't reply). Skipped in a quiet week; stops after the last event. **(decide)** Offer both, or only one if email volume gets expensive.

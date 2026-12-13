@@ -1165,6 +1165,8 @@ describe('Guest side (e2e)', () => {
         expect.objectContaining({
           to: 'kemi@example.com',
           subject: 'Your reply to Tolu & Marco',
+          from: expect.stringContaining('"Tolu & Marco via Ona" <'),
+          html: expect.stringContaining('party of 2'),
         }),
       );
 

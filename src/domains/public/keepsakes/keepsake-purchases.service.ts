@@ -18,6 +18,7 @@ import {
   designOfStoreProduct,
   type KeepsakeDesign,
 } from '@ona-domain/keepsake-designs';
+import { WeddingEmailsService } from '@shared/email/services/wedding-emails.service';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { JobsService } from '@shared/jobs/jobs.service';
@@ -97,6 +98,7 @@ export class KeepsakePurchasesService implements OnModuleInit {
     private readonly jobs: JobsService,
     private readonly redis: RedisService,
     private readonly logger: LoggerService,
+    private readonly weddingEmails: WeddingEmailsService,
   ) {}
 
   onModuleInit() {
@@ -312,7 +314,7 @@ export class KeepsakePurchasesService implements OnModuleInit {
       );
       return 'pending';
     }
-    await this.db.paymentTransaction.updateMany({
+    const paidNow = await this.db.paymentTransaction.updateMany({
       where: { id: transaction.id, status: 'pending' },
       data: {
         status: 'paid',
@@ -322,11 +324,48 @@ export class KeepsakePurchasesService implements OnModuleInit {
         }),
       },
     });
+    // The receipt goes once, to whichever call (return, webhook or recheck)
+    // found it paid first.
+    if (paidNow.count === 1) await this.sendReceipt(transaction.id);
     const now = await this.db.paymentTransaction.findUniqueOrThrow({
       where: { id: transaction.id },
       select: { status: true },
     });
     return now.status === 'paid' ? 'paid' : 'refunded';
+  }
+
+  /** Never throws: a receipt that can't be sent doesn't un-pay anything. */
+  private async sendReceipt(transactionId: string): Promise<void> {
+    try {
+      const transaction = await this.db.paymentTransaction.findUnique({
+        where: { id: transactionId },
+        include: { keepsakePurchase: { include: { wedding: true } } },
+      });
+      const purchase = transaction?.keepsakePurchase;
+      if (!transaction || !purchase) return;
+      const buyer = await this.db.user.findUnique({
+        where: { id: transaction.buyerUserId },
+        select: { name: true, email: true },
+      });
+      if (!buyer?.email) return;
+      await this.weddingEmails.receipt({
+        to: buyer.email,
+        design: purchase.design,
+        nameA: purchase.wedding.nameA,
+        nameB: purchase.wedding.nameB,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        provider: transaction.provider,
+        reference: transaction.reference,
+        paidAt: transaction.paidAt ?? new Date(),
+        paidBy: buyer.name,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Receipt not sent: ${error instanceof Error ? error.message : String(error)}`,
+        KeepsakePurchasesService.name,
+      );
+    }
   }
 
   /**

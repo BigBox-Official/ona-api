@@ -77,6 +77,19 @@ describe('Contact form (e2e)', () => {
     );
   });
 
+  it('tells the sender it arrived, with replies going to the team', async () => {
+    const email = vi.spyOn(ctx.app.get(EmailService), 'send');
+    await send().expect(204);
+    expect(email).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'amara@example.com',
+        replyTo: 'hello@onarsvp.com',
+        subject: 'We got your message',
+        html: expect.stringContaining('still says locked'),
+      }),
+    );
+  });
+
   it('sends privacy messages to the privacy address', async () => {
     const email = vi.spyOn(ctx.app.get(EmailService), 'send');
     await send({ topic: 'privacy' }).expect(204);

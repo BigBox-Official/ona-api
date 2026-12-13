@@ -4,8 +4,13 @@ import { SignJWT } from 'jose';
 import { CurrentUser } from '../src/common/decorators/current-user/current-user.decorator';
 import { AdminBaseController } from '../src/domains/admin/admin-base.controller';
 import { CustomConfigService } from '../src/shared/config/config.service';
-import { EmailService } from '../src/shared/email/email.service';
+import {
+  EmailService,
+  type EmailMessage,
+} from '../src/shared/email/email.service';
+import { JobsService } from '../src/shared/jobs/jobs.service';
 import { RedisService } from '../src/shared/redis/redis.service';
+import { NewAccountAlertsService } from '../src/shared/email/services/new-account-alerts.service';
 import { UsersService } from '../src/domains/global/users/users.service';
 import { Constants } from '../src/utils/constants/constants';
 import { clearDatabase, createTestApp, TestContext } from './support/test-app';
@@ -31,7 +36,7 @@ class ProbeAdminController extends AdminBaseController {
 describe('Auth (e2e)', () => {
   let ctx: TestContext;
 
-  let sent: { to: string; subject: string; text: string }[];
+  let sent: EmailMessage[];
 
   beforeEach(async () => {
     ctx = await createTestApp([ProbeAdminController]);
@@ -54,7 +59,18 @@ describe('Auth (e2e)', () => {
   const isCode = (message: { subject: string }) =>
     /^\d{6} /.test(message.subject);
   const codes = () => sent.filter(isCode);
-  const notices = () => sent.filter((message) => !isCode(message));
+  const isOnboarding = (message: { subject: string }) =>
+    message.subject.startsWith('Welcome to Ona') ||
+    message.subject === 'A quick thank you for joining us';
+  // Security and alert notices; the welcome and the founder's note have their own tests.
+  const notices = () =>
+    sent.filter((message) => !isCode(message) && !isOnboarding(message));
+  const onboarding = (subject: string) =>
+    sent.filter((message) =>
+      subject.endsWith('*')
+        ? message.subject.startsWith(subject.slice(0, -1))
+        : message.subject === subject,
+    );
   const lastCode = (to: string) => {
     const found = codes()
       .filter((message) => message.to === to)
@@ -291,6 +307,183 @@ describe('Auth (e2e)', () => {
         ]);
         expect(alerts.every((m) => m.to === 'ops@example.com')).toBe(true);
         expect(JSON.stringify(alerts)).not.toMatch(/rush\d|late(r)?@/);
+        // What the hour looked like: counts and a domain, never an address.
+        for (const alert of alerts) {
+          expect(alert.html).toContain('Top domain');
+          expect(alert.html).toContain('example.com (100%)');
+          expect(alert.html).toContain('Most to one address');
+          expect(alert.html).toContain('1 code');
+        }
+      });
+
+      describe('welcome and founder note', () => {
+        const welcomes = () => onboarding('Welcome to Ona*');
+        const notes = () => onboarding('A quick thank you for joining us');
+        const noteJobs = () =>
+          ctx.app
+            .get(JobsService)
+            .delayed.filter((job) => job.name === 'account:founder-note');
+
+        it('welcomes a new account at once and queues the note for 24 hours later', async () => {
+          const { user } = await signIn(EMAIL, { name: 'Ada Obi' });
+
+          const [welcome] = welcomes();
+          expect(welcome.to).toBe(EMAIL);
+          expect(welcome.subject).toBe('Welcome to Ona, Ada');
+          expect(welcome.html).toContain('Welcome to Ona, Ada');
+          expect(welcome.html).not.toContain('{{');
+          // It says "reply to this email", so replies reach the team; a code email has no Reply-To.
+          expect(welcome.replyTo).toBe('hello@onarsvp.com');
+          expect(sent.filter(isCode).every((m) => !m.replyTo)).toBe(true);
+          expect(noteJobs()).toEqual([
+            {
+              name: 'account:founder-note',
+              data: { userId: user.id },
+              delay: TimeHelpers.hoursToMs(24),
+            },
+          ]);
+          expect(notes()).toHaveLength(0);
+
+          // Signing in again is not a new account.
+          await signIn(EMAIL);
+          expect(welcomes()).toHaveLength(1);
+          expect(noteJobs()).toHaveLength(1);
+        });
+
+        it('welcomes a helper too, queues the note, and holds their own welcome until they join', async () => {
+          const { user } = await signIn(EMAIL, {
+            name: 'Ada Obi',
+            purpose: 'invite',
+          });
+
+          expect(welcomes()).toHaveLength(1);
+          expect(noteJobs()).toHaveLength(1);
+          // The helper welcome is not sent yet: it waits for them to join.
+          expect(
+            sent.filter((m) => m.subject.startsWith("You're helping with")),
+          ).toHaveLength(0);
+          expect(
+            await ctx.app.get(RedisService).exists(`welcome-helper:${user.id}`),
+          ).toBe(1);
+        });
+
+        it('sends the note from the job, with replies going to the founder', async () => {
+          const config = ctx.app.get(CustomConfigService).env as unknown as {
+            email: { founderReplyTo: string };
+          };
+          config.email.founderReplyTo = 'founder@example.com';
+          const { user } = await signIn(EMAIL, { name: 'Ada Obi' });
+
+          await ctx.app
+            .get(JobsService)
+            .run('account:founder-note', { userId: user.id });
+          const [note] = notes();
+          expect(note.to).toBe(EMAIL);
+          expect(note.replyTo).toBe('founder@example.com');
+          expect(note.from).toBe('Daniel from Ona <daniel@mail.onarsvp.com>');
+          expect(note.html).toContain('Hi Ada,');
+        });
+
+        it('skips the note for an account that was deleted or paused meanwhile', async () => {
+          const first = await signIn(EMAIL);
+          const second = await signIn(OTHER_EMAIL);
+          await ctx.db.user.update({
+            where: { id: first.user.id },
+            data: { deletedAt: new Date() },
+          });
+          await ctx.db.user.update({
+            where: { id: second.user.id },
+            data: { suspendedAt: new Date() },
+          });
+          for (const { user } of [first, second]) {
+            await ctx.app
+              .get(JobsService)
+              .run('account:founder-note', { userId: user.id });
+          }
+          expect(notes()).toHaveLength(0);
+        });
+
+        it('sends nothing to an account with no email, and survives a failing send', async () => {
+          await signInBare();
+          expect(welcomes()).toHaveLength(0);
+          expect(noteJobs()).toHaveLength(0);
+
+          vi.spyOn(ctx.app.get(EmailService), 'send').mockImplementation(
+            (message) => {
+              if (!isCode(message)) return Promise.reject(new Error('down'));
+              sent.push(message);
+              return Promise.resolve();
+            },
+          );
+          const user = await signIn();
+          expect(user.user.id).toBeTruthy();
+        });
+      });
+
+      describe('new accounts', () => {
+        const alertTo = (to: string) => {
+          (
+            ctx.app.get(CustomConfigService).env as unknown as {
+              alerts: { emails: string[] };
+            }
+          ).alerts.emails = [to];
+        };
+        const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+        const newAccountNotices = () =>
+          notices().filter((m) => m.subject === '[Ona] New account');
+
+        it('emails the team the name, address and way in of each new account', async () => {
+          alertTo('ops@example.com');
+          await signIn(EMAIL, { name: 'Ada Obi' });
+          await settle();
+
+          const [notice] = newAccountNotices();
+          expect(notice.to).toBe('ops@example.com');
+          const { text } = notice;
+          expect(text).toContain('Name: Ada Obi');
+          expect(text).toContain(`Email: ${EMAIL}`);
+          expect(text).toContain('Signed up with: Email code');
+          expect(text).toContain('Accounts now: 1');
+          // The subject never carries the person's details.
+          expect(notice.subject).not.toContain(EMAIL);
+
+          // Signing in again is not a new account.
+          await signIn(EMAIL);
+          await settle();
+          expect(newAccountNotices()).toHaveLength(1);
+        });
+
+        it('says so once, not for each, past the hourly number', async () => {
+          alertTo('ops@example.com');
+          const alerts = ctx.app.get(NewAccountAlertsService);
+          const limit = Constants.NEW_ACCOUNT_ALERTS_PER_HOUR;
+          for (let i = 0; i < limit + 3; i++) {
+            await alerts.notify(
+              { name: `Guest ${i}`, email: `guest${i}@example.com` },
+              'email',
+              'signup',
+            );
+          }
+          expect(newAccountNotices()).toHaveLength(limit);
+          const rollups = notices().filter(
+            (m) => m.subject === '[Ona] Many new accounts this hour',
+          );
+          expect(rollups).toHaveLength(1);
+        });
+
+        it('never lets a failing notice break sign-up', async () => {
+          alertTo('ops@example.com');
+          vi.spyOn(ctx.app.get(EmailService), 'send').mockImplementation(
+            (message) => {
+              if (!isCode(message))
+                return Promise.reject(new Error('smtp down'));
+              sent.push(message);
+              return Promise.resolve();
+            },
+          );
+          const user = await signIn();
+          expect(user.user.id).toBeTruthy();
+        });
       });
 
       it('tells active admins when no alert address is set', async () => {
@@ -1097,6 +1290,22 @@ describe('Auth (e2e)', () => {
         .send({ confirm: 'DELETE' })
         .expect(204);
       await ctx.http().get('/api/v1/me').set(bearer(tablet.access)).expect(401);
+    });
+
+    it('emails the person what happens now that the account is deleted', async () => {
+      const { access } = await signIn();
+      sent = [];
+      await ctx
+        .http()
+        .delete('/api/v1/me')
+        .set(bearer(access))
+        .send({ confirm: 'DELETE' })
+        .expect(204);
+      const mail = sent.find((m) => m.to === EMAIL);
+      expect(mail?.subject).toBe('Your Ona account is deleted');
+      expect(mail?.html).toContain('You have 30 days to change your mind');
+      // They have no weddings, so no section about them.
+      expect(mail?.html).not.toContain('Weddings you created');
     });
 
     it('stops a refresh-replayed session at once, not at token expiry', async () => {

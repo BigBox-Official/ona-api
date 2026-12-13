@@ -8,7 +8,7 @@ import {
 import { FileStorage } from '@shared/storage/file-storage';
 import { Prisma } from '@prisma-generated/client';
 import type { AuthProviderName } from '@ona-domain/accounts';
-import { AccountEmailsService } from '@domains/global/auth/services/account-emails.service';
+import { AccountEmailsService } from '@shared/email/services/account-emails.service';
 import { IdentityTokensService } from '@domains/global/auth/services/identity-tokens.service';
 import { OtpService } from '@domains/global/auth/services/otp.service';
 import { SessionsService } from '@domains/global/auth/services/sessions.service';
@@ -183,6 +183,18 @@ export class UsersService {
    */
   async deleteMe(userId: string): Promise<void> {
     const deletedAt = new Date();
+    // What happens to each wedding, for the email: read before it happens.
+    const [account, outcomes] = await Promise.all([
+      this.db.user.findUnique({
+        where: { id: userId },
+        select: { email: true },
+      }),
+      this.deletionPreview(userId).then((weddings) => ({
+        transfers: weddings.some((w) => w.outcome === 'transfers'),
+        offline: weddings.some((w) => w.outcome === 'offline'),
+        helping: weddings.some((w) => w.outcome === 'leaves'),
+      })),
+    ]);
     const sessionIds = await this.db.$transaction(async (tx) => {
       await tx.user.update({ where: { id: userId }, data: { deletedAt } });
       // A wedding with a co-host stays live: the co-host who joined first
@@ -215,6 +227,17 @@ export class UsersService {
     });
 
     await this.sessions.denylistSessions(sessionIds);
+
+    // The only record they get, since they're signed out everywhere.
+    if (account?.email) {
+      await this.accountEmails.accountDeleted(account.email, {
+        purgeOn: new Date(
+          deletedAt.getTime() +
+            TimeHelpers.daysToMs(Constants.ACCOUNT_DELETION_GRACE_DAYS),
+        ),
+        ...outcomes,
+      });
+    }
   }
 
   /**
@@ -428,7 +451,7 @@ export class UsersService {
     }
 
     if (previous && previous !== email) {
-      this.accountEmails.emailChanged(previous);
+      this.accountEmails.emailChanged(previous, email);
     } else if (added) {
       this.accountEmails.methodAdded(email, 'email');
     }

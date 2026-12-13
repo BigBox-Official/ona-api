@@ -7,7 +7,7 @@ import { todayIn } from '@ona-domain/guest-reply';
 import { purgeDate } from '@ona-domain/wedding-dates';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
-import { EmailService } from '@shared/email/email.service';
+import { WeddingEmailsService } from '@shared/email/services/wedding-emails.service';
 import { LoggerService } from '@shared/logger/logger.service';
 import { toDateOnly } from '@utils/functions/date-only';
 import { DeliveryService } from '@domains/global/notifications/services/delivery.service';
@@ -19,7 +19,6 @@ import {
 } from '@domains/global/notifications/utils/recipients';
 import { fullDate } from '@domains/guest/invite-render/template/format';
 import { TimeHelpers } from '@utils/functions/time-utils';
-import { Constants } from '@utils/constants/constants';
 
 const REMINDER_DAYS = [30, 7] as const;
 /**
@@ -50,7 +49,7 @@ export class RetentionService {
     private readonly keepsakes: KeepsakesService,
     private readonly delivery: DeliveryService,
     private readonly notices: EventNoticesService,
-    private readonly email: EmailService,
+    private readonly weddingEmails: WeddingEmailsService,
     private readonly config: CustomConfigService,
     private readonly logger: LoggerService,
   ) {}
@@ -111,7 +110,6 @@ export class RetentionService {
     const deleteOn = await this.deletionDate(wedding.id, wedding.retention);
     if (!deleteOn) return;
     const left = daysBetween(todayIn(wedding.timezone, now), deleteOn);
-    const couple = `${wedding.nameA} & ${wedding.nameB}`;
 
     if (left <= 0) {
       // Marked done only once it has worked, so a failed email is tried again tomorrow.
@@ -123,7 +121,7 @@ export class RetentionService {
       ) {
         return;
       }
-      await this.purge(wedding.id, wedding.timezone, couple, -left);
+      await this.purge(wedding.id, wedding.timezone, wedding, -left);
       await this.notices.firstTime(wedding.id, key);
       return;
     }
@@ -137,7 +135,7 @@ export class RetentionService {
       ))
     )
       return;
-    await this.remind(wedding.id, wedding.timezone, couple, deleteOn, left);
+    await this.remind(wedding.id, wedding.timezone, wedding, deleteOn, left);
   }
 
   private async hosts(weddingId: string) {
@@ -150,10 +148,16 @@ export class RetentionService {
   private async remind(
     weddingId: string,
     timezone: string,
-    couple: string,
+    names: { nameA: string; nameB: string },
     deleteOn: string,
     left: number,
   ) {
+    const couple = `${names.nameA} & ${names.nameB}`;
+    const emailBody = this.weddingEmails.retentionReminder({
+      ...names,
+      days: left,
+      deleteOn,
+    });
     for (const host of await this.hosts(weddingId)) {
       if (!host.user) continue;
       const settings = settingsOf(host);
@@ -172,6 +176,7 @@ export class RetentionService {
           weddingId,
           // Home, where the deadline banner offers the download and Keep.
           path: `/weddings/${weddingId}`,
+          emailBody,
         },
       );
     }
@@ -186,31 +191,25 @@ export class RetentionService {
   private async purge(
     weddingId: string,
     timezone: string,
-    couple: string,
+    names: { nameA: string; nameB: string },
     overdueDays: number,
   ) {
+    const couple = `${names.nameA} & ${names.nameB}`;
     const { csv, count } = await this.exports.fullListForRetention(weddingId);
     const hosts = await this.hosts(weddingId);
     const withEmail = hosts.filter((h) => h.user?.email);
     let emailed = 0;
     try {
       for (const host of withEmail) {
-        await this.email.send({
+        await this.weddingEmails.guestListCopy({
           to: host.user?.email as string,
-          subject: `Your guest list for ${couple}`,
-          text: [
-            `As set in Privacy & data, the guest details for ${couple} have now been deleted from ${Constants.APP_NAME}.`,
-            'Your full guest list is attached. It includes phone numbers, so keep it somewhere safe.',
-            '',
-            `${this.config.env.appBaseUrl}/weddings/${weddingId}`,
-          ].join('\n'),
-          attachments: [
-            {
-              filename: `${couple.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-guests.csv`,
-              content: csv,
-              contentType: 'text/csv; charset=utf-8',
-            },
-          ],
+          ...names,
+          count,
+          attachment: {
+            filename: `${couple.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-guests.csv`,
+            content: csv,
+            contentType: 'text/csv; charset=utf-8',
+          },
         });
         emailed++;
       }

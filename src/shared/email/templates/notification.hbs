@@ -1,0 +1,12 @@
+{{!-- Every notification email. Data: title, preheader, eyebrow, headline, rows[{label,value,badge}] (empty for none), paragraph (null), meter (null or {attending,awaiting,declined,approval,notsent} as percents), ctaText, ctaUrl, lead, setting, tail, settingsUrl. --}}
+{{#> page title=title preheader=preheader}}{{> header}}
+{{#> card}}
+{{#> row pad="30px 40px 0"}}<p class="ac" style="margin:0 0 10px;font:700 12px/1.4 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#9A4421">{{eyebrow}}</p>{{/row}}
+{{#> row pad="0 40px"}}<h2 class="tx" style="margin:0 0 18px;font:400 24px/1.25 Fraunces,'Iowan Old Style','Palatino Linotype',Georgia,serif;color:#1F1B16">{{headline}}</h2>{{/row}}
+{{#if rows.length}}{{#> row pad="0 40px 22px"}}{{#> kv}}{{#each rows}}{{#if badge}}{{> kv-row-badge label=label value=value badge=badge}}{{else}}{{> kv-row label=label value=value}}{{/if}}{{/each}}{{/kv}}{{/row}}{{/if}}
+{{#if paragraph}}{{#> row pad="0 40px 22px"}}<p class="mu" style="margin:0;font:400 15px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#6E6358;text-align:left">{{paragraph}}</p>{{/row}}{{/if}}
+{{#if meter}}{{#> row pad="0 40px 22px"}}{{> meter attending=meter.attending awaiting=meter.awaiting declined=meter.declined approval=meter.approval notsent=meter.notsent}}{{/row}}{{/if}}
+{{#> row pad="0 40px 32px"}}{{> button text=ctaText href=ctaUrl}}{{/row}}
+{{/card}}
+{{> footer-notify lead=lead setting=setting tail=tail settingsUrl=settingsUrl}}
+{{/page}}

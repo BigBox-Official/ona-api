@@ -18,6 +18,7 @@ import {
 } from '@ona-domain/invitation-content';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
+import { OnboardingEmailsService } from '@shared/email/services/onboarding-emails.service';
 import { toDateOnly } from '@utils/functions/date-only';
 import { helperInviteUrl } from '@utils/functions/guest-urls';
 import { randomToken } from '@utils/functions/random-token';
@@ -123,6 +124,7 @@ export class MembersService {
     private readonly codes: InviteCodeLookups,
     private readonly notify: NotifyService,
     private readonly realtime: RealtimeEventsService,
+    private readonly onboarding: OnboardingEmailsService,
   ) {}
 
   async list(userId: string, weddingId: string) {
@@ -469,6 +471,8 @@ export class MembersService {
       weddingId: member.weddingId,
       memberId: member.id,
     });
+    // The welcome for an account this invite created. Never throws.
+    await this.onboarding.onJoined(userId, member.id);
     return sanitizeToClass(JoinedEntity, {
       weddingId: member.weddingId,
       role: member.role,

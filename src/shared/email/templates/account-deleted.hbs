@@ -1,0 +1,13 @@
+{{!-- Account deleted. Data: title, preheader, purgeOn, items[{n,title,body}], signInUrl. --}}
+{{#> page title=title preheader=preheader}}{{> header}}
+{{#> card}}
+{{#> row pad="34px 40px 0"}}<p class="ac" style="margin:0 0 10px;font:700 12px/1.4 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#9A4421">Account deleted</p>{{/row}}
+{{#> row pad="0 40px"}}<h1 class="tx h1" style="margin:0 0 14px;font:400 28px/1.12 Fraunces,'Iowan Old Style','Palatino Linotype',Georgia,serif;color:#1F1B16">You have 30 days to change your mind</h1>{{/row}}
+{{#> row pad="0 40px"}}<p class="mu" style="margin:0 0 16px;font:400 16px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#6E6358;text-align:left">Your Ona account was deleted today and you’ve been signed out everywhere. It’s deleted for good on <b>{{purgeOn}}</b>.</p>{{/row}}
+{{#> row pad="0 40px"}}<h2 class="tx" style="margin:6px 0 12px;font:400 19px/1.25 Fraunces,'Iowan Old Style','Palatino Linotype',Georgia,serif;color:#1F1B16">What happens now</h2>{{/row}}
+{{#> row pad="0 40px"}}{{#> steps}}{{#each items}}{{> step n=n title=title body=body}}{{/each}}{{/steps}}{{/row}}
+{{#> row pad="0 40px 22px"}}{{#> note}}<b>Changed your mind?</b> Sign in before {{purgeOn}} and choose <b>Restore my account</b>. Everything comes back as it was.{{/note}}{{/row}}
+{{#> row pad="0 40px 34px"}}{{> ghost text="Sign in to restore" href=signInUrl}}{{/row}}
+{{/card}}
+{{> footer line="You’re getting this because it’s about your Ona account."}}
+{{/page}}

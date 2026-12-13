@@ -16,8 +16,10 @@ import type { AuthEmailVerifyDto } from './dto/auth-email.dto';
 import type { AuthGoogleDto } from './dto/auth-google.dto';
 import type { DeviceDto } from './dto/device.dto';
 import type { SignInPurpose } from './dto/sign-in-purpose';
-import { AccountEmailsService } from './services/account-emails.service';
+import { AccountEmailsService } from '@shared/email/services/account-emails.service';
 import { IdentityTokensService } from './services/identity-tokens.service';
+import { NewAccountAlertsService } from '@shared/email/services/new-account-alerts.service';
+import { OnboardingEmailsService } from '@shared/email/services/onboarding-emails.service';
 import { OtpService } from './services/otp.service';
 import { SessionsService } from './services/sessions.service';
 import { pendingDeletionOf } from '@domains/global/users/utils/account-deletion';
@@ -61,6 +63,8 @@ export class AuthService {
     private readonly otp: OtpService,
     private readonly sessions: SessionsService,
     private readonly accountEmails: AccountEmailsService,
+    private readonly newAccounts: NewAccountAlertsService,
+    private readonly onboarding: OnboardingEmailsService,
   ) {}
 
   async signInWithApple(dto: AuthAppleDto) {
@@ -153,6 +157,8 @@ export class AuthService {
           identities: { create: { provider, subject } },
         },
       });
+      void this.newAccounts.notify(user, provider, purpose);
+      void this.onboarding.onNewAccount(user, purpose);
       return { user };
     } catch (error) {
       // Two first sign-ins at once: if it was this identity, the other one won,

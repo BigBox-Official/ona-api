@@ -15,11 +15,14 @@ import type { OtpPurposeName } from '@ona-domain/accounts';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { LoggerService } from '@shared/logger/logger.service';
-import { EmailService } from '@shared/email/email.service';
+import {
+  EmailService,
+  type PlatformAlertDetails,
+} from '@shared/email/email.service';
 import { RedisService } from '@shared/redis/redis.service';
 import { redisUnavailable } from '@shared/redis/redis-unavailable';
 import { Constants } from '@utils/constants/constants';
-import { AccountEmailsService } from './account-emails.service';
+import { AccountEmailsService } from '@shared/email/services/account-emails.service';
 import { TimeHelpers } from '@utils/functions/time-utils';
 
 @Injectable()
@@ -38,13 +41,15 @@ export class OtpService {
     email: string,
     purpose: OtpPurposeName,
     ip?: string,
+    // Only the wording of the email: the code is the same for sign-up.
+    signingUp = false,
   ): Promise<void> {
     // Every limit gives the same answer for every address, so none of them can
     // show which have an account.
     const undo = await this.reserveSend(email, ip);
 
     try {
-      await this.sendCode(email, purpose);
+      await this.sendCode(email, purpose, signingUp);
     } catch (error) {
       // Nothing was sent, so it shouldn't count against anyone's allowance.
       await undo();
@@ -108,11 +113,30 @@ export class OtpService {
           `otp:global-capped:${hour}`,
           'Sign-in codes paused',
           message,
+          {
+            level: 'urgent',
+            heading: 'Sign-in codes are paused',
+            lede: 'The hourly cap was reached, so nobody can get a code until the hour ends. Apple and Google sign-in still work.',
+            rows: [
+              { label: 'Sent this hour', value: String(otpMaxSendsPerHour) },
+              ...(await this.trafficRows(hour, otpMaxSendsPerHour)),
+              {
+                label: 'Resumes',
+                value: 'the start of the next hour',
+              },
+              {
+                label: 'What to do',
+                value:
+                  'Check for abuse first; raise OTP_MAX_SENDS_PER_HOUR if it’s real traffic',
+              },
+            ],
+          },
         );
         throw tooManyCodes(
           hourSeconds - (Math.floor(Date.now() / 1000) % hourSeconds),
         );
       }
+      await this.recordTraffic(hour, email);
       if (
         sentThisHour >=
         Math.ceil(otpMaxSendsPerHour * Constants.OTP_GLOBAL_WARN_RATIO)
@@ -123,6 +147,19 @@ export class OtpService {
             `otp:global-warned:${hour}`,
             'Sign-in codes nearing the hourly cap',
             message,
+            {
+              level: 'warn',
+              heading: `Sign-in codes at ${Math.round(Constants.OTP_GLOBAL_WARN_RATIO * 100)}% of the hourly cap`,
+              lede: `${sentThisHour} of ${otpMaxSendsPerHour} code emails were sent this hour. Sends pause at the cap.`,
+              rows: [
+                { label: 'Sent this hour', value: String(sentThisHour) },
+                {
+                  label: 'Cap',
+                  value: `${otpMaxSendsPerHour} (OTP_MAX_SENDS_PER_HOUR)`,
+                },
+                ...(await this.trafficRows(hour, sentThisHour)),
+              ],
+            },
           )
         ) {
           this.logger.warn(message, OtpService.name);
@@ -136,6 +173,7 @@ export class OtpService {
     return async () => {
       try {
         await this.redis.decr(globalKey);
+        await this.forgetTraffic(hour, email);
         if (pairKey) await this.redis.decr(pairKey);
         await this.redis.del(gapKey);
       } catch {
@@ -144,11 +182,78 @@ export class OtpService {
     };
   }
 
+  /**
+   * What the hour's sends looked like, for the cap alerts: a count per address
+   * domain and per address. The address itself is never stored, only a hash, and
+   * the alert says how many went to the busiest one, never who.
+   */
+  private async recordTraffic(hour: number, email: string): Promise<void> {
+    try {
+      const domains = `otp:domains:${hour}`;
+      const addresses = `otp:addresses:${hour}`;
+      await this.redis
+        .multi()
+        .hincrby(domains, domainOf(email), 1)
+        .expire(domains, TimeHelpers.hoursToSeconds(2))
+        .zincrby(addresses, 1, digest(`ona:otp-email:${email}`))
+        .expire(addresses, TimeHelpers.hoursToSeconds(2))
+        .exec();
+    } catch {
+      // Statistics for an alert: never worth refusing a sign-in over.
+    }
+  }
+
+  private async forgetTraffic(hour: number, email: string): Promise<void> {
+    try {
+      await this.redis
+        .multi()
+        .hincrby(`otp:domains:${hour}`, domainOf(email), -1)
+        .zincrby(`otp:addresses:${hour}`, -1, digest(`ona:otp-email:${email}`))
+        .exec();
+    } catch {
+      // As above.
+    }
+  }
+
+  /** "Top domain" and "Most to one address" rows; none if they can't be read. */
+  private async trafficRows(
+    hour: number,
+    total: number,
+  ): Promise<{ label: string; value: string }[]> {
+    try {
+      const [domains, busiest] = await Promise.all([
+        this.redis.hgetall(`otp:domains:${hour}`),
+        this.redis.zrevrange(`otp:addresses:${hour}`, 0, 0, 'WITHSCORES'),
+      ]);
+      const top = Object.entries(domains)
+        .map(([domain, count]) => [domain, Number(count)] as const)
+        .sort((a, b) => b[1] - a[1])[0];
+      const rows: { label: string; value: string }[] = [];
+      if (top && total > 0) {
+        rows.push({
+          label: 'Top domain',
+          value: `${top[0]} (${Math.round((top[1] / total) * 100)}%)`,
+        });
+      }
+      const most = Number(busiest[1] ?? 0);
+      if (most > 0) {
+        rows.push({
+          label: 'Most to one address',
+          value: `${most} ${most === 1 ? 'code' : 'codes'}`,
+        });
+      }
+      return rows;
+    } catch {
+      return [];
+    }
+  }
+
   /** Logs and emails an alert at most once an hour; true if this call raised it. */
   private async alertOnce(
     key: string,
     subject: string,
     message: string,
+    details: PlatformAlertDetails,
   ): Promise<boolean> {
     const first = await this.redis.set(
       key,
@@ -159,13 +264,14 @@ export class OtpService {
     );
     if (first === null) return false;
     // Not awaited past the send: an alert never holds up a sign-in.
-    void this.email.sendPlatformAlert(subject, message);
+    void this.email.sendPlatformAlert(subject, message, details);
     return true;
   }
 
   private async sendCode(
     email: string,
     purpose: OtpPurposeName,
+    signingUp: boolean,
   ): Promise<void> {
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
     const now = Date.now();
@@ -223,7 +329,15 @@ export class OtpService {
     });
 
     try {
-      await this.accountEmails.sendCode(email, code);
+      await this.accountEmails.sendCode(
+        email,
+        code,
+        purpose === 'change-email'
+          ? 'change-email'
+          : signingUp
+            ? 'signup'
+            : 'signin',
+      );
     } catch (error) {
       // Nothing was sent, so this shouldn't count against the target's limit.
       // (The Redis counts are given back by `start`.)
@@ -296,6 +410,11 @@ export class OtpService {
 }
 
 /** Hashed, so Redis never holds an email or IP address. */
+/** The part after the last @, lowercased. */
+function domainOf(email: string): string {
+  return email.slice(email.lastIndexOf('@') + 1).toLowerCase() || 'unknown';
+}
+
 function digest(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }

@@ -71,6 +71,13 @@ export class Env {
   })
   APP_BASE_URL: string = 'http://localhost:4200';
 
+  /** Ona Admin, where an alert email's button goes. */
+  @Matches(/^https?:\/\/[^/]+$/, {
+    message:
+      'Set it to an origin like https://admin.onarsvp.com, with no path.',
+  })
+  ADMIN_BASE_URL: string = 'https://admin.onarsvp.com';
+
   /**
    * `queue` runs background jobs through BullMQ on Redis; `inline` runs them
    * straight away in the request, with nothing scheduled (tests).
@@ -278,6 +285,17 @@ export class Env {
   // sets the sender instead).
   @IsEmail()
   EMAIL_REPLY_TO: string = 'hello@onarsvp.com';
+
+  // The From of the founder's thank-you note.
+  @IsString()
+  FOUNDER_FROM: string = 'Daniel from Ona <daniel@mail.onarsvp.com>';
+
+  // Where replies to the founder's thank-you note go (their own inbox). Empty:
+  // the same as EMAIL_REPLY_TO.
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsEmail()
+  FOUNDER_EMAIL?: string;
 
   // Only changed to point tests at a local fake: production must use Resend's
   // own address, since the API key is sent wherever this points.

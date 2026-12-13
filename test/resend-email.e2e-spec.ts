@@ -85,8 +85,9 @@ describe('Resend email (e2e)', () => {
       to: ['owner@example.com'],
       subject: 'Hello',
       text: 'Body',
-      reply_to: 'hello@onarsvp.com',
     });
+    // No Reply-To unless the email asks for one.
+    expect(requests[0].body).not.toHaveProperty('reply_to');
   });
 
   it('uses the sender as Reply-To for a contact message', async () => {

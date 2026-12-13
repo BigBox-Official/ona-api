@@ -1,0 +1,10 @@
+{{!-- Team alerts. Data: title, preheader, barColor, heading, lede, rows[{label,value}], ctaText, ctaUrl, footerNote. --}}
+{{#> page title=title preheader=preheader}}{{> header-admin}}
+<tr><td class="card" style="background:#FFFFFF;border:0px solid #E6DCCB;border-radius:12px;overflow:hidden"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="height:4px;background:{{barColor}};font-size:0;line-height:0">&nbsp;</td></tr>
+{{#> row pad="26px 32px 0"}}<h2 class="tx" style="margin:0 0 8px;font:400 22px/1.25 Fraunces,'Iowan Old Style','Palatino Linotype',Georgia,serif;color:#1F1B16">{{heading}}</h2>{{/row}}
+{{#> row pad="0 32px"}}<p class="mu" style="margin:0 0 18px;font:400 15px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#6E6358;text-align:left">{{lede}}</p>{{/row}}
+{{#> row pad="0 32px 20px"}}{{#> kv-mono}}{{#each rows}}{{> kv-row-mono label=label value=value}}{{/each}}{{/kv-mono}}{{/row}}
+{{#> row pad="0 32px 28px"}}{{> ghost text=ctaText href=ctaUrl}}{{/row}}
+</table></td></tr>
+<tr><td style="padding:20px 16px 0"><p class="mu" style="margin:0;font:400 12px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#6E6358">{{footerNote}}</p></td></tr>
+{{/page}}

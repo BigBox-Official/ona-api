@@ -1,0 +1,13 @@
+{{!-- Method added / sign-in email changed. Data: title, preheader, heading, lede, rows[{label,value}], ok, ctaUrl, ctaText (null for none), accountLine. --}}
+{{#> page title=title preheader=preheader}}{{> header}}
+{{#> card}}
+{{#> row pad="34px 40px 0"}}<p class="ac" style="margin:0 0 10px;font:700 12px/1.4 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#2E4A8C">Account security</p>{{/row}}
+{{#> row pad="0 40px"}}<h1 class="tx h1" style="margin:0 0 14px;font:400 28px/1.12 Fraunces,'Iowan Old Style','Palatino Linotype',Georgia,serif;color:#1F1B16">{{heading}}</h1>{{/row}}
+{{#> row pad="0 40px"}}<p class="mu" style="margin:0 0 16px;font:400 16px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#6E6358;text-align:left">{{lede}}</p>{{/row}}
+{{#> row pad="0 40px 20px"}}{{#> kv}}{{#each rows}}{{> kv-row label=label value=value}}{{/each}}{{/kv}}{{/row}}
+{{#> row pad="0 40px 4px"}}<p class="tx" style="margin:0 0 16px;font:400 15px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#1F1B16;text-align:left">{{ok}}</p>{{/row}}
+{{#> row pad="6px 40px 22px"}}{{#> note-security}}<b>Wasn’t you?</b> Reply to this email straight away. We’ll pause the account while we look into it, so nobody can change anything.{{/note-security}}{{/row}}
+{{#if ctaUrl}}{{#> row pad="0 40px 34px"}}{{> ghost text=ctaText href=ctaUrl}}{{/row}}{{else}}{{#> row pad="0 0 12px"}}{{/row}}{{/if}}
+{{/card}}
+{{> footer line="You’re getting this because it’s about your Ona account."}}
+{{/page}}

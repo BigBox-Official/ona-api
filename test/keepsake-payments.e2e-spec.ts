@@ -1,3 +1,4 @@
+import { EmailService } from '../src/shared/email/email.service';
 import { LoggerService } from '../src/shared/logger/logger.service';
 import { PaymentProviders } from '../src/shared/payments/payment-providers';
 import { StubPaymentProvider } from '../src/shared/payments/stub-payment.provider';
@@ -507,6 +508,23 @@ describe('Paying for keepsake designs (e2e)', () => {
       expect(
         await ctx.db.keepsakePurchase.count({ where: { weddingId } }),
       ).toBe(1);
+    });
+
+    it('emails one receipt, however often the payment is confirmed', async () => {
+      await ctx.db.user.update({
+        where: { id: owner.userId },
+        data: { email: 'tolu@example.com', name: 'Tolu Adeyemi' },
+      });
+      const email = vi.spyOn(ctx.app.get(EmailService), 'send');
+      const reference = await startAndPay();
+      await webhook(paidEvent(reference)).expect(200);
+      await webhook(paidEvent(reference)).expect(200);
+      const receipts = email.mock.calls.filter(([m]) =>
+        m.subject.startsWith('Receipt ·'),
+      );
+      expect(receipts).toHaveLength(1);
+      expect(receipts[0][0].html).toContain('₦6,000.00');
+      expect(receipts[0][0].html).toContain(reference);
     });
 
     it('asks the provider rather than believing the notification', async () => {

@@ -1,3 +1,4 @@
+import { EmailService } from '../src/shared/email/email.service';
 import { randomUUID } from 'node:crypto';
 import {
   clearDatabase,
@@ -442,6 +443,7 @@ describe('Hosts and helpers (e2e)', () => {
     });
 
     it('shows the couple who joined, tells them, and lets them undo it', async () => {
+      const email = vi.spyOn(ctx.app.get(EmailService), 'send');
       const { token, memberId } = await inviteAunty();
       await ctx
         .http()
@@ -472,6 +474,12 @@ describe('Hosts and helpers (e2e)', () => {
       } as SignedIn;
       await join(token, stranger).expect(200);
 
+      // Their own welcome, by first name, once they have joined.
+      expect(email).toHaveBeenCalledWith(
+        expect.objectContaining({
+          subject: "You're helping with Tolu & Marco's guest list",
+        }),
+      );
       expect(ctx.push.sent.map((m) => m.body)).toContain(
         'Aunty Funmi joined (email hidden by Apple)',
       );

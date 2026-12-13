@@ -7,6 +7,10 @@ import {
 import { Prisma, type OpenLink } from '@prisma-generated/client';
 import { findDuplicate } from '@domains/public/parties/utils/party-queries';
 import { COUNTED_REPLY } from '@domains/public/open-links/utils/open-link-queries';
+import {
+  eventLabel,
+  type InvitationKind,
+} from '@ona-domain/invitation-content';
 import { partySearchText } from '@ona-domain/guest-book';
 import { replyByPassed, type SongRequest } from '@ona-domain/guest-reply';
 import { eventHasPassed } from '@ona-domain/wedding-dates';
@@ -14,7 +18,7 @@ import { parseGuestPhone } from '@ona-domain/phone';
 import { CustomConfigService } from '@shared/config/config.service';
 import type { PhoneChannel } from '@shared/messaging/messaging.provider';
 import { DatabaseService } from '@shared/database/database.service';
-import { EmailService } from '@shared/email/email.service';
+import { GuestEmailsService } from '@shared/email/services/guest-emails.service';
 import { NotifyService } from '@shared/jobs/notify.service';
 import { RealtimeEventsService } from '@shared/realtime/realtime-events.service';
 import { LoggerService } from '@shared/logger/logger.service';
@@ -98,7 +102,7 @@ export class RsvpService {
     private readonly links: GuestLinksService,
     private readonly unlock: UnlockService,
     private readonly messaging: MessagingProvider,
-    private readonly email: EmailService,
+    private readonly guestEmails: GuestEmailsService,
     private readonly redis: RedisService,
     private readonly config: CustomConfigService,
     private readonly logger: LoggerService,
@@ -321,6 +325,7 @@ export class RsvpService {
       input.members[0].name,
       invitation,
       editToken,
+      outcome.recordId,
     );
     entity.editLinkSentTo = Object.keys(sent) as Channel[];
     // Only ever to whoever just made this reply, never for an existing one.
@@ -558,6 +563,7 @@ export class RsvpService {
       existing.party.name,
       invitation,
       editToken,
+      existing.id,
     );
     // The old link stops only once a new one has reached them: the guest may
     // have saved it, and anyone who knows their number can get this far.
@@ -570,12 +576,48 @@ export class RsvpService {
     return { sent };
   }
 
+  /** What the reply says, for the guest's confirmation email. */
+  private async replySummary(recordId: string): Promise<ReplySummary> {
+    const record = await this.db.partyInvitation.findUniqueOrThrow({
+      where: { id: recordId },
+      include: {
+        party: { include: { members: { orderBy: { position: 'asc' } } } },
+        attendees: { select: { memberId: true } },
+      },
+    });
+    const coming = new Set(record.attendees.map((a) => a.memberId));
+    const people = record.party.members.filter((m) => coming.has(m.id));
+    const diet = people
+      .filter((m) => m.diet.length > 0 || m.dietNote)
+      .map(
+        (m) =>
+          `${m.name.split(/\s+/)[0]}: ${[...m.diet.map((d) => d.replace(/_/g, ' ')), ...(m.dietNote ? [m.dietNote] : [])].join(', ')}`,
+      )
+      .join('; ');
+    const song = record.song as unknown as SongRequest | null;
+    const songText = song
+      ? song.title
+        ? [song.title, song.artist].filter(Boolean).join(' · ')
+        : song.rawText
+      : null;
+    return {
+      attending: record.response === 'attending',
+      people: people.map((m) =>
+        m.type === 'child' ? `${m.name} (child)` : m.name,
+      ),
+      diet: diet || null,
+      song: songText || null,
+      note: record.message || null,
+    };
+  }
+
   /** Sends to every contact given. A failed send never loses the reply. */
   private async sendEditLink(
     contact: Contact,
     guestName: string,
     invitation: GuestInvitation,
     editToken: string,
+    recordId: string,
   ): Promise<SentEditLink> {
     const url = editLinkUrl(this.config.env.publicBaseUrl, editToken);
     const names = coupleNames(invitation);
@@ -599,17 +641,22 @@ export class RsvpService {
     }
     if (contact.email) {
       try {
-        await this.email.send({
+        const { snapshot } = invitation;
+        await this.guestEmails.sendEditLink({
           to: contact.email,
-          subject: `Your reply to ${names}`,
-          text: [
-            `Hi ${guestName},`,
-            '',
-            `Thank you for replying to ${names}'s invitation.`,
-            `If your plans change, update your reply here: ${url}`,
-            '',
-            'Keep this link to yourself: anyone with it can change your reply.',
-          ].join('\n'),
+          guestName,
+          nameA: invitation.wedding.nameA,
+          nameB: invitation.wedding.nameB,
+          theme: snapshot.theme,
+          palette: snapshot.palette,
+          eventLabel: eventLabel({
+            kind: snapshot.event.kind as InvitationKind,
+            name: snapshot.event.name,
+          }),
+          eventDate: snapshot.event.date ?? null,
+          replyBy: snapshot.content.rsvp.replyBy ?? null,
+          editUrl: url,
+          reply: await this.replySummary(recordId),
         });
         sent.email = 'email';
       } catch (error) {
@@ -622,6 +669,8 @@ export class RsvpService {
     return sent;
   }
 }
+
+type ReplySummary = Parameters<GuestEmailsService['sendEditLink']>[0]['reply'];
 
 function memberData(member: GuestMemberDto) {
   return {

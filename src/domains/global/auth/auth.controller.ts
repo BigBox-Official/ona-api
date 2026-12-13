@@ -84,6 +84,7 @@ export class AuthController {
       // made at verify, after the code proves the address.
       dto.purpose === 'change-email' ? 'change-email' : 'signin',
       ip,
+      dto.purpose === 'signup',
     );
   }
 

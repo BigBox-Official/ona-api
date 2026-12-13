@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { LoggerService } from '@shared/logger/logger.service';
+import { renderEmail } from './render-email';
 import { sendWithResend } from './resend-sender';
 
 export interface EmailAttachment {
@@ -16,10 +17,24 @@ export interface EmailMessage {
   subject: string;
   text: string;
   html?: string;
+  /** A From other than `EMAIL_FROM` (`FOUNDER_FROM`, a couple's name). */
+  from?: string;
   /** Where a reply goes, when it isn't the sender (a contact message). */
+  /** Left out, the email has no Reply-To: a reply goes to the sender, which no one reads. */
   replyTo?: string;
   attachments?: EmailAttachment[];
 }
+
+export interface PlatformAlertDetails {
+  /** The colour bar: info blue, heads-up amber, urgent clay. */
+  level: 'info' | 'warn' | 'urgent';
+  heading: string;
+  lede: string;
+  rows: { label: string; value: string }[];
+  cta?: { text: string; path: string };
+}
+
+const ALERT_BARS = { info: '#2E4A8C', warn: '#C9932E', urgent: '#B4532A' };
 
 /**
  * All outgoing email goes through here. Resend sends it when `RESEND_API_KEY`
@@ -67,10 +82,15 @@ export class EmailService implements OnModuleInit {
   /**
    * Tells whoever looks after the platform that something needs attention:
    * the addresses in `ALERT_EMAILS`, else every active admin with an email.
-   * Never throws (an alert must not break what raised it) and never carries
-   * guest or account details, only counts and settings.
+   * Never throws (an alert must not break what raised it). Most alerts carry
+   * counts and settings only; the new-account notice names the person, by
+   * decision, so keep other alerts free of guest and account details.
    */
-  async sendPlatformAlert(subject: string, text: string): Promise<void> {
+  async sendPlatformAlert(
+    subject: string,
+    text: string,
+    details?: PlatformAlertDetails,
+  ): Promise<void> {
     try {
       const configured = this.config.env.alerts.emails;
       const recipients = configured.length
@@ -96,7 +116,12 @@ export class EmailService implements OnModuleInit {
       }
 
       for (const to of recipients) {
-        await this.send({ to, subject: `[Ona] ${subject}`, text });
+        await this.send({
+          to,
+          subject: `[Ona] ${subject}`,
+          text,
+          ...(details && { html: this.alertHtml(subject, details) }),
+        });
       }
     } catch (error) {
       this.logger.error(
@@ -104,5 +129,21 @@ export class EmailService implements OnModuleInit {
         EmailService.name,
       );
     }
+  }
+
+  private alertHtml(subject: string, details: PlatformAlertDetails): string {
+    const adminUrl = this.config.env.adminBaseUrl;
+    return renderEmail('admin-alert', {
+      title: `[Ona] ${subject}`,
+      preheader: details.lede,
+      barColor: ALERT_BARS[details.level],
+      heading: details.heading,
+      lede: details.lede,
+      rows: details.rows,
+      ctaText: details.cta?.text ?? 'Open Ona Admin',
+      ctaUrl: `${adminUrl}${details.cta?.path ?? ''}`,
+      footerNote:
+        'Sent to the addresses in ALERT_EMAILS (else every active admin). Ona Admin, platform alerts.',
+    });
   }
 }

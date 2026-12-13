@@ -1,27 +1,11 @@
-<!doctype html>
-{{!-- Demo template: replace with the real design. No links or images in this one. --}}
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Your {{appName}} code</title>
-  </head>
-  <body style="margin: 0; padding: 0; background: #f6f2ec; font-family: Helvetica, Arial, sans-serif; color: #2b2522">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-      <tr>
-        <td align="center" style="padding: 32px 16px">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; background: #ffffff">
-            <tr>
-              <td style="padding: 32px">
-                <p style="margin: 0 0 16px; font-size: 16px">Your {{appName}} code is</p>
-                <p style="margin: 0 0 16px; font-size: 32px; font-weight: bold; letter-spacing: 6px">{{code}}</p>
-                <p style="margin: 0 0 16px; font-size: 16px">It works for {{minutes}} minutes.</p>
-                <p style="margin: 0; font-size: 14px; color: #6f6560">If you didn't ask for it, you can ignore this email.</p>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>
+{{!-- Sign-in code. Data: title, preheader, appName, lede, code, minutes. --}}
+{{#> page title=title preheader=preheader}}{{> header}}
+{{#> card}}
+{{#> row pad="36px 40px 0"}}<h1 class="tx h1" style="margin:0 0 14px;font:400 28px/1.12 Fraunces,'Iowan Old Style','Palatino Linotype',Georgia,serif;color:#1F1B16">Your {{appName}} code</h1>{{/row}}
+{{#> row pad="0 40px"}}<p class="mu" style="margin:0 0 16px;font:400 16px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#6E6358;text-align:left">{{lede}}</p>{{/row}}
+{{#> row pad="4px 40px 18px"}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="sunk" style="background:#F3EDE2;border-radius:14px"><tr><td align="center" class="tx code" style="padding:22px 12px;font:600 40px/1 'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;letter-spacing:12px;color:#1F1B16">{{code}}</td></tr></table>{{/row}}
+{{#> row pad="0 40px"}}<p class="tx" style="margin:0 0 16px;font:400 15px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#1F1B16;text-align:left">It works for {{minutes}} minutes. Enter it on the screen where you asked for it.</p>{{/row}}
+{{#> row pad="0 40px 34px"}}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 18px"><tr><td class="hr" style="height:1px;background:#E6DCCB;font-size:0;line-height:0">&nbsp;</td></tr></table><p class="mu" style="margin:0;font:400 14px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#6E6358;text-align:left">{{appName}} will never ask for this code by phone, WhatsApp or email. If you didn’t ask for it, you can ignore this email: nobody can sign in without it.</p>{{/row}}
+{{/card}}
+{{> footer line="Sent because someone asked to sign in with this address."}}
+{{/page}}

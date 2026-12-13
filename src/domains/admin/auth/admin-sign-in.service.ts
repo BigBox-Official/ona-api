@@ -10,7 +10,7 @@ import { accountSuspended } from '@domains/global/auth/auth.service';
 import { SessionsService } from '@domains/global/auth/services/sessions.service';
 import { UserEntity } from '@domains/global/users/entities/user.entity';
 import { DatabaseService } from '@shared/database/database.service';
-import { EmailService } from '@shared/email/email.service';
+import { AdminEmailsService } from '@shared/email/services/admin-emails.service';
 import { LoggerService } from '@shared/logger/logger.service';
 import { RedisService } from '@shared/redis/redis.service';
 import { redisUnavailable } from '@shared/redis/redis-unavailable';
@@ -110,7 +110,7 @@ export class AdminSignInService {
     private readonly sessions: SessionsService,
     private readonly credentials: AdminCredentialsService,
     private readonly audit: AdminAuditService,
-    private readonly email: EmailService,
+    private readonly adminEmails: AdminEmailsService,
     private readonly logger: LoggerService,
   ) {}
 
@@ -462,19 +462,8 @@ export class AdminSignInService {
 
   private async tellRecoveryCodeUsed(user: User, left: number) {
     if (!user.email) return;
-    try {
-      await this.email.send({
-        to: user.email,
-        subject: `A recovery code was used to sign in to ${Constants.APP_NAME} Admin`,
-        text: `Someone signed in to ${Constants.APP_NAME} Admin with one of your recovery codes. You have ${left} left.\n\nIf this wasn't you, ask another admin to reset your password and two-step sign-in straight away.`,
-      });
-    } catch (error) {
-      // The sign-in still goes ahead; the audit log has it either way.
-      this.logger.warn(
-        `Recovery code email not sent: ${(error as Error).message}`,
-        AdminSignInService.name,
-      );
-    }
+    // The sign-in goes ahead whatever happens; the audit log has it either way.
+    await this.adminEmails.recoveryCodeUsed(user.email, left);
   }
 }
 

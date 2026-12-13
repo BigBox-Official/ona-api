@@ -2,6 +2,8 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { EmailService } from '@shared/email/email.service';
+import type { NoticeEmail, WeeklyWedding } from '@shared/email/notice-email';
+import { NotificationEmailsService } from '@shared/email/services/notification-emails.service';
 import { JobsService } from '@shared/jobs/jobs.service';
 import { LoggerService } from '@shared/logger/logger.service';
 import { PushProvider } from '@shared/push/push.provider';
@@ -23,6 +25,20 @@ export interface Message {
    * for a message about several weddings (the digest).
    */
   weddingId: string | null;
+  /**
+   * A message of its own for the email channel (the retention reminder), in
+   * place of the push's title and body.
+   */
+  emailBody?: { subject: string; text: string; html: string };
+  /** The email, said as a notification (drawn when it is sent). */
+  notice?: NoticeEmail;
+  /** The weekly summary's email: a block per wedding. */
+  weekly?: {
+    weddings: WeeklyWedding[];
+    replies: number;
+    from: Date;
+    to: Date;
+  };
 }
 
 interface DeliverData extends Message {
@@ -46,6 +62,7 @@ export class DeliveryService implements OnModuleInit {
     private readonly jobs: JobsService,
     private readonly push: PushProvider,
     private readonly email: EmailService,
+    private readonly noticeEmails: NotificationEmailsService,
     private readonly redis: RedisService,
     private readonly config: CustomConfigService,
     private readonly logger: LoggerService,
@@ -110,8 +127,12 @@ export class DeliveryService implements OnModuleInit {
     if (data.email && user.email) {
       await this.email.send({
         to: user.email,
-        subject: data.title,
-        text: `${data.body}\n\n${this.config.env.appBaseUrl}${data.path}`,
+        ...(data.emailBody ??
+          (data.notice && this.noticeEmails.notice(data.notice, data.path)) ??
+          (data.weekly && this.noticeEmails.weekly(data.weekly)) ?? {
+            subject: data.title,
+            text: `${data.body}\n\n${this.config.env.appBaseUrl}${data.path}`,
+          }),
       });
     }
   }

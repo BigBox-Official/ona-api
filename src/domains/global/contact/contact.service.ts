@@ -2,7 +2,7 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { CustomConfigService } from '@shared/config/config.service';
 import { DatabaseService } from '@shared/database/database.service';
-import { EmailService } from '@shared/email/email.service';
+import { AdminEmailsService } from '@shared/email/services/admin-emails.service';
 import { LoggerService } from '@shared/logger/logger.service';
 import { redisUnavailable } from '@shared/redis/redis-unavailable';
 import { RedisService } from '@shared/redis/redis.service';
@@ -27,7 +27,7 @@ export class ContactService {
   constructor(
     private readonly db: DatabaseService,
     private readonly redis: RedisService,
-    private readonly email: EmailService,
+    private readonly adminEmails: AdminEmailsService,
     private readonly recaptcha: RecaptchaService,
     private readonly config: CustomConfigService,
     private readonly logger: LoggerService,
@@ -51,19 +51,13 @@ export class ContactService {
       },
     });
 
-    const { email: team, privacyEmail } = this.config.env.contact;
     try {
-      await this.email.send({
-        to: dto.topic === 'privacy' ? privacyEmail : team,
-        replyTo: dto.email,
-        subject: `Contact (${dto.topic}): ${dto.name}`,
-        text: [
-          `From: ${dto.name} <${dto.email}>`,
-          `Topic: ${dto.topic}`,
-          ...(row.weddingLink ? [`Wedding link: ${row.weddingLink}`] : []),
-          '',
-          dto.message,
-        ].join('\n'),
+      await this.adminEmails.contactMessage({
+        topic: dto.topic,
+        name: dto.name,
+        email: dto.email,
+        weddingLink: row.weddingLink,
+        body: dto.message,
       });
       await this.db.contactMessage.update({
         where: { id: row.id },
@@ -76,6 +70,15 @@ export class ContactService {
         ContactService.name,
       );
     }
+
+    // Tells them it arrived. Never throws; a bounced address can't fail the form.
+    await this.adminEmails.contactReceived({
+      topic: dto.topic,
+      name: dto.name,
+      email: dto.email,
+      weddingLink: row.weddingLink,
+      body: dto.message,
+    });
   }
 
   /**

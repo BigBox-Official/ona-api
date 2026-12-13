@@ -30,12 +30,13 @@ export async function sendWithResend(
         'content-type': 'application/json',
       },
       body: JSON.stringify({
-        from: settings.from,
+        from: message.from ?? settings.from,
         to: [message.to],
         subject: message.subject,
         text: message.text,
         ...(message.html ? { html: message.html } : {}),
-        reply_to: message.replyTo ?? settings.replyTo,
+        // Only the emails that invite a reply carry one.
+        ...(message.replyTo ? { reply_to: message.replyTo } : {}),
         ...(message.attachments?.length
           ? {
               attachments: message.attachments.map((attachment) => ({

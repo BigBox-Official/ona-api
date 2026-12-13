@@ -300,7 +300,9 @@ describe('Notifications and jobs (e2e)', () => {
       expect(email).toHaveBeenCalledWith(
         expect.objectContaining({
           to: 'tolu@example.com',
-          subject: 'Tolu & Marco',
+          // The email leads with the news; the couple is in the eyebrow.
+          subject: 'Okafor family is coming · party of 2',
+          html: expect.stringContaining('Attending · 2'),
         }),
       );
       expect(pushesTo(pushToken(2))).toHaveLength(0); // the planner chose the digest
@@ -465,6 +467,46 @@ describe('Notifications and jobs (e2e)', () => {
       ]);
       // About several weddings: it opens the list, with no wedding to switch to.
       expect(digests[0].data).toEqual({ path: '/' });
+    });
+
+    it('emails a weekly summary on Monday morning, once, for the digest setting', async () => {
+      await ctx.db.user.update({
+        where: { id: owner.userId },
+        data: { email: 'tolu@example.com' },
+      });
+      const email = vi.spyOn(ctx.app.get(EmailService), 'send');
+      await settings({
+        frequency: 'digest',
+        email: true,
+        push: false,
+        timezone: 'Africa/Lagos',
+      });
+      const a = await addParty({
+        name: 'Okafor',
+        members: [{ name: 'Amara' }],
+      });
+      await reply(a.invitations[0].token, [{ name: 'Amara' }]);
+
+      // The latest Monday at 09:10 in Lagos (08:10 UTC).
+      const monday = new Date();
+      monday.setUTCHours(8, 10, 0, 0);
+      while (monday.getUTCDay() !== 1) {
+        monday.setUTCDate(monday.getUTCDate() - 1);
+      }
+      const tuesday = new Date(monday.getTime() + TimeHelpers.daysToMs(1));
+      await ctx.jobs.run('notify:weekly', { now: tuesday.toISOString() });
+      expect(
+        email.mock.calls.filter(([m]) => m.subject.startsWith('Your week')),
+      ).toHaveLength(0); // not a Monday
+
+      await ctx.jobs.run('notify:weekly', { now: monday.toISOString() });
+      await ctx.jobs.run('notify:weekly', { now: monday.toISOString() });
+      const weekly = email.mock.calls.filter(([m]) =>
+        m.subject.startsWith('Your week'),
+      );
+      expect(weekly).toHaveLength(1);
+      expect(weekly[0][0].subject).toBe('Your week: 1 reply across 1 wedding');
+      expect(weekly[0][0].html).toContain('1 coming');
     });
 
     it('reminds hosts three days before the reply-by date, and on the day, once each', async () => {

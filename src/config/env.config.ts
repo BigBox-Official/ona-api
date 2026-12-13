@@ -17,6 +17,7 @@ export default registerAs('env', () => {
     port: env.PORT,
     publicBaseUrl: env.PUBLIC_BASE_URL,
     appBaseUrl: env.APP_BASE_URL,
+    adminBaseUrl: env.ADMIN_BASE_URL,
     database: { url: env.DATABASE_URL },
     redis: { url: env.REDIS_URL },
     jobs: { mode: env.JOBS_MODE },
@@ -80,6 +81,9 @@ export default registerAs('env', () => {
       resendApiKey: env.RESEND_API_KEY,
       from: env.EMAIL_FROM,
       replyTo: env.EMAIL_REPLY_TO,
+      founderFrom: env.FOUNDER_FROM,
+      // The founder's own address first, the general one if none is set.
+      founderReplyTo: env.FOUNDER_EMAIL || env.EMAIL_REPLY_TO,
       apiUrl: env.RESEND_API_URL,
     },
     alerts: { emails: clientIds(env.ALERT_EMAILS) },

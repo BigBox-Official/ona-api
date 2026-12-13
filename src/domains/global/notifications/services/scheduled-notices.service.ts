@@ -7,6 +7,10 @@ import {
   type InvitationContent,
   type InvitationKind,
 } from '@ona-domain/invitation-content';
+import { purgeDate } from '@ona-domain/wedding-dates';
+import { EmailService } from '@shared/email/email.service';
+import { WeddingEmailsService } from '@shared/email/services/wedding-emails.service';
+import { LoggerService } from '@shared/logger/logger.service';
 import { DatabaseService } from '@shared/database/database.service';
 import { JobsService } from '@shared/jobs/jobs.service';
 import { RedisService } from '@shared/redis/redis.service';
@@ -18,17 +22,23 @@ import {
   type Recipient,
   settingsOf,
 } from '../utils/recipients';
+import type { WeeklyWedding } from '@shared/email/notice-email';
+import { emailDate } from '@shared/email/utils/email-format';
 import { DeliveryService } from './delivery.service';
 import { EventNoticesService } from './event-notices.service';
 import { toDateOnly } from '@utils/functions/date-only';
 import { TimeHelpers } from '@utils/functions/time-utils';
 
 export const DIGEST_JOB = 'notify:digest';
+export const WEEKLY_JOB = 'notify:weekly';
 export const REPLY_BY_JOB = 'notify:reply-by';
 export const KEEPSAKE_READY_JOB = 'notify:keepsake-ready';
 
 const DIGEST_HOUR = 19;
 const REMINDER_HOUR = 9;
+/** The weekly summary goes out on Monday at 09:00 where the person is. */
+const WEEKLY_HOUR = 9;
+const MONDAY = 1;
 /** The keepsake nudge goes out at 10:00 where the last event was. */
 const KEEPSAKE_NUDGE_HOUR = 10;
 /** If the job was down on the morning after, it still sends, for a couple of days. */
@@ -53,11 +63,17 @@ export class ScheduledNoticesService implements OnModuleInit {
     private readonly redis: RedisService,
     private readonly delivery: DeliveryService,
     private readonly notices: EventNoticesService,
+    private readonly weddings: WeddingEmailsService,
+    private readonly emails: EmailService,
+    private readonly logger: LoggerService,
   ) {}
 
   onModuleInit() {
     this.jobs.register(DIGEST_JOB, (d) =>
       this.digest(d.now ? new Date(d.now as string) : new Date()),
+    );
+    this.jobs.register(WEEKLY_JOB, (d) =>
+      this.weekly(d.now ? new Date(d.now as string) : new Date()),
     );
     this.jobs.register(REPLY_BY_JOB, (d) =>
       this.replyBy(d.now ? new Date(d.now as string) : new Date()),
@@ -66,6 +82,7 @@ export class ScheduledNoticesService implements OnModuleInit {
       this.keepsakeReady(d.now ? new Date(d.now as string) : new Date()),
     );
     this.jobs.schedule(DIGEST_JOB, '0 * * * *');
+    this.jobs.schedule(WEEKLY_JOB, '10 * * * *');
     this.jobs.schedule(REPLY_BY_JOB, '5 * * * *');
     this.jobs.schedule(KEEPSAKE_READY_JOB, '15 * * * *');
   }
@@ -108,11 +125,11 @@ export class ScheduledNoticesService implements OnModuleInit {
       const lines: string[] = [];
       const withNews: string[] = [];
       for (const member of mine) {
-        const line = await this.weddingLine(member, since);
+        const news = await this.weddingNews(member, since);
+        const line = news.parts.join(', ');
         if (line) {
-          lines.push(
-            `${member.wedding.nameA} & ${member.wedding.nameB}: ${line}`,
-          );
+          const names = `${member.wedding.nameA} & ${member.wedding.nameB}`;
+          lines.push(`${names}: ${line}`);
           withNews.push(member.weddingId);
         }
       }
@@ -125,7 +142,8 @@ export class ScheduledNoticesService implements OnModuleInit {
           userId,
           timezone,
           push: mine.some((m) => settingsOf(m).push),
-          email: mine.some((m) => settingsOf(m).email),
+          // The email side of "digest" is the weekly summary.
+          email: false,
           quietFrom: settings.quietFrom,
           quietTo: settings.quietTo,
         },
@@ -139,7 +157,200 @@ export class ScheduledNoticesService implements OnModuleInit {
     }
   }
 
-  private async weddingLine(
+  /**
+   * The weekly summary, Monday 09:00 where the person is: the email side of the
+   * "digest" setting (its push stays the evening digest). Per wedding: the
+   * week's replies, then where the next event stands. Skipped in a week with
+   * nothing to say, and for weddings whose events are all over.
+   */
+  async weekly(now: Date) {
+    const members = await this.db.weddingMember.findMany({
+      where: {
+        ...ACTIVE_MEMBER,
+        notificationSettings: { frequency: 'digest', email: true },
+        wedding: { deletedAt: null },
+      },
+      include: {
+        ...RECIPIENT_INCLUDE,
+        wedding: { select: { nameA: true, nameB: true, timezone: true } },
+      },
+    });
+    const byUser = new Map<string, typeof members>();
+    for (const m of members) {
+      const id = m.user?.id;
+      if (id) byUser.set(id, [...(byUser.get(id) ?? []), m]);
+    }
+
+    const since = new Date(now.getTime() - TimeHelpers.daysToMs(7));
+    for (const [userId, mine] of byUser) {
+      const timezone = mine[0].user?.timezone ?? mine[0].wedding.timezone;
+      const today = todayIn(timezone, now);
+      if (
+        new Date(`${today}T00:00:00Z`).getUTCDay() !== MONDAY ||
+        Math.floor(localMinutes(timezone, now) / 60) !== WEEKLY_HOUR
+      )
+        continue;
+      const first = await this.redis.set(
+        `weekly:${userId}:${today}`,
+        '1',
+        'EX',
+        TimeHelpers.daysToSeconds(8),
+        'NX',
+      );
+      if (first !== 'OK') continue;
+
+      const weddings: WeeklyWedding[] = [];
+      let replies = 0;
+      for (const member of mine) {
+        const entry = await this.weeklyWedding(member, since, today);
+        if (entry) {
+          weddings.push(entry.wedding);
+          replies += entry.replies;
+        }
+      }
+      if (!weddings.length) continue;
+      const settings = settingsOf(mine[0]);
+      await this.delivery.toUser(
+        {
+          userId,
+          timezone,
+          push: false,
+          email: true,
+          quietFrom: settings.quietFrom,
+          quietTo: settings.quietTo,
+        },
+        {
+          title: 'Your week',
+          body: `${replies} ${replies === 1 ? 'reply' : 'replies'} this week.`,
+          weddingId: null,
+          path: '/',
+          weekly: {
+            weddings,
+            replies,
+            from: since,
+            to: now,
+          },
+        },
+      );
+    }
+  }
+
+  /** One wedding's block of the weekly email, or null when it has nothing to say. */
+  private async weeklyWedding(
+    member: Recipient & {
+      weddingId: string;
+      wedding: { nameA: string; nameB: string };
+    },
+    since: Date,
+    today: string,
+  ) {
+    const news = await this.weddingNews(member, since);
+    if (!news.coming && !news.declined && !news.waiting) return null;
+    const own =
+      member.role === 'contributor' ? { addedByMemberId: member.id } : {};
+    const invitations = await this.db.invitation.findMany({
+      where: { weddingId: member.weddingId, deletedAt: null, state: 'live' },
+      orderBy: { position: 'asc' },
+      select: {
+        id: true,
+        kind: true,
+        name: true,
+        date: true,
+        timezone: true,
+        draft: true,
+      },
+    });
+    // The wedding's next event that hasn't happened; none left means it's over.
+    const next = invitations.find(
+      (i) => !i.date || toDateOnly(i.date)! >= today,
+    );
+    if (invitations.length && !next) return null;
+
+    let replied = 0;
+    let invited = 0;
+    let attending = 0;
+    let declined = 0;
+    let opened = 0;
+    let due = '';
+    if (next) {
+      const where = {
+        invitationId: next.id,
+        pendingApproval: false,
+        party: { deletedAt: null, ...own },
+      };
+      [invited, attending, declined, opened] = await Promise.all([
+        this.db.partyInvitation.count({ where }),
+        this.db.partyInvitation.count({
+          where: { ...where, response: 'attending' },
+        }),
+        this.db.partyInvitation.count({
+          where: { ...where, response: 'declined' },
+        }),
+        this.db.partyInvitation.count({
+          where: { ...where, response: 'none', firstOpenedAt: { not: null } },
+        }),
+      ]);
+      replied = attending + declined;
+      const replyBy = (next.draft as unknown as InvitationContent).rsvp
+        ?.replyBy;
+      if (replyBy && !replyByPassed(replyBy, next.timezone, new Date())) {
+        const days = Math.round(
+          (new Date(`${replyBy}T00:00:00Z`).getTime() -
+            new Date(`${today}T00:00:00Z`).getTime()) /
+            TimeHelpers.daysToMs(1),
+        );
+        due = `Replies for the ${eventLabel({ kind: next.kind as InvitationKind, name: next.name })} are due ${days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`} (${emailDate(replyBy)}).`;
+      }
+      if (opened) {
+        due =
+          `${due} ${opened} ${opened === 1 ? 'party opened' : 'parties opened'} it but ${opened === 1 ? 'hasn’t' : 'haven’t'} replied.`.trim();
+      }
+    }
+    return {
+      replies: news.coming + news.declined,
+      wedding: {
+        names: `${member.wedding.nameA} & ${member.wedding.nameB}`,
+        role:
+          member.role === 'contributor'
+            ? 'You’re helping · your guests only'
+            : member.role === 'owner'
+              ? 'You’re the owner'
+              : `You’re a ${member.role === 'cohost' ? 'co-host' : member.role}`,
+        badges: [
+          ...(news.coming
+            ? [{ kind: 'attending' as const, text: `${news.coming} coming` }]
+            : []),
+          ...(news.declined
+            ? [
+                {
+                  kind: 'declined' as const,
+                  text: `${news.declined} can’t make it`,
+                },
+              ]
+            : []),
+          ...(news.waiting
+            ? [
+                {
+                  kind: 'approval' as const,
+                  text: `${news.waiting} waiting for your OK`,
+                },
+              ]
+            : []),
+        ],
+        replied,
+        invited,
+        meter: {
+          attending,
+          declined,
+          awaiting: Math.max(invited - replied, 0),
+        },
+        due,
+        path: `/weddings/${member.weddingId}`,
+      },
+    };
+  }
+
+  private async weddingNews(
     member: Recipient & { weddingId: string },
     since: Date,
   ) {
@@ -174,7 +385,7 @@ export class ScheduledNoticesService implements OnModuleInit {
       declined && `${declined} can’t make it`,
       waiting && `${waiting} waiting for your OK`,
     ].filter(Boolean);
-    return parts.join(', ');
+    return { parts, coming, declined, waiting };
   }
 
   /**
@@ -196,9 +407,11 @@ export class ScheduledNoticesService implements OnModuleInit {
         nameA: true,
         nameB: true,
         timezone: true,
+        retention: true,
         invitations: {
           where: { deletedAt: null },
-          select: { date: true, timezone: true },
+          orderBy: { position: 'asc' },
+          select: { date: true, timezone: true, theme: true, palette: true },
         },
       },
     });
@@ -226,19 +439,95 @@ export class ScheduledNoticesService implements OnModuleInit {
         where: { weddingId: wedding.id, ...ACTIVE_MEMBER },
         include: RECIPIENT_INCLUDE,
       });
-      await this.delivery.toMembers(
-        members.filter(
-          (m) => can(m.role, 'keepsake') && settingsOf(m).reminders,
+      const hosts = members.filter(
+        (m) => can(m.role, 'keepsake') && settingsOf(m).reminders,
+      );
+      const congratulations = this.weddings.congratulations({
+        nameA: wedding.nameA,
+        nameB: wedding.nameB,
+        theme: wedding.invitations[0]?.theme ?? 'woven',
+        palette: wedding.invitations[0]?.palette ?? 'clay',
+        lastEvent: last.date as string,
+        ...(await this.dayInNumbers(wedding.id)),
+        purgeDate: purgeDate(
+          events.map((e) => e.date),
+          wedding.retention,
         ),
+      });
+      // The push, and the email too for whoever turned email on.
+      await this.delivery.toMembers(
+        hosts,
         {
           title: `${wedding.nameA} & ${wedding.nameB}`,
           body: 'Your guest book is ready to make. Keep who came, their notes and songs in a designed book.',
           weddingId: wedding.id,
           path: `/weddings/${wedding.id}/keepsake`,
+          emailBody: congratulations,
         },
         wedding.timezone,
       );
+      // It's also the first warning about the guest data deadline, so it goes
+      // to the hosts who left the email switch off as well. Never fails the job.
+      for (const host of hosts) {
+        const address = host.user?.email;
+        if (!address || settingsOf(host).email) continue;
+        try {
+          await this.emails.send({ to: address, ...congratulations });
+        } catch (error) {
+          this.logger.warn(
+            `Congratulations email not sent: ${error instanceof Error ? error.message : String(error)}`,
+            ScheduledNoticesService.name,
+          );
+        }
+      }
     }
+  }
+
+  /** Who came, the notes and songs, and one short note to quote. */
+  private async dayInNumbers(weddingId: string) {
+    const record = {
+      invitation: { weddingId },
+      party: { deletedAt: null },
+      pendingApproval: false,
+    };
+    const [came, notes, songs, quotes] = await Promise.all([
+      this.db.attendee.count({
+        where: { partyInvitation: { ...record, response: 'attending' } },
+      }),
+      this.db.partyInvitation.count({
+        where: { ...record, message: { not: null } },
+      }),
+      this.db.partyInvitation.count({
+        where: { ...record, song: { not: Prisma.DbNull } },
+      }),
+      this.db.partyInvitation.findMany({
+        where: { ...record, message: { not: null } },
+        select: {
+          message: true,
+          party: {
+            select: {
+              members: {
+                orderBy: { position: 'asc' },
+                take: 1,
+                select: { name: true },
+              },
+            },
+          },
+        },
+        take: 100,
+      }),
+    ]);
+    const short = quotes.filter(
+      (q) => q.message && q.message.trim().length > 0 && q.message.length < 200,
+    );
+    const pick = short[Math.floor(Math.random() * short.length)];
+    const from = pick?.party.members[0]?.name.trim().split(/\s+/)[0];
+    return {
+      came,
+      notes,
+      songs,
+      quote: pick?.message && from ? { text: pick.message.trim(), from } : null,
+    };
   }
 
   /** Three days before the reply-by date, and on the day, from 09:00 where the event is. */
@@ -301,6 +590,18 @@ export class ScheduledNoticesService implements OnModuleInit {
         name: invitation.name,
       });
       const parties = `${waiting} ${waiting === 1 ? 'party hasn’t' : 'parties haven’t'} replied`;
+      const opened = await this.db.partyInvitation.count({
+        where: {
+          invitationId: invitation.id,
+          response: 'none',
+          firstOpenedAt: { not: null },
+          party: { deletedAt: null },
+        },
+      });
+      const headline =
+        which === 'today'
+          ? `Replies for the ${event} are due today. ${parties}.`
+          : `3 days to the reply-by date for the ${event}. ${parties}.`;
       await this.delivery.toMembers(
         members.filter((m) => isHost(m.role) && settingsOf(m).reminders),
         {
@@ -311,6 +612,19 @@ export class ScheduledNoticesService implements OnModuleInit {
               : `3 days to the reply-by date for the ${event}. ${parties}.`,
           weddingId: invitation.weddingId,
           path: `/weddings/${invitation.weddingId}/parties?invitation=${invitation.id}&status=awaiting`,
+          notice: {
+            subject:
+              which === 'today'
+                ? `Replies for the ${event} are due today`
+                : `3 days to the reply-by date for the ${event}`,
+            eyebrow: `${wedding.nameA} & ${wedding.nameB}`,
+            headline,
+            paragraph: opened
+              ? `A nudge on WhatsApp from you works better than anything we could send. Start with the ${opened} who opened the invitation but didn’t reply.`
+              : 'A nudge on WhatsApp from you works better than anything we could send.',
+            cta: { text: 'See who hasn’t replied' },
+            reason: 'reminders',
+          },
         },
         wedding.timezone,
       );
