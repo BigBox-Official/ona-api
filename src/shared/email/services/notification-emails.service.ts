@@ -22,6 +22,11 @@ const FOOTERS: Record<NoticeReason, Footer> = {
     setting: 'Every reply',
     tail: ' by email.',
   },
+  digest: {
+    lead: 'You get these because your notifications are set to',
+    setting: 'Daily digest',
+    tail: '.',
+  },
   milestones: {
     lead: 'You get these because your notifications are set to',
     setting: 'Milestones',
@@ -61,7 +66,7 @@ const FOOTERS: Record<NoticeReason, Footer> = {
 
 const WEEKLY_FOOTER: Footer = {
   lead: 'You get these because your notifications are set to',
-  setting: 'Weekly summary',
+  setting: 'Weekly digest',
   tail: '.',
 };
 

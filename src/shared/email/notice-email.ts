@@ -11,6 +11,7 @@ export type BadgeKind =
 export type NoticeReason =
   | 'every'
   | 'milestones'
+  | 'digest'
   | 'reminders'
   | 'approvals'
   | 'helpers'

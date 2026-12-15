@@ -327,6 +327,17 @@ async function main() {
       cta: { text: 'Review', path: '/approvals' },
       reason: 'approvals',
     });
+    await notice('Daily digest', {
+      subject: 'Today’s replies',
+      eyebrow: 'Daily digest',
+      headline: 'Today’s replies',
+      rows: [
+        { label: couple, value: '3 coming, 1 can’t come' },
+        { label: 'Ada & Ben', value: '2 coming' },
+      ],
+      cta: { text: 'Open Ona' },
+      reason: 'digest',
+    });
     await notice('A helper added guests', {
       subject: 'Mrs Bisi Adeyemi added 4 guests',
       eyebrow: couple,

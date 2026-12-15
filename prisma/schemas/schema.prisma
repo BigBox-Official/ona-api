@@ -730,7 +730,8 @@ model AuditLog {
 /// How often new replies reach a member (DESIGN §19.11).
 enum NotifyFrequency {
   every
-  digest
+  daily
+  weekly
   milestones
 
   @@map("notify_frequency")
@@ -740,7 +741,7 @@ enum NotifyFrequency {
 model NotificationSettings {
   id        String          @id @default(uuid()) @db.Uuid
   memberId  String          @unique @map("member_id") @db.Uuid
-  frequency NotifyFrequency @default(every)
+  frequency NotifyFrequency @default(daily)
   /// Guests waiting for the couple's OK (hosts); their own guests approved (contributors).
   approvals Boolean         @default(true)
   /// Guests added by helpers. Hosts only.

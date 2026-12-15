@@ -295,8 +295,9 @@ export class KeepsakesService implements OnModuleInit {
       await this.emailIt(keepsake, wedding, pdf, pages);
     } catch (error) {
       // No retry: the couple sees "failed" and can make it again.
-      this.logger.warn(
+      this.logger.error(
         `Keepsake ${keepsakeId} failed: ${(error as Error).message}`,
+        (error as Error).stack,
         KeepsakesService.name,
       );
       if (fileKey) await this.storage.delete(fileKey).catch(() => undefined);

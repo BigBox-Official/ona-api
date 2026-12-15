@@ -40,7 +40,7 @@ export interface ReplyData {
 
 /**
  * Who hears about what, as it happens (DESIGN §19.11). Replies follow each
- * member's frequency: every reply now, or only milestones (the digest is its
+ * member's frequency: every reply now, or only milestones (the daily and weekly digests are their
  * own job). Approvals and helpers' additions follow their switches.
  * Contributors only hear about their own guests.
  */

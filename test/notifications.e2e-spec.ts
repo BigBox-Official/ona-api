@@ -175,6 +175,8 @@ describe('Notifications and jobs (e2e)', () => {
       .set(user.auth)
       .send({ token: (res.body.data.inviteUrl as string).split('/').at(-1) })
       .expect(200);
+    // New members start on the daily digest; these tests are about each reply.
+    await settings({ frequency: 'every' }, user);
     return user;
   }
 
@@ -186,7 +188,7 @@ describe('Notifications and jobs (e2e)', () => {
         .set(owner.auth)
         .expect(200);
       expect(first.body.data).toEqual({
-        frequency: 'every',
+        frequency: 'daily',
         approvals: true,
         helpers: true,
         reminders: true,
@@ -198,14 +200,14 @@ describe('Notifications and jobs (e2e)', () => {
       });
 
       const changed = await settings({
-        frequency: 'digest',
+        frequency: 'daily',
         email: true,
         quietFrom: '22:00',
         quietTo: '07:00',
         timezone: 'Europe/London',
       }).expect(200);
       expect(changed.body.data).toMatchObject({
-        frequency: 'digest',
+        frequency: 'daily',
         email: true,
         push: true,
         quietFrom: '22:00',
@@ -213,7 +215,7 @@ describe('Notifications and jobs (e2e)', () => {
       });
       const again = await settings({ helpers: false }).expect(200);
       expect(again.body.data).toMatchObject({
-        frequency: 'digest',
+        frequency: 'daily',
         helpers: false,
         quietTo: '07:00',
       });
@@ -224,7 +226,11 @@ describe('Notifications and jobs (e2e)', () => {
       );
       await settings({ quietFrom: null, quietTo: null }).expect(200);
       await settings({ quietFrom: '25:00' }).expect(422);
-      await settings({ frequency: 'hourly' }).expect(422);
+      const bad = await settings({ frequency: 'hourly' }).expect(422);
+      expect(bad.body.message).toBe(
+        'Choose every reply, a daily digest, a weekly digest or milestones.',
+      );
+      await settings({ frequency: 'weekly' }).expect(200);
 
       const stranger = await signInAs(ctx, STRANGER_PHONE);
       await ctx
@@ -236,6 +242,7 @@ describe('Notifications and jobs (e2e)', () => {
 
     it('pushes to signed-in devices only, and forgets uninstalled ones', async () => {
       await registerPush(owner, pushToken(1));
+      await settings({ frequency: 'every' });
       await ctx
         .http()
         .post('/api/v1/me/push-tokens')
@@ -270,9 +277,10 @@ describe('Notifications and jobs (e2e)', () => {
   describe('as it happens', () => {
     it('tells hosts about each reply, and a helper only about their own guests', async () => {
       await registerPush(owner, pushToken(1));
+      await settings({ frequency: 'every' });
       const planner = await helper('planner', PLANNER_PHONE);
       await registerPush(planner, pushToken(2));
-      await settings({ frequency: 'digest' }, planner);
+      await settings({ frequency: 'daily' }, planner);
       const aunty = await helper('contributor', AUNTY_PHONE);
       await registerPush(aunty, pushToken(3));
       const email = vi.spyOn(ctx.app.get(EmailService), 'send');
@@ -321,6 +329,7 @@ describe('Notifications and jobs (e2e)', () => {
 
     it('holds notifications until quiet hours end', async () => {
       await registerPush(owner, pushToken(1));
+      await settings({ frequency: 'every' });
       const now = new Date();
       await settings({
         timezone: 'Africa/Lagos',
@@ -363,6 +372,7 @@ describe('Notifications and jobs (e2e)', () => {
 
     it('asks hosts to approve a helper’s guest, then tells the helper', async () => {
       await registerPush(owner, pushToken(1));
+      await settings({ frequency: 'every' });
       const aunty = await helper('contributor', AUNTY_PHONE, {
         requiresApproval: true,
       });
@@ -415,13 +425,42 @@ describe('Notifications and jobs (e2e)', () => {
   });
 
   describe('on a clock', () => {
+    it('emails the evening digest too when the email switch is on', async () => {
+      await ctx.db.user.update({
+        where: { id: owner.userId },
+        data: { email: 'tolu@example.com' },
+      });
+      const email = vi.spyOn(ctx.app.get(EmailService), 'send');
+      await settings({
+        frequency: 'daily',
+        email: true,
+        push: false,
+        timezone: 'Africa/Lagos',
+      });
+      const a = await addParty({
+        name: 'Okafor',
+        members: [{ name: 'Amara' }],
+      });
+      await reply(a.invitations[0].token, [{ name: 'Amara' }]);
+      const sevenPmLagos = new Date();
+      sevenPmLagos.setUTCHours(18, 10, 0, 0);
+      await ctx.jobs.run('notify:digest', { now: sevenPmLagos.toISOString() });
+      await ctx.jobs.run('notify:digest', { now: sevenPmLagos.toISOString() });
+      const sent = email.mock.calls.filter(
+        ([m]) => m.subject === 'Today’s replies',
+      );
+      expect(sent).toHaveLength(1);
+      expect(sent[0][0].html).toContain('Tolu &amp; Marco');
+      expect(sent[0][0].html).toContain('Daily digest');
+    });
+
     it('sends one evening digest for all of a person’s weddings', async () => {
       await registerPush(owner, pushToken(1));
-      await settings({ frequency: 'digest', timezone: 'Africa/Lagos' });
+      await settings({ frequency: 'daily', timezone: 'Africa/Lagos' });
       const second = await createWedding(owner, 'Ada', 'Ben', [
         { kind: 'civil', date: '2027-08-01' },
       ]);
-      await settings({ frequency: 'digest' }, owner, second);
+      await settings({ frequency: 'daily' }, owner, second);
       const civil = (
         await ctx.db.invitation.findFirstOrThrow({
           where: { weddingId: second },
@@ -469,14 +508,14 @@ describe('Notifications and jobs (e2e)', () => {
       expect(digests[0].data).toEqual({ path: '/' });
     });
 
-    it('emails a weekly summary on Monday morning, once, for the digest setting', async () => {
+    it('sends the weekly digest on Monday morning, once, to members who chose weekly', async () => {
       await ctx.db.user.update({
         where: { id: owner.userId },
         data: { email: 'tolu@example.com' },
       });
       const email = vi.spyOn(ctx.app.get(EmailService), 'send');
       await settings({
-        frequency: 'digest',
+        frequency: 'weekly',
         email: true,
         push: false,
         timezone: 'Africa/Lagos',
@@ -507,6 +546,51 @@ describe('Notifications and jobs (e2e)', () => {
       expect(weekly).toHaveLength(1);
       expect(weekly[0][0].subject).toBe('Your week: 1 reply across 1 wedding');
       expect(weekly[0][0].html).toContain('1 coming');
+      expect(weekly[0][0].html).toContain('Weekly digest');
+    });
+
+    it('does not send the Monday email to members on the daily digest', async () => {
+      await ctx.db.user.update({
+        where: { id: owner.userId },
+        data: { email: 'tolu@example.com' },
+      });
+      const email = vi.spyOn(ctx.app.get(EmailService), 'send');
+      await settings({
+        frequency: 'daily',
+        email: true,
+        timezone: 'Africa/Lagos',
+      });
+      const a = await addParty({
+        name: 'Okafor',
+        members: [{ name: 'Amara' }],
+      });
+      await reply(a.invitations[0].token, [{ name: 'Amara' }]);
+      const monday = new Date();
+      monday.setUTCHours(8, 10, 0, 0);
+      while (monday.getUTCDay() !== 1) {
+        monday.setUTCDate(monday.getUTCDate() - 1);
+      }
+      await ctx.jobs.run('notify:weekly', { now: monday.toISOString() });
+      expect(
+        email.mock.calls.filter(([m]) => m.subject.startsWith('Your week')),
+      ).toHaveLength(0);
+    });
+
+    it('sends the weekly digest to push too when it is on', async () => {
+      await registerPush(owner, pushToken(1));
+      await settings({ frequency: 'weekly', timezone: 'Africa/Lagos' });
+      const a = await addParty({
+        name: 'Okafor',
+        members: [{ name: 'Amara' }],
+      });
+      await reply(a.invitations[0].token, [{ name: 'Amara' }]);
+      const monday = new Date();
+      monday.setUTCHours(8, 10, 0, 0);
+      while (monday.getUTCDay() !== 1) {
+        monday.setUTCDate(monday.getUTCDate() - 1);
+      }
+      await ctx.jobs.run('notify:weekly', { now: monday.toISOString() });
+      expect(pushesTo(pushToken(1)).map((m) => m.title)).toEqual(['Your week']);
     });
 
     it('reminds hosts three days before the reply-by date, and on the day, once each', async () => {

@@ -1,7 +1,7 @@
 import type { Prisma, WeddingRole } from '@prisma-generated/client';
 
 export const DEFAULT_SETTINGS = {
-  frequency: 'every' as const,
+  frequency: 'daily' as const,
   approvals: true,
   helpers: true,
   reminders: true,

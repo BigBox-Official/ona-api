@@ -10,7 +10,12 @@ import {
 import { TimeZoneField } from '@common/decorators/validation/event-fields';
 import { LOCAL_TIME } from '@ona-domain/invitation-content';
 
-export const NOTIFY_FREQUENCIES = ['every', 'digest', 'milestones'] as const;
+export const NOTIFY_FREQUENCIES = [
+  'every',
+  'daily',
+  'weekly',
+  'milestones',
+] as const;
 
 const QUIET_MESSAGE = 'Use a 24-hour time, like 22:00.';
 
@@ -19,7 +24,8 @@ export class UpdateNotificationSettingsDto {
   @ApiPropertyOptional({ enum: NOTIFY_FREQUENCIES })
   @IsOptional()
   @IsIn(NOTIFY_FREQUENCIES, {
-    message: 'Choose every reply, a daily digest or milestones.',
+    message:
+      'Choose every reply, a daily digest, a weekly digest or milestones.',
   })
   frequency?: (typeof NOTIFY_FREQUENCIES)[number];
 

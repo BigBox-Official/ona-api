@@ -92,7 +92,7 @@ export class ScheduledNoticesService implements OnModuleInit {
     const members = await this.db.weddingMember.findMany({
       where: {
         ...ACTIVE_MEMBER,
-        notificationSettings: { frequency: 'digest' },
+        notificationSettings: { frequency: 'daily' },
         wedding: { deletedAt: null },
       },
       include: {
@@ -137,13 +137,13 @@ export class ScheduledNoticesService implements OnModuleInit {
       // News from one wedding opens it; from several, the wedding list.
       const [only] = withNews.length === 1 ? withNews : [null];
       const settings = settingsOf(mine[0]);
+      const count = withNews.length;
       await this.delivery.toUser(
         {
           userId,
           timezone,
           push: mine.some((m) => settingsOf(m).push),
-          // The email side of "digest" is the weekly summary.
-          email: false,
+          email: mine.some((m) => settingsOf(m).email),
           quietFrom: settings.quietFrom,
           quietTo: settings.quietTo,
         },
@@ -152,14 +152,25 @@ export class ScheduledNoticesService implements OnModuleInit {
           body: lines.join('\n'),
           weddingId: only,
           path: only ? `/weddings/${only}` : '/',
+          notice: {
+            subject: 'Today’s replies',
+            eyebrow: 'Daily digest',
+            headline: 'Today’s replies',
+            rows: lines.map((line) => {
+              const at = line.indexOf(': ');
+              return { label: line.slice(0, at), value: line.slice(at + 2) };
+            }),
+            cta: { text: count === 1 ? 'Open wedding' : 'Open Ona' },
+            reason: 'digest',
+          },
         },
       );
     }
   }
 
   /**
-   * The weekly summary, Monday 09:00 where the person is: the email side of the
-   * "digest" setting (its push stays the evening digest). Per wedding: the
+   * The weekly digest, Monday 09:00 where the person is, for members on the
+   * `weekly` frequency, on each channel they have on. Per wedding: the
    * week's replies, then where the next event stands. Skipped in a week with
    * nothing to say, and for weddings whose events are all over.
    */
@@ -167,7 +178,7 @@ export class ScheduledNoticesService implements OnModuleInit {
     const members = await this.db.weddingMember.findMany({
       where: {
         ...ACTIVE_MEMBER,
-        notificationSettings: { frequency: 'digest', email: true },
+        notificationSettings: { frequency: 'weekly' },
         wedding: { deletedAt: null },
       },
       include: {
@@ -214,8 +225,8 @@ export class ScheduledNoticesService implements OnModuleInit {
         {
           userId,
           timezone,
-          push: false,
-          email: true,
+          push: mine.some((m) => settingsOf(m).push),
+          email: mine.some((m) => settingsOf(m).email),
           quietFrom: settings.quietFrom,
           quietTo: settings.quietTo,
         },
