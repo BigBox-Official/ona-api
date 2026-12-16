@@ -1,0 +1,10 @@
+{{!-- Stage D, reply-by 24 days away. Data: title, preheader, nameA, nameB, eventName, headline, body, ctaUrl, moveUrl, stopUrl. --}}
+{{#> page title=title preheader=preheader}}{{> header}}
+{{#> card}}
+{{#> row pad="34px 40px 0"}}<p class="ac" style="margin:0 0 10px;font:700 12px/1.4 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#9A4421">{{nameA}} &amp; {{nameB}}{{#if eventName}} · {{eventName}}{{/if}}</p>{{/row}}
+{{#> row pad="0 40px"}}<h1 class="tx h1" style="margin:0 0 14px;font:400 30px/1.12 Fraunces,'Iowan Old Style','Palatino Linotype',Georgia,serif;color:#1F1B16">{{headline}}</h1>{{/row}}
+{{#> row pad="0 40px"}}<p class="mu" style="margin:0 0 22px;font:400 16px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#6E6358;text-align:left">{{body}}</p>{{/row}}
+{{#> row pad="0 40px 34px"}}<table role="presentation" cellpadding="0" cellspacing="0"><tr><td class="stack stackgap" style="padding:0 10px 0 0;vertical-align:top">{{> button text="Send links" href=ctaUrl}}</td><td class="stack stackgap" style="padding:0 10px 0 0;vertical-align:top">{{> ghost text="Move the reply-by date" href=moveUrl}}</td></tr></table>{{/row}}
+{{/card}}
+{{> footer-nudge}}
+{{/page}}

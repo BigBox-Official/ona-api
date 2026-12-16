@@ -118,7 +118,7 @@ export class NotificationEmailsService {
         ctaText: notice.cta.text,
         ctaUrl: url,
         ...footer,
-        settingsUrl: `${base}/settings/notifications`,
+        settingsUrl: `${base}/notifications`,
       }),
     };
   }
@@ -173,7 +173,7 @@ export class NotificationEmailsService {
           link: `${base}${w.path}`,
         })),
         ...WEEKLY_FOOTER,
-        settingsUrl: `${base}/settings/notifications`,
+        settingsUrl: `${base}/notifications`,
       }),
     };
   }

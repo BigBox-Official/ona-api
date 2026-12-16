@@ -6,6 +6,7 @@ import { ContactModule } from './contact/contact.module';
 import { FilesModule } from './files/files.module';
 import { HealthModule } from './health/health.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
+import { NudgesModule } from './nudges/nudges.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { UsersModule } from './users/users.module';
 
@@ -25,6 +26,7 @@ export const GLOBAL_MODULES = [
   ContactModule,
   FilesModule,
   NotificationsModule,
+  NudgesModule,
   MaintenanceModule,
 ];
 

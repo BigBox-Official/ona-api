@@ -6,7 +6,7 @@
 {{#> row pad="0 40px"}}<h1 class="tx h1" style="margin:0 0 14px;font:400 32px/1.12 Fraunces,'Iowan Old Style','Palatino Linotype',Georgia,serif;color:#1F1B16">You’re helping with <i>{{coupleNames}}</i>’s guest list</h1>{{/row}}
 {{#> row pad="0 40px"}}<p class="mu" style="margin:0 0 20px;font:400 16px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#6E6358;text-align:left">{{inviterName}} asked you to add your guests for their {{eventLabel}}. Here’s what you can do:</p>{{/row}}
 {{#> row pad="0 40px 22px"}}{{#> kv}}{{> kv-row label="Event" value=eventLabel}}{{> kv-row label="Your guests" value=guestLimit}}{{> kv-row label="Plus-ones" value=plusOnes}}{{> kv-row label="Approval" value=approvalLine}}{{/kv}}{{/row}}
-{{#> row pad="0 40px"}}{{#> steps}}{{> step n=1 title="Add your guests" body="Only you and the couple see them."}}{{> step n=2 title="The couple checks the list" body=approvalNext}}{{> step n=3 title="Send each guest their link" body="From your own WhatsApp, so it comes from someone they know."}}{{/steps}}{{/row}}
+{{#> row pad="0 40px"}}{{#> steps}}{{> step n=1 title="Add your guests" body="Only you and the couple see them."}}{{> step n=2 title="The couple checks the list" body=approvalNext}}{{> step n=3 title="Send each guest their link" body="From your own phone, so it comes from someone they know."}}{{/steps}}{{/row}}
 {{#> row pad="4px 40px 34px"}}{{> button text="Go to my guests" href=ctaUrl}}{{/row}}
 {{/card}}
 {{> footer line="You’re getting this because it’s about your Ona account."}}

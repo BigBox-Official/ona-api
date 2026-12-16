@@ -99,6 +99,9 @@ The open link of each invitation is included (it isn't a credential).
 | Method | Path | What |
 |---|---|---|
 | GET | `/admin/stats` | Platform totals |
+| GET / PUT | `/admin/nudges/switch` | The "bring them back" emails' on/off: `{ on, allowedByServer, running, changedBy, changedAt }`; `PUT { on }` (audit `nudges.on` / `nudges.off`). Off until someone turns it on; needs `NUDGES_ENABLED=true` on the server too |
+| GET | `/admin/nudges/comments?lastDays=&stage=&page=&limit=` | What people wrote after "Something was confusing": `{ id, stage, detail, answeredAt }`, newest first, only rows with a comment; no name, email or ids; show as plain text; not audited |
+| GET | `/admin/nudges/funnel?lastDays=` | "Bring them back" emails per stage A to D: emailed, came back in 7 days, moved on, stopped, the holdout's numbers, answers by type (counts only) |
 
 ```jsonc
 {
@@ -395,6 +398,7 @@ What users and couples see because of an admin (for support scripts): `403 ACCOU
 | `contact.status_changed` | `contactMessageId`, `from`, `to` |
 | `contact.deleted` | `contactMessageId`, `topic`, `status` (never the sender or the message) |
 | `maintenance.on` / `maintenance.off` | `message` |
+| `nudges.on` / `nudges.off` | none |
 | `app_version.set` | `platform`, `from` (`{ latest, required }`, null the first time), `to`, `notes` (how many lines) |
 
 Filter one account's history with `targetUserId` (what was done to them) or `actorUserId` (what they did).

@@ -1,0 +1,12 @@
+{{!-- Stage A, day 3. Data: title, preheader, firstName, ctaUrl, stopUrl. --}}
+{{#> page title=title preheader=preheader}}{{> header}}
+{{#> card}}
+{{#> row pad="34px 40px 0"}}<p class="ac" style="margin:0 0 10px;font:700 12px/1.4 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#9A4421">Hi{{#if firstName}} {{firstName}}{{else}} there{{/if}}</p>{{/row}}
+{{#> row pad="0 40px"}}<h1 class="tx h1" style="margin:0 0 14px;font:400 30px/1.12 Fraunces,'Iowan Old Style','Palatino Linotype',Georgia,serif;color:#1F1B16">Start with your names and a date</h1>{{/row}}
+{{#> row pad="0 40px"}}<p class="mu" style="margin:0 0 22px;font:400 16px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#6E6358;text-align:left">You made an Ona account a few days ago but haven’t started a wedding yet. The first part is quick: your names, your events and their dates. Nothing goes public until you publish, so you can stop halfway and come back to it.</p>{{/row}}
+{{#> row pad="0 40px"}}{{#> steps}}{{> step n=1 title="Your names and dates" body="For every event: the traditional, the white wedding, the reception."}}{{> step n=2 title="A look and music" body="Pick from the themes and see it play on your phone."}}{{> step n=3 title="Share your link" body="When you’re ready, not before."}}{{/steps}}{{/row}}
+{{#> row pad="4px 40px 18px"}}{{> button text="Create our wedding" href=ctaUrl}}{{/row}}
+{{#> row pad="0 40px 34px"}}<p class="mu" style="margin:0;font:400 14px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#6E6358;text-align:left">No date yet? Add the event anyway and tick “We don’t have a date yet”.</p>{{/row}}
+{{/card}}
+{{> footer-nudge}}
+{{/page}}

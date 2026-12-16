@@ -13,6 +13,7 @@ export class UserEntity extends PickType(UserDto, [
   'email',
   'phone',
   'role',
+  'nudgesOff',
   'createdAt',
 ]) {
   @ApiProperty({

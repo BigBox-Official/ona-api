@@ -85,6 +85,14 @@ export class Env {
   @IsIn(['queue', 'inline'])
   JOBS_MODE: 'queue' | 'inline' = 'queue';
 
+  /**
+   * The "bring them back" emails (DESIGN-SYNC §25). Off until the templates, the
+   * one-click stop link and the clients' thank-you page are all live.
+   */
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  NUDGES_ENABLED: boolean = false;
+
   /** Optional: Expo's push security setting, if turned on for the project. */
   @Transform(emptyToUndefined)
   @IsOptional()

@@ -1,0 +1,12 @@
+{{!-- Stage D, day 5. Data: title, preheader, nameA, nameB, eventName, headline, stats, ctaUrl, stopUrl. --}}
+{{#> page title=title preheader=preheader}}{{> header}}
+{{#> card}}
+{{#> row pad="34px 40px 0"}}<p class="ac" style="margin:0 0 10px;font:700 12px/1.4 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#9A4421">{{nameA}} &amp; {{nameB}}{{#if eventName}} · {{eventName}}{{/if}}</p>{{/row}}
+{{#> row pad="0 40px"}}<h1 class="tx h1" style="margin:0 0 14px;font:400 30px/1.12 Fraunces,'Iowan Old Style','Palatino Linotype',Georgia,serif;color:#1F1B16">{{headline}}</h1>{{/row}}
+{{#> row pad="6px 40px 22px"}}{{> stats items=stats}}{{/row}}
+{{#> row pad="0 40px"}}<p class="tx" style="margin:0 0 16px;font:400 16px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#1F1B16;text-align:left">Each guest has their own link. Send it from your phone with one tap per guest, and Ona marks them as sent.</p>{{/row}}
+{{#> row pad="0 40px 22px"}}{{#> note}}<b>Start with five people you’re sure about.</b> You’ll see how it looks when it lands on their phone, and the first replies start coming in.{{/note}}{{/row}}
+{{#> row pad="0 40px 34px"}}{{> button text="Start sending" href=ctaUrl}}{{/row}}
+{{/card}}
+{{> footer-nudge}}
+{{/page}}

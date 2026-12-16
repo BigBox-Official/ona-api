@@ -96,6 +96,12 @@ model User {
   suspendedAt     DateTime? @map("suspended_at") @db.Timestamptz
   /// Why, for other admins. Never shown to the user.
   suspendedReason String?   @map("suspended_reason")
+  /// Turned off "Tips and reminders about unfinished weddings" (the nudge
+  /// emails, DESIGN-SYNC §25). Never touches account or guest emails.
+  nudgesOff       Boolean   @default(false) @map("nudges_off")
+  /// The account was made by accepting a helper invite, so the couple's
+  /// "start a wedding" emails don't apply to it.
+  helperSignup    Boolean   @default(false) @map("helper_signup")
 
   identities        AuthIdentity[]
   sessions          Session[]
@@ -104,6 +110,7 @@ model User {
   memberships       WeddingMember[]
   weddingsCreated   Wedding[]
   versionsPublished InvitationVersion[]
+  nudgeLogs         NudgeLog[]
 
   @@map("users")
 }
@@ -311,6 +318,7 @@ model Wedding {
   keepsakePurchases   KeepsakePurchase[]
   keepsakePhoto       KeepsakePhoto?
   noticeLogs          NoticeLog[]
+  nudgeLogs           NudgeLog[]
 
   @@unique([createdById, clientDraftId])
   @@map("weddings")
@@ -775,6 +783,41 @@ model NoticeLog {
   @@map("notice_logs")
 }
 
+/// One nudge email decided for a person (DESIGN-SYNC §25): sent, held out of
+/// the experiment, or skipped as too late. Also what the weekly cap, the
+/// stage's progress and "the last email closes it" are read from.
+model NudgeLog {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  /// Null for stage A (an account with no wedding).
+  weddingId  String?   @map("wedding_id") @db.Uuid
+  /// One of `NUDGE_STAGES` (`src/ona-domain/nudges.ts`).
+  stage      String
+  /// One of `NUDGE_STEPS`: the link's `?from=nudge-{step}`.
+  step       String
+  sentAt     DateTime  @default(now()) @map("sent_at") @db.Timestamptz
+  /// In the 10% who get nothing, so we can tell whether the emails help.
+  holdout    Boolean   @default(false)
+  /// Past its day by too long to still make sense, so nothing was sent.
+  skipped    Boolean   @default(false)
+  /// What they tapped on the last email: later, other, confusing or changed.
+  answer     String?
+  /// "What was it?", for `confusing`. 500 characters at most.
+  detail     String?
+  answeredAt DateTime? @map("answered_at") @db.Timestamptz
+  /// Set when the stage ends: by the last email, or by an answer.
+  closedAt   DateTime? @map("closed_at") @db.Timestamptz
+  /// The first time they came back through this email's link.
+  cameBackAt DateTime? @map("came_back_at") @db.Timestamptz
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wedding Wedding? @relation(fields: [weddingId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weddingId, stage, step])
+  @@index([userId, sentAt])
+  @@map("nudge_logs")
+}
+
 enum KeepsakeStatus {
   queued
   making
@@ -1065,6 +1108,17 @@ model Maintenance {
   changedAt   DateTime @default(now()) @map("changed_at") @db.Timestamptz
 
   @@map("maintenance")
+}
+
+/// The one row that switches the "bring them back" emails on and off from Ona
+/// Admin. No row means off. The job also needs `NUDGES_ENABLED` to be scheduled.
+model NudgeSwitch {
+  id          Int      @id @default(1)
+  on          Boolean  @default(false) @map("is_on")
+  changedById String?  @map("changed_by_id") @db.Uuid
+  changedAt   DateTime @default(now()) @map("changed_at") @db.Timestamptz
+
+  @@map("nudge_switch")
 }
 
 enum ContactStatus {

@@ -4,6 +4,7 @@
  *
  *   npm run email:preview                      writes build/email-preview/index.html
  *   npm run email:preview -- --send you@x.com  also sends each one there (needs RESEND_API_KEY)
+ *   npm run email:preview -- --only "Bring them back" [--send you@x.com]  just that group, into build/email-preview-only
  *
  * Needs no database or Redis. Nothing goes to anyone but the address you give;
  * subjects are prefixed "[Preview 3/27]". Names and numbers are made up.
@@ -22,6 +23,7 @@ import { AdminEmailsService } from '@shared/email/services/admin-emails.service'
 import { GuestEmailsService } from '@shared/email/services/guest-emails.service';
 import { NewAccountAlertsService } from '@shared/email/services/new-account-alerts.service';
 import { NotificationEmailsService } from '@shared/email/services/notification-emails.service';
+import { NudgeEmailsService } from '@shared/email/services/nudge-emails.service';
 import { OnboardingEmailsService } from '@shared/email/services/onboarding-emails.service';
 import { WeddingEmailsService } from '@shared/email/services/wedding-emails.service';
 import { LoggerModule } from '@shared/logger/logger.module';
@@ -40,7 +42,7 @@ interface Captured {
   message: EmailMessage;
 }
 
-const OUT = join(process.cwd(), 'build', 'email-preview');
+let OUT = join(process.cwd(), 'build', 'email-preview');
 const slug = (text: string) =>
   text
     .toLowerCase()
@@ -58,6 +60,16 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+
+  const onlyIndex = args.indexOf('--only');
+  const only = onlyIndex >= 0 ? args[onlyIndex + 1]?.toLowerCase() : null;
+  if (onlyIndex >= 0 && !only) {
+    console.error('Usage: npm run email:preview -- --only "Bring them back"');
+    process.exitCode = 1;
+    return;
+  }
+  // A partial run never overwrites the full preview.
+  if (only) OUT = join(process.cwd(), 'build', 'email-preview-only');
 
   const app = await NestFactory.createApplicationContext(ScriptModule, {
     logger: ['error', 'warn'],
@@ -377,7 +389,7 @@ async function main() {
       headline:
         '3 days to the reply-by date for the White wedding. 42 parties haven’t replied.',
       paragraph:
-        'A nudge on WhatsApp from you works better than anything we could send. Start with the 18 who opened the invitation but didn’t reply.',
+        'A personal nudge from you works better than anything we could send. Start with the 18 who opened the invitation but didn’t reply.',
       cta: { text: 'See who hasn’t replied' },
       reason: 'reminders',
     });
@@ -517,9 +529,91 @@ async function main() {
       admin.recoveryCodeUsed('admin@example.com', 7),
     );
 
+    // Bring them back (made-up person and wedding; nothing is read or kept)
+    const soon = (days: number) =>
+      new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+    const nudgeDb = {
+      party: { count: async () => 12 },
+      wedding: {
+        findUniqueOrThrow: async () => ({
+          id: 'w1',
+          nameA: 'Tolu',
+          nameB: 'Marco',
+          timezone: 'Africa/Lagos',
+          invitations: [
+            {
+              kind: 'traditional',
+              name: null,
+              date: new Date(`${soon(200)}T00:00:00Z`),
+              noDateYet: false,
+              musicTrackId: null,
+              draft: {
+                where: { shown: true, venue: 'Eko Hotel, Lagos' },
+                day: { items: [] },
+                rsvp: {},
+              },
+            },
+          ],
+          members: [],
+        }),
+      },
+    };
+    const nudges = new NudgeEmailsService(email, nudgeDb as never, config);
+    const person = {
+      id: 'u1',
+      name: 'Tolu Adeyemi',
+      email: 'tolu@example.com',
+    };
+    const nudgeCouple = { id: 'w1', nameA: 'Tolu', nameB: 'Marco' };
+    const nudge = (
+      stage: 'a' | 'b' | 'c' | 'd',
+      stepId: string,
+      extra: Record<string, unknown> = {},
+    ) =>
+      nudges.send({
+        user: person,
+        stage,
+        step: stepId,
+        wedding: stage === 'a' ? null : nudgeCouple,
+        usesApp: false,
+        firstEventDate: soon(200),
+        replyByDate: null,
+        ...extra,
+      } as never);
+    const G = 'Bring them back';
+    await step(G, 'A, day 3', () => nudge('a', 'a1'));
+    await step(G, 'A, day 10', () => nudge('a', 'a2'));
+    await step(G, 'B, day 3', () => nudge('b', 'b1'));
+    await step(G, 'B, day 30', () => nudge('b', 'b30'));
+    await step(G, 'B, day 60', () => nudge('b', 'b60'));
+    await step(G, 'B, 12 weeks before', () =>
+      nudge('b', 'b2', { firstEventDate: soon(84) }),
+    );
+    await step(G, 'C, day 3 (phone app)', () =>
+      nudge('c', 'c1', { usesApp: true }),
+    );
+    await step(G, 'C, day 3 (no app)', () => nudge('c', 'c1'));
+    await step(G, 'C, day 10', () => nudge('c', 'c2'));
+    await step(G, 'D, day 5', () => nudge('d', 'd1'));
+    await step(G, 'D, reply-by', () =>
+      nudge('d', 'd2', { replyByDate: soon(24) }),
+    );
+    await step(G, 'Last email (A)', () => nudge('a', 'ask'));
+    await step(G, 'Last email (B)', () => nudge('b', 'ask'));
+    await step(G, 'Last email (C)', () => nudge('c', 'ask'));
+    await step(G, 'Last email (D)', () => nudge('d', 'ask'));
+
     // Files and index
     mkdirSync(OUT, { recursive: true });
-    const items = caught.map((item, index) => {
+    const picked = only
+      ? caught.filter((item) => item.group.toLowerCase() === only)
+      : caught;
+    if (!picked.length) {
+      console.error(`No emails in a group called "${only}".`);
+      process.exitCode = 1;
+      return;
+    }
+    const items = picked.map((item, index) => {
       const file = `${String(index + 1).padStart(2, '0')}-${slug(item.name)}.html`;
       writeFileSync(
         join(OUT, file),

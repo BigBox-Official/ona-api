@@ -33,6 +33,7 @@
     "api-docs:export": "node scripts/prisma-generate.mjs && nest build && node dist/src/scripts/export-api-docs.js",
     "email:preview": "nest build && node dist/src/scripts/email-preview.js",
     "email:preview:send": "nest build && node dist/src/scripts/email-preview.js --send obiekwedanny@gmail.com",
+    "email:preview:send:nudges": "nest build && node dist/src/scripts/email-preview.js  --only \"Bring them back\" --send obiekwedanny@gmail.com",
     "admin:set-password": "nest build && node dist/src/scripts/admin-set-password.js"
   },
   "dependencies": {

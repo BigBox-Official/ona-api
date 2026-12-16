@@ -1,8 +1,9 @@
 import json, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from emails import EMAILS
+import winback  # adds the Bring them back emails
 
-GROUPS = ['Account', 'Guests', 'Wedding', 'Notifications', 'Other', 'Admin']
+GROUPS = ['Account', 'Guests', 'Wedding', 'Bring them back', 'Notifications', 'Other', 'Admin']
 data = [dict(id=x['id'], group=x['group'], name=x['name'], when=x['when'], to=x['to'], frm=x['frm'], reply=x.get('reply'),
              attachments=x.get('attachments'), status=x['status'], source=x['source'], notes=x.get('notes', []), variants=x['variants']) for x in EMAILS]
 payload = json.dumps(data, ensure_ascii=False).replace('</', '<\\/')

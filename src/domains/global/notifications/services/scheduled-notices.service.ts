@@ -631,8 +631,8 @@ export class ScheduledNoticesService implements OnModuleInit {
             eyebrow: `${wedding.nameA} & ${wedding.nameB}`,
             headline,
             paragraph: opened
-              ? `A nudge on WhatsApp from you works better than anything we could send. Start with the ${opened} who opened the invitation but didn’t reply.`
-              : 'A nudge on WhatsApp from you works better than anything we could send.',
+              ? `A personal nudge from you works better than anything we could send. Start with the ${opened} who opened the invitation but didn’t reply.`
+              : 'A personal nudge from you works better than anything we could send.',
             cta: { text: 'See who hasn’t replied' },
             reason: 'reminders',
           },

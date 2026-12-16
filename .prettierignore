@@ -1,0 +1,3 @@
+
+# Plain-text email parts: Prettier would re-wrap their lines.
+*.text.hbs

@@ -21,6 +21,7 @@ export default registerAs('env', () => {
     database: { url: env.DATABASE_URL },
     redis: { url: env.REDIS_URL },
     jobs: { mode: env.JOBS_MODE },
+    nudges: { enabled: env.NUDGES_ENABLED },
     push: { expoAccessToken: env.EXPO_ACCESS_TOKEN },
     storage: {
       dir: env.FILE_STORAGE_DIR,

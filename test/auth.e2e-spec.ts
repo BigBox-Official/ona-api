@@ -1214,6 +1214,7 @@ describe('Auth (e2e)', () => {
         'email',
         'id',
         'name',
+        'nudgesOff',
         'pendingDeletion',
         'phone',
         'role',

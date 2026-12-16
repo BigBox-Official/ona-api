@@ -215,7 +215,7 @@ export async function clearDatabase(
   redis: RedisService,
 ): Promise<void> {
   // Users cascade to their weddings, and weddings to everything under them.
-  await db.$executeRaw`TRUNCATE users, otp_challenges, music_tracks, payment_currencies, transactions, notices, app_versions, maintenance, contact_messages CASCADE`;
+  await db.$executeRaw`TRUNCATE users, otp_challenges, music_tracks, payment_currencies, transactions, notices, app_versions, maintenance, nudge_switch, contact_messages CASCADE`;
   await redis.flushdb();
 }
 

@@ -1,0 +1,12 @@
+{{#if hasCohost}}Finish it together with {{partnerName}}
+
+Your draft is saved just as you left it. You can both pick it up: one of you adds the venue, the other picks the music, and you both see every reply once it's live.{{else}}Finish it together
+
+Your draft is saved just as you left it. If {{partnerName}} joins as a co-host, either of you can pick it up: you add the venue, they pick the music, and you both see every reply once it's live.{{/if}}
+
+{{progressLabel}}.
+
+{{#unless hasCohost}}{{inviteLabel}}: {{inviteUrl}}
+{{/unless}}Continue where I stopped: {{ctaUrl}}
+
+Don't want these reminders? {{stopUrl}}

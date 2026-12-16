@@ -46,3 +46,24 @@ export function renderEmail(
   }
   return template(data);
 }
+
+const textCompiled = new Map<string, Handlebars.TemplateDelegate>();
+
+/**
+ * The plain-text part of an email from `templates/<name>.text.hbs`: the same
+ * strict data, but nothing is HTML-escaped (an apostrophe stays an apostrophe).
+ */
+export function renderEmailText(
+  name: string,
+  data: Record<string, unknown>,
+): string {
+  let template = textCompiled.get(name);
+  if (!template) {
+    template = engine.compile(
+      readFileSync(join(TEMPLATES, `${name}.text.hbs`), 'utf8'),
+      { strict: true, noEscape: true },
+    );
+    textCompiled.set(name, template);
+  }
+  return template(data).trim();
+}

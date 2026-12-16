@@ -210,7 +210,7 @@ export class OnboardingEmailsService implements OnModuleInit {
           : `Welcome to ${Constants.APP_NAME}`,
         'They said yes. Now say it with Ona.',
         'Your account is ready, and so is everything you need to invite your guests and see who’s coming, as it happens.',
-        '1. Make your invitation: pick a look and music, add your events and the details guests need. Nothing is public until you publish.\n2. Add your guests: paste a list, import a spreadsheet, or add them from your contacts in the app.\n3. Share one link each, watch the replies: send every guest their own link on WhatsApp.',
+        '1. Make your invitation: pick a look and music, add your events and the details guests need. Nothing is public until you publish.\n2. Add your guests: paste a list, import a spreadsheet, or add them from your contacts in the app.\n3. Share one link each, watch the replies: send every guest their own invite link.',
         `Open ${Constants.APP_NAME}: ${appUrl}`,
         'Questions? Reply to this email. A person reads every one.',
       ].join('\n\n'),

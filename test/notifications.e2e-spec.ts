@@ -679,8 +679,23 @@ describe('Notifications and jobs (e2e)', () => {
       expect(await ctx.db.party.count()).toBe(1);
 
       email.mockClear();
+      await ctx.db.nudgeLog.create({
+        data: {
+          userId: owner.userId,
+          weddingId,
+          stage: 'b',
+          step: 'ask',
+          answer: 'confusing',
+          detail: 'Could not find the date step',
+        },
+      });
       await ctx.jobs.run('maintenance:retention', at('2027-09-12'));
       expect(await ctx.db.party.count({ where: { weddingId } })).toBe(0);
+      // A comment can name people: it goes with the guests, the answer stays.
+      expect(await ctx.db.nudgeLog.findFirstOrThrow()).toMatchObject({
+        answer: 'confusing',
+        detail: null,
+      });
       const sent = email.mock.calls.find(
         ([message]) => message.subject === 'Your guest list for Tolu & Marco',
       )?.[0];

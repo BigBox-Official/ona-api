@@ -23,7 +23,7 @@ Owner: Niel, a senior frontend engineer (Angular, React, NestJS) with a UX backg
 - `docs/ADMIN-API.md`: the admin API, written for whoever builds the admin portal. Keep it current when admin routes change.
 - `docs/ona-backlog.md`: parked ideas and build notes. Don't build backlog items unless asked.
 - `docs/reference/ona-guest-invite.html`: the **locked** guest invitation prototype. The invite page ports from this.
-- `docs/reference/ona-emails.html`: **every email Ona sends**, designed (13 Dec 2026): HTML, plain text, senders and when each goes out. Port templates from it (source in `docs/reference/ona-emails-src/`; work in DESIGN-SYNC §24, Milestone 13).
+- `docs/reference/ona-emails.html`: **every email Ona sends**, designed (13 Dec 2026): HTML, plain text, senders and when each goes out. Port templates from it (source in `docs/reference/ona-emails-src/`; work in DESIGN-SYNC §24, Milestone 13; the **Bring them back** emails in §25, Milestone 14).
 
 ## Stack
 - NestJS 12 (CommonJS, TypeScript strict) on `NodeAdapter` (`@nestjs/platform-node`), PostgreSQL, Prisma 7 with `@prisma/adapter-pg`. Tables, columns and enum types are snake_case through `@@map`/`@map`; Prisma fields stay camelCase, so the API does too. `npm run lint` fails on any model, enum or multi-word field without a snake_case map (`scripts/check-schema-naming.mjs`).

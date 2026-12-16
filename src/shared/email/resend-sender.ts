@@ -37,6 +37,7 @@ export async function sendWithResend(
         ...(message.html ? { html: message.html } : {}),
         // Only the emails that invite a reply carry one.
         ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+        ...(message.headers ? { headers: message.headers } : {}),
         ...(message.attachments?.length
           ? {
               attachments: message.attachments.map((attachment) => ({

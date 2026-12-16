@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -28,6 +29,16 @@ export class UpdateMeDto {
   /** A contact, not a way to sign in. Null clears it. */
   @PhoneField({ optional: true, nullable: true })
   phone?: string | null;
+
+  /**
+   * "Tips and reminders about unfinished weddings": true turns off the emails
+   * that bring people back to a wedding they stopped (never account or guest
+   * emails).
+   */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  nudgesOff?: boolean;
 
   /** Required with `email`: from POST /auth/email/start (change-email). */
   @ApiPropertyOptional({ example: '123456' })

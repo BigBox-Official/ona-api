@@ -35,6 +35,8 @@ export type AdminOperation =
   | 'contact.deleted'
   | 'maintenance.on'
   | 'maintenance.off'
+  | 'nudges.on'
+  | 'nudges.off'
   | 'app_version.set';
 
 export interface AdminTarget {

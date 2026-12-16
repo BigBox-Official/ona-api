@@ -32,7 +32,7 @@ def sign_in_code(purpose):
                    + row(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="sunk" style="background:{SUNKEN};border-radius:14px"><tr>'
                          f'<td align="center" class="tx code" style="padding:22px 12px;font:600 40px/1 {MONO};letter-spacing:12px;color:{INK}">{code.replace(" ", "")}</td></tr></table>', '4px 40px 18px')
                    + row(p('It works for 10 minutes. Enter it on the screen where you asked for it.', size=15))
-                   + row(hr('4px 0 18px') + muted('Ona will never ask for this code by phone, WhatsApp or email. If you didn’t ask for it, you can ignore this email: nobody can sign in without it.', margin='0'), '0 40px 34px'))
+                   + row(hr('4px 0 18px') + muted('Ona will never ask for this code by phone, message or email. If you didn’t ask for it, you can ignore this email: nobody can sign in without it.', margin='0'), '0 40px 34px'))
             + footer(['Sent because someone asked to sign in to Ona with this address.', FOOT_ADDR]))
     subj = '482913 is your Ona code'
     return V({'signin': 'Signing in', 'signup': 'New account', 'change': 'New sign-in email'}[purpose], subj,
@@ -41,7 +41,7 @@ def sign_in_code(purpose):
 
 {lede} It works for 10 minutes.
 
-Ona will never ask for this code by phone, WhatsApp or email. If you didn't ask for it, you can ignore this email: nobody can sign in without it.''')
+Ona will never ask for this code by phone, message or email. If you didn't ask for it, you can ignore this email: nobody can sign in without it.''')
 
 
 email(id='sign-in-code', group='Account', name='Sign-in code',
@@ -71,7 +71,7 @@ def welcome_couple():
                    + row(steps([
                        ('Make your invitation', 'Pick a look and music, add your events and the details guests need. Nothing is public until you publish.'),
                        ('Add your guests', 'Paste a list, import a spreadsheet, or add them from your contacts in the app.'),
-                       ('Share one link each, watch the replies', 'Send every guest their own link on WhatsApp. Replies, dietary needs and song requests come straight in.')]))
+                       ('Share one link each, watch the replies', 'Send every guest their own link from your phone. Replies, dietary needs and song requests come straight in.')]))
                    + row(button('Continue your invitation', APP + '/builder'), '6px 40px 28px')
                    + row(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="tint" style="background:{GOLD_TINT};border-radius:16px"><tr>'
                          f'<td class="stack" width="118" valign="top" style="padding:22px 0 0 22px">{mini_cover(96)}</td>'
@@ -97,7 +97,7 @@ Pick a look and music, add your events and the details guests need. Nothing is p
 Paste a list, import a spreadsheet, or add them from your contacts in the app.
 
 3. Share one link each, watch the replies
-Send every guest their own link on WhatsApp. Replies, dietary needs and song requests come straight in.
+Send every guest their own link from your phone. Replies, dietary needs and song requests come straight in.
 
 Continue your invitation: {APP}/builder
 
@@ -117,7 +117,7 @@ def welcome_helper():
                    + row(p('Adaeze asked you to add your guests for their White wedding. Here’s what you can do:', color=MUTED, cls='mu', margin='0 0 20px'))
                    + row(kv([('Event', 'White wedding · Sat, 24 Apr 2027'), ('Your guests', 'Up to 15'), ('Plus-ones', 'Up to 2 each'), ('Approval', 'Adaeze checks each guest')]), '0 40px 22px')
                    + row(steps([('Add your guests', 'Only you and the couple see them.'), ('Adaeze checks the list', 'We’ll tell you when she approves someone.'),
-                                ('Send each guest their link', 'From your own WhatsApp, so it comes from someone they know.')]))
+                                ('Send each guest their link', 'From your own phone, so it comes from someone they know.')]))
                    + row(button('Go to my guests', APP + '/my-guests'), '4px 40px 34px'))
             + footer(FOOT_ACCOUNT))
     subj = 'You’re helping with Adaeze & Femi’s guest list'
@@ -133,7 +133,7 @@ Approval: Adaeze checks each guest
 
 1. Add your guests. Only you and the couple see them.
 2. Adaeze checks the list. We'll tell you when she approves someone.
-3. Send each guest their link, from your own WhatsApp.
+3. Send each guest their link, from your own phone.
 
 Go to my guests: {APP}/my-guests''')
 
@@ -160,13 +160,13 @@ def founder_note():
     body = ''.join(f'<p style="margin:0 0 16px;font:400 15px/1.65 {s};color:#222">{t}</p>' for t in paras)
     sig = (f'<p style="margin:22px 0 2px;font:400 15px/1.5 {s};color:#222">Daniel</p>'
            f'<p style="margin:0 0 22px;font:400 13px/1.5 {s};color:#777">Founder, Ona</p>'
-           f'<p style="margin:0;font:400 14px/1.65 {s};color:#555">P.S. Most guests will open your invitation from WhatsApp on their phone. Send the link to yourself first: seeing it the way they will is the best way to get it right.</p>')
+           f'<p style="margin:0;font:400 14px/1.65 {s};color:#555">P.S. Most guests will open your invitation on their phone. Send the link to yourself first: seeing it the way they will is the best way to get it right.</p>')
     html = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">'
             f'<title>Thank you for trying Ona</title><style>body{{margin:0}}@media (prefers-color-scheme: dark){{.bg{{background:#1c1c1e!important}}p{{color:#e5e5e7!important}}}}</style></head>'
             f'<body class="bg" style="margin:0;background:#ffffff"><div style="display:none;max-height:0;overflow:hidden">Can I ask you one thing? Just hit reply. &#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>'
             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="bg"><tr><td style="padding:24px 20px">'
             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td>{body}{sig}</td></tr></table></td></tr></table></body></html>')
-    text = '\n\n'.join(paras) + '\n\nDaniel\nFounder, Ona\n\nP.S. Most guests will open your invitation from WhatsApp on their phone. Send the link to yourself first: seeing it the way they will is the best way to get it right.'
+    text = '\n\n'.join(paras) + '\n\nDaniel\nFounder, Ona\n\nP.S. Most guests will open your invitation on their phone. Send the link to yourself first: seeing it the way they will is the best way to get it right.'
     return V('Couple', 'A quick thank you', 'Can I ask you one thing? Just hit reply.', html, text)
 
 
@@ -565,7 +565,7 @@ email(id='notify-milestone', group='Notifications', name='Milestone', when='At 2
 email(id='notify-reply-by', group='Notifications', name='Reply-by reminder', when='3 days before the reply-by date, and on the day (09:00 where the event is).', to='Hosts with Reminders on', frm=FROM,
       status='Built (plain text only)', source='scheduled-notices.service.ts · replyBy', notes=[],
       variants=[notification('3 days before', '3 days to the reply-by date for the White wedding', '42 parties haven’t replied yet.', '3 days to the reply-by date for the White wedding. 42 parties haven’t replied.',
-                             detail=p('A nudge on WhatsApp from you works better than anything we could send. Start with the 18 who opened the invitation but didn’t reply.', size=15, color=MUTED, cls='mu', margin='0'),
+                             detail=p('A personal nudge from you works better than anything we could send. Start with the 18 who opened the invitation but didn’t reply.', size=15, color=MUTED, cls='mu', margin='0'),
                              cta=('See who hasn’t replied', APP + '/parties?status=awaiting'), foot=['You get these because Reminders are on. ' + a('Change what Ona emails you', APP + '/settings/notifications', color=MUTED), FOOT_ADDR],
                              text=f'Tolu & Marco\n\n3 days to the reply-by date for the White wedding. 42 parties haven\'t replied (18 opened it).\n\n{APP}/parties?status=awaiting'),
                 notification('On the day', 'Replies for the White wedding are due today', '42 parties haven’t replied yet.', 'Replies for the White wedding are due today. 42 parties haven’t replied.',

@@ -444,3 +444,43 @@ Wedding details (§19.7 / §19.14): the link name is shown, not edited. Saving n
 - **Keepsake receipt**: on a confirmed Paystack or Flutterwave payment (store purchases get the stores' receipts). Item, wedding, amount, card, reference, date, buyer.
 - **Contact form acknowledgement**: "We got your message", with their topic and message; replies go to the team address.
 - **Weekly summary**: Monday 09:00 in the person's time zone, a new notification setting beside Daily digest. The week's replies per wedding, plus where each stands (X of Y replied, a meter, days to the reply-by date, how many opened but didn't reply). Skipped in a quiet week; stops after the last event. **(decide)** Offer both, or only one if email volume gets expensive.
+
+## 25. Bringing people back: emails for unfinished weddings (designed 15 Dec 2026)
+
+**Reference:** `docs/reference/ona-emails.html` → **Bring them back** (and `ona-emails-src/winback.py`). Niel's decision: build all four stages. The copy is final; the WhatsApp-free wording across the page (15 Dec) applies to §24's emails too.
+
+**The stages.** A person or wedding is in at most one stage at a time. Each stage has its own count, which starts when they reach it. Taking the next step moves them on and starts the next stage's count; signing in alone doesn't.
+
+| Stage | Who | The count starts at | Emails (variants in the reference) |
+|---|---|---|---|
+| **A** · account, no wedding | Accounts that belong to no wedding. Couples only: never accounts created with `purpose: 'invite'` | Account creation | Day 3, day 10, the last email on day 30 |
+| **B** · draft, not published | Weddings with no published invitation; to the owner and co-hosts | The last edit to any draft (any edit restarts the count) | Day 3, day 30, day 60, and 12 weeks before the first event when it has a date. Day 30 and 60 are skipped if they'd land after the 12-weeks email. If the wedding is already under 12 weeks away, the date email goes at the next step ("9 weeks to go"). The last email 14 days after the final one. Day 60 invites the partner as co-host; with a co-host already, the "Finish it together" copy and no invite button |
+| **C** · live, no guests | Published, no parties (an open link with replies counts as guests) | First publish | Day 3, day 10, the last email on day 30. **Day 3 depends on the device:** anyone with a session on `ios`/`android` gets contacts first; web-only accounts get paste first and the app for contacts |
+| **D** · guests, no links sent | Parties exist, none marked sent | The first party added | Day 5, then when the reply-by date is 24 days away (the invitation with the nearest date), the last email on day 30 |
+
+**Rules for every stage**
+- **At most one of these emails a week per person**, across all stages and weddings. Anything that would break that waits for the next free week. Sent at 10:00 in the person's time zone.
+- **Nothing after the wedding date** (the congratulations email takes over).
+- **The last email closes the stage for good.** An edit after it doesn't restart that stage's emails. Moving on to the next stage still starts that stage's count.
+- **Holdout:** 10% of each stage get nothing, chosen by a stable hash of user and stage, so we can tell whether the emails help. Record them like a send (`holdout: true`).
+- **No email for a stage the person already stopped**, and never to suspended, deleted or purged accounts.
+
+**The last email ("can I ask you something?")** comes from Daniel in the founder note's plain style (§24 senders). It offers four one-tap answers, then "or just reply".
+- Links carry a **signed, single-purpose token** (user, wedding, stage, expiry): `APP_BASE_URL/why?t=…&a=later|other|confusing|changed`. They work without signing in and do nothing else.
+- `POST /v1/public/nudges/answer { token, answer, detail? }` records the answer. The web app shows a one-line thank-you; for `confusing` it adds an optional "What was it?" box (`detail`, 500 characters).
+- What each answer does:
+  - **later:** one more email of that stage, 30 days on, then closed.
+  - **other** and **confusing:** close the stage.
+  - **changed:** closes every stage for that wedding, quietly. Never ask why.
+
+**Stopping them.** The footer's **Stop these reminders** is a new category, separate from the existing per-wedding `reminders` (reply-by reminders) because stage A has no wedding.
+- A user-level setting (e.g. `User.nudgesOff`, shown in Notifications as "Tips and reminders about unfinished weddings").
+- A **one-click link** with a signed token, plus `List-Unsubscribe` and `List-Unsubscribe-Post` headers (RFC 8058) so Gmail's own unsubscribe button works.
+
+**Data**
+- `NudgeLog { id, userId, weddingId?, stage, step, sentAt, holdout, answer?, answeredAt?, closedAt?, cameBackAt? }`, unique per user, wedding, stage and step, so a retry never sends twice.
+- Everything else exists already: publish state, parties and sent state, draft `updatedAt`, `Session.platform` and `lastSeenAt`, first-party and first-publish times (add them if they aren't stored).
+
+**Did it work?** Every link carries `?from=nudge-<stage><step>`. The clients send it once on landing (`POST /v1/me/came-back { from }`), and the API stamps `cameBackAt` on the matching `NudgeLog` row. No third-party tracking. Ona Admin gets a small funnel per stage: in the stage, sent, came back within 7 days, moved on, the holdout's numbers for the same, answers by type, and stops.
+
+**Job:** one daily scheduled job (beside `scheduled-notices`) works out each person's stage and next step and queues the sends through the existing delivery path, with quiet hours respected.

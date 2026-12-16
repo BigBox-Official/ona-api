@@ -232,6 +232,12 @@ export class RetentionService {
     });
     await this.db.$transaction([
       this.db.party.deleteMany({ where: { weddingId } }),
+      // A "what was it?" comment can name people: it goes with the guests.
+      // The counts and answers stay.
+      this.db.nudgeLog.updateMany({
+        where: { weddingId, detail: { not: null } },
+        data: { detail: null },
+      }),
       this.db.wedding.update({
         where: { id: weddingId },
         data: { guestSummary: summary as unknown as Prisma.InputJsonObject },

@@ -155,6 +155,7 @@ export class AuthService {
           name,
           email,
           identities: { create: { provider, subject } },
+          helperSignup: purpose === 'invite',
         },
       });
       void this.newAccounts.notify(user, provider, purpose);

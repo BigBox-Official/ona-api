@@ -23,6 +23,8 @@ export interface EmailMessage {
   /** Left out, the email has no Reply-To: a reply goes to the sender, which no one reads. */
   replyTo?: string;
   attachments?: EmailAttachment[];
+  /** Extra headers, such as `List-Unsubscribe` on the emails people can opt out of. */
+  headers?: Record<string, string>;
 }
 
 export interface PlatformAlertDetails {

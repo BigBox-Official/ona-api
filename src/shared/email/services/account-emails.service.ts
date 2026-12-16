@@ -44,7 +44,7 @@ export class AccountEmailsService {
       text: [
         `Your ${Constants.APP_NAME} code is ${code}`,
         `${lede} It works for ${minutes} minutes.`,
-        `${Constants.APP_NAME} will never ask for this code by phone, WhatsApp or email. If you didn't ask for it, you can ignore this email: nobody can sign in without it.`,
+        `${Constants.APP_NAME} will never ask for this code by phone, message or email. If you didn't ask for it, you can ignore this email: nobody can sign in without it.`,
       ].join('\n\n'),
       html: renderEmail('sign-in-code', {
         title: subject,

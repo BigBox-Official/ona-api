@@ -218,7 +218,7 @@ describe('notification emails', () => {
     lead: 'You get these because your notifications are set to',
     setting: 'Every reply',
     tail: ' by email.',
-    settingsUrl: 'https://app.test/settings/notifications',
+    settingsUrl: 'https://app.test/notifications',
   };
 
   it('draws a reply with a status badge, details and the setting in the footer', () => {

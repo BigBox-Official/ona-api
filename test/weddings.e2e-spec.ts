@@ -1661,6 +1661,16 @@ describe('Weddings and invitations (e2e)', () => {
 
     it('purges the weddings with the account after the grace period', async () => {
       await createWedding();
+      // Their reminder answers go too (stage A has no wedding).
+      await ctx.db.nudgeLog.create({
+        data: {
+          userId: owner.userId,
+          stage: 'a',
+          step: 'ask',
+          answer: 'confusing',
+          detail: 'Too many steps',
+        },
+      });
       await deleteMe(owner);
 
       const later = new Date(
@@ -1669,6 +1679,7 @@ describe('Weddings and invitations (e2e)', () => {
       );
       await ctx.app.get(UsersService).purgeDeletedAccounts(later);
 
+      expect(await ctx.db.nudgeLog.count()).toBe(0);
       expect(await ctx.db.wedding.count()).toBe(0);
       expect(await ctx.db.invitation.count()).toBe(0);
     });

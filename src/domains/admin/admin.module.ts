@@ -10,6 +10,7 @@ import { AdminKeepsakesModule } from './keepsakes/admin-keepsakes.module';
 import { AdminPaymentsModule } from './payments/admin-payments.module';
 import { AdminMusicModule } from './music/admin-music.module';
 import { AdminTransactionsModule } from './transactions/admin-transactions.module';
+import { AdminNudgesModule } from './nudges/admin-nudges.module';
 import { StatsModule } from './stats/stats.module';
 import { AdminUsersModule } from './users/admin-users.module';
 import { AdminWeddingsModule } from './weddings/admin-weddings.module';
@@ -29,6 +30,7 @@ export const ADMIN_MODULES: Type<unknown>[] = [
   AdminKeepsakesModule,
   AdminPaymentsModule,
   AdminTransactionsModule,
+  AdminNudgesModule,
   AdminNoticesModule,
   AdminContactMessagesModule,
   AdminMaintenanceModule,

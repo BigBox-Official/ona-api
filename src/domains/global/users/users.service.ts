@@ -98,7 +98,10 @@ export class UsersService {
     };
   }
 
-  async updateMe(userId: string, { name, email, phone, code }: UpdateMeDto) {
+  async updateMe(
+    userId: string,
+    { name, email, phone, code, nudgesOff }: UpdateMeDto,
+  ) {
     // The code comes first, so nobody can learn whether an address is in use
     // without proving they own it.
     if (email) {
@@ -108,7 +111,7 @@ export class UsersService {
 
     const user = await this.db.user.update({
       where: { id: userId },
-      data: { name, phone },
+      data: { name, phone, nudgesOff },
     });
     return sanitizeToClass(UserEntity, user);
   }
@@ -267,6 +270,8 @@ export class UsersService {
       });
       const ids = purged.map(({ id }) => id);
       await tx.authIdentity.deleteMany({ where: { userId: { in: ids } } });
+      // Their reminder emails and answers (a comment can name people).
+      await tx.nudgeLog.deleteMany({ where: { userId: { in: ids } } });
       // An admin who deleted their own account: the password goes too.
       await tx.adminCredential.deleteMany({ where: { userId: { in: ids } } });
       const going: Prisma.WeddingWhereInput = {

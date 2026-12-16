@@ -1,0 +1,12 @@
+{{!-- Stage A, day 10. Data: title, preheader, ctaUrl, stopUrl. --}}
+{{#> page title=title preheader=preheader}}{{> header}}
+{{#> card}}
+{{#> row pad="34px 40px 0"}}<p class="ac" style="margin:0 0 10px;font:700 12px/1.4 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#9A4421">What your guests get</p>{{/row}}
+{{#> row pad="0 40px"}}<h1 class="tx h1" style="margin:0 0 14px;font:400 30px/1.12 Fraunces,'Iowan Old Style','Palatino Linotype',Georgia,serif;color:#1F1B16">An invitation they open from anywhere</h1>{{/row}}
+{{#> row pad="6px 40px 24px"}}{{> invite-preview nameA="Your names" nameB="theirs" line="You’re invited"}}{{/row}}
+{{#> row pad="0 40px"}}<p class="tx" style="margin:0 0 14px;font:400 16px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#1F1B16;text-align:left">Guests tap your link, the invitation opens with a short animation and your music, then shows the day, the place and a button to reply. They don’t need the app or an account, and it works on any phone.</p>{{/row}}
+{{#> row pad="0 40px"}}<p class="mu" style="margin:0 0 22px;font:400 16px/1.6 Manrope,'Segoe UI',Helvetica,Arial,sans-serif;color:#6E6358;text-align:left">You see every reply as it comes in, with who’s coming, what they eat and the songs they want.</p>{{/row}}
+{{#> row pad="0 40px 34px"}}{{> button text="Make ours" href=ctaUrl}}{{/row}}
+{{/card}}
+{{> footer-nudge}}
+{{/page}}
