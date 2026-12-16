@@ -22,6 +22,8 @@ export interface NudgeTokenPayload {
   exp: number;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const b64 = (value: Buffer | string) =>
   Buffer.from(value).toString('base64url');
 const sign = (secret: string, body: string) =>
@@ -55,6 +57,9 @@ export function verifyNudgeToken(
     if (
       payload.p !== purpose ||
       typeof payload.u !== 'string' ||
+      !UUID.test(payload.u) ||
+      (payload.w !== null &&
+        (typeof payload.w !== 'string' || !UUID.test(payload.w))) ||
       typeof payload.exp !== 'number'
     )
       return null;

@@ -169,6 +169,9 @@ describe('Bring them back: answers and stopping (e2e)', () => {
     await refuse(token('stop'));
     await refuse(token('answer', { u: randomUUID() }));
     await refuse(token('answer', { s: 'c' }));
+    // Signed, but the ids aren't ids (the email preview makes these): a 404, never a database error.
+    await refuse(token('answer', { u: 'u1' }));
+    await refuse(token('answer', { w: 'w1' }));
     await refuse('not a token');
     await answer({ token: token('answer'), answer: 'whatever' }).expect(422);
     expect(
@@ -222,6 +225,7 @@ describe('Bring them back: answers and stopping (e2e)', () => {
       await stop('nope').expect(404);
       await stop(token('answer')).expect(404);
       await stop(token('stop', { exp: 1 })).expect(404);
+      await stop(token('stop', { u: 'u1' })).expect(404);
       expect(
         (await ctx.db.user.findUniqueOrThrow({ where: { id: owner.userId } }))
           .nudgesOff,
